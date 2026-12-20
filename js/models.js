@@ -17,6 +17,35 @@ export function M(color, o = {}) {
   matCache.set(key, m);
   return m;
 }
+
+// soft fresnel rim light so rounded creatures and people read clearly against grass
+export function addRim(mat, strength = .32, color = '1.0, 0.94, 0.82') {
+  if (mat.userData.rim) return mat;
+  mat.userData.rim = true;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', `
+      float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
+      totalEmissiveRadiance += vec3(${color}) * rimF * ${strength.toFixed(2)};
+      #include <lights_fragment_begin>`);
+  };
+  mat.customProgramCacheKey = () => 'rim' + strength;
+  return mat;
+}
+let shadowTex = null;
+export function contactShadow(r = .6, opacity = .38) {
+  if (!shadowTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    if (g && g.createRadialGradient) { const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.55, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
+    shadowTex = new THREE.CanvasTexture(c);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity, depthWrite: false, color: '#10301a' }));
+  m.rotation.x = -Math.PI / 2; m.position.y = .03; m.renderOrder = 1; m.userData.isShadow = true;
+  return m;
+}
+const rimCache = new Map();
+function rimShared(mat) { if (!rimCache.has(mat.uuid)) rimCache.set(mat.uuid, addRim(mat.clone(), .22)); return rimCache.get(mat.uuid); }
 // per-creature material clone so hit flashes do not tint every creature of that colour
 function own(mesh) { mesh.material = mesh.material.clone(); return mesh; }
 
@@ -53,6 +82,7 @@ export function eye(parent, x, y, z, r, iris = '#2b1d14', yaw = 0) {
   blob(iris, r * .66, r * .7, r * .4, 0, -r * .04, r * .44, g, { rough: .15, noShadow: true });
   blob('#09090d', r * .36, r * .42, r * .22, 0, -r * .04, r * .62, g, { rough: .1, noShadow: true });
   blob('#ffffff', r * .17, r * .17, r * .08, r * .24, r * .26, r * .72, g, { emissive: '#ffffff', ei: .7, noShadow: true });
+  blob('#ffffff', r * .08, r * .08, r * .05, -r * .2, -r * .22, r * .74, g, { emissive: '#ffffff', ei: .5, noShadow: true });
   parent.add(g); return g;
 }
 function legs4(parent, col, paw, w, z, y, r, len, out) {
@@ -342,7 +372,8 @@ export function buildCreature(spId) {
   const R = { root, body, eyes: [], ears: [], legs: [], wings: [], height: 1.4, sp: spId, t: Math.random() * 10, blinkT: 2 + Math.random() * 3 };
   (B[sp.shape] || B.bunny)(sp.col, R);
   // give each creature its own materials so flashes and fades affect only it
-  root.traverse(o => { if (o.isMesh) own(o); });
+  root.traverse(o => { if (o.isMesh) { own(o); if (!o.material.transparent) addRim(o.material); } });
+  const sh = contactShadow(R.fly ? .45 : .62, R.fly ? .22 : .38); root.add(sh); R.shadow = sh;
   root.userData.rig = R;
   return R;
 }
@@ -388,7 +419,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
 
 export function setFlash(R, amount, color = '#ffffff') {
   R.root.traverse(o => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.isShadow || !o.material.emissive) return;
     const m = o.material;
     if (m.userData.baseE === undefined) { m.userData.baseE = m.emissive.clone(); m.userData.baseEI = m.emissiveIntensity; }
     if (amount <= 0) { m.emissive.copy(m.userData.baseE); m.emissiveIntensity = m.userData.baseEI; }
@@ -397,7 +428,7 @@ export function setFlash(R, amount, color = '#ffffff') {
 }
 export function setOpacity(R, a) {
   R.root.traverse(o => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.isShadow) return;
     const m = o.material;
     if (m.userData.baseO === undefined) { m.userData.baseO = m.opacity; m.userData.baseT = m.transparent; }
     m.transparent = a < 1 || m.userData.baseT; m.opacity = m.userData.baseO * a;
@@ -482,7 +513,8 @@ export function buildPerson(look) {
     blob(L.shoes, .085, .065, .14, 0, -.4, .04, kn);
     hp.userData.knee = kn; P.legs.push(hp);
   }
-  root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial) o.material = rimShared(o.material); } });
+  root.add(contactShadow(.5 * sc, .34));
   root.userData.rig = P;
   return P;
 }
