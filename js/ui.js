@@ -88,22 +88,41 @@ export class UI {
       this.dlgEl.style.display = 'block';
       this.dlgEl.innerHTML = (d.who ? `<b class="who">${esc(d.who)}</b>` : '') + `<p>${esc(line.slice(0, Math.floor(d.shown)))}</p>` + (d.shown >= line.length ? '<i class="more">▼</i>' : '');
     } else this.dlgEl.style.display = 'none';
-    // menu
+    // menu: rebuilt only when a new menu opens, so scrolling and taps are not interrupted
     const m = this.menu;
     if (m) {
       this.menuEl.style.display = 'block';
-      this.menuEl.className = m.cls + (m.cols > 1 ? ' grid' : '');
-      this.menuEl.innerHTML = (m.title ? `<h3>${esc(m.title)}</h3>` : '') + `<div class="items" style="--cols:${m.cols}">` + m.items.map((it, i) =>
-        `<button data-i="${i}" class="${i === m.index ? 'sel' : ''}${it.disabled ? ' off' : ''}" style="${it.color ? `--tc:${it.color}` : ''}">` +
-        `<span class="l">${esc(it.label)}</span>${it.sub ? `<span class="s">${esc(it.sub)}</span>` : ''}${it.right ? `<span class="r">${esc(it.right)}</span>` : ''}` +
-        (it.bar != null ? `<span class="bar"><span style="width:${Math.round(it.bar * 100)}%;background:${this.hpColor(it.bar)}"></span></span>` : '') + `</button>`).join('') + `</div>` +
-        (m.cancel ? `<button class="back" data-i="-1">Back</button>` : '');
-      this.menuEl.querySelectorAll('button').forEach(b => b.addEventListener('pointerdown', (e) => {
-        e.preventDefault(); e.stopPropagation(); const i = +b.dataset.i;
-        if (i < 0) { this.audio?.back(); this.closeMenu(-1); return; }
-        if (m.items[i].disabled) return; m.index = i; this.audio?.confirm(); this.closeMenu(i);
-      }));
-    } else this.menuEl.style.display = 'none';
+      if (m !== this._lastMenu) {
+        this._lastMenu = m; this._lastIdx = -1;
+        this.menuEl.className = m.cls + (m.cols > 1 ? ' grid' : '');
+        this.menuEl.innerHTML = (m.title ? `<h3>${esc(m.title)}</h3>` : '') + `<div class="items" style="--cols:${m.cols}">` + m.items.map((it, i) =>
+          `<button data-i="${i}" class="${it.disabled ? 'off' : ''}" style="${it.color ? `--tc:${it.color}` : ''}">` +
+          `<span class="l">${esc(it.label)}</span>${it.sub ? `<span class="s">${esc(it.sub)}</span>` : ''}${it.right ? `<span class="r">${esc(it.right)}</span>` : ''}` +
+          (it.bar != null ? `<span class="bar"><span style="width:${Math.round(it.bar * 100)}%;background:${this.hpColor(it.bar)}"></span></span>` : '') + `</button>`).join('') + `</div>` +
+          (m.cancel ? `<button class="back" data-i="-1">Back</button>` : '');
+        this.menuEl.scrollTop = 0;
+        // a tap selects; a drag scrolls the list instead
+        this.menuEl.querySelectorAll('button').forEach(b => {
+          let st = null;
+          b.addEventListener('pointerdown', (e) => { e.stopPropagation(); st = { x: e.clientX, y: e.clientY, id: e.pointerId, top: this.menuEl.scrollTop }; });
+          b.addEventListener('pointercancel', () => { st = null; });
+          b.addEventListener('pointerup', (e) => {
+            e.stopPropagation();
+            if (!st || st.id !== e.pointerId) return;
+            const moved = Math.hypot(e.clientX - st.x, e.clientY - st.y) + Math.abs(this.menuEl.scrollTop - st.top); st = null;
+            if (moved > 12 || this.menu !== m) return;
+            e.preventDefault(); const i = +b.dataset.i;
+            if (i < 0) { this.audio?.back(); this.closeMenu(-1); return; }
+            if (m.items[i].disabled) return; m.index = i; this.audio?.confirm(); this.closeMenu(i);
+          });
+        });
+      }
+      if (m.index !== this._lastIdx) {
+        this._lastIdx = m.index;
+        this.menuEl.querySelectorAll('.items button').forEach((b, i) => b.classList.toggle('sel', i === m.index));
+        const sel = this.menuEl.querySelector('.items button.sel'); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+      }
+    } else { this.menuEl.style.display = 'none'; this._lastMenu = null; }
     // battle cards
     const h = this.hudData;
     if (h) {

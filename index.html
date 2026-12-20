@@ -42,11 +42,11 @@ button{font:inherit;cursor:pointer}
 .big:active{transform:translateY(3px);box-shadow:0 2px 0 #c99a1a}
 .soft{background:rgba(250,246,236,.94);color:var(--deep);border:0;border-radius:999px;padding:11px 22px;font:700 17px Fredoka,sans-serif;min-height:46px;box-shadow:0 4px 0 rgba(0,0,0,.18)}
 #ver{position:fixed;right:calc(14px + var(--safe-r));bottom:calc(10px + var(--safe-b));color:#cfe8dc;font:700 14px Nunito,sans-serif;z-index:21;opacity:.9}
-.panel{background:var(--cream);border-radius:22px;padding:22px;box-shadow:0 10px 40px rgba(0,0,0,.35);width:min(720px,100%);max-height:100%;overflow:auto}
+.panel{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--cream);border-radius:22px;padding:22px;box-shadow:0 10px 40px rgba(0,0,0,.35);width:min(720px,100%);max-height:100%;overflow:auto}
 .panel h2{font:700 28px Fredoka,sans-serif;margin:0 0 6px;color:var(--deep)}
 .small{font-size:14px;color:#56665f}
 #slots{background:rgba(11,35,28,.55)}
-#slotList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+#slotList{touch-action:pan-y;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
 .slot{background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px;border:3px solid #e3dccb}
 .sn{font:700 13px Nunito;color:#7a8a82}
 .snm{font:700 22px Fredoka,sans-serif;color:var(--deep)}
@@ -102,10 +102,10 @@ body.touch.playing .hint{display:block}
 #dlg .who{display:inline-block;background:var(--teal);color:#fff;border-radius:999px;padding:2px 12px;font:600 15px Fredoka;margin-bottom:6px}
 #dlg .more{position:absolute;right:18px;bottom:8px;color:var(--teal);font-style:normal;animation:bob .8s infinite alternate}
 @keyframes bob{to{transform:translateY(4px)}}
-#menu{position:fixed;z-index:13;right:calc(16px + var(--safe-r));top:50%;transform:translateY(-50%);width:min(420px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:rgba(16,55,44,.94);border-radius:20px;padding:12px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#menu{position:fixed;z-index:13;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;right:calc(16px + var(--safe-r));top:50%;transform:translateY(-50%);width:min(420px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:rgba(16,55,44,.94);border-radius:20px;padding:12px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 #menu h3{margin:2px 6px 10px;color:#fff;font:600 17px Fredoka,sans-serif}
 #menu .items{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:8px}
-#menu button{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;text-align:left;background:var(--cream);border:0;border-radius:14px;padding:11px 14px 11px 20px;min-height:50px;color:var(--ink);overflow:hidden}
+#menu button{touch-action:pan-y;position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;text-align:left;background:var(--cream);border:0;border-radius:14px;padding:11px 14px 11px 20px;min-height:50px;color:var(--ink);overflow:hidden}
 #menu button::before{content:'';position:absolute;left:0;top:0;bottom:0;width:8px;background:var(--tc,transparent)}
 #menu button.sel{background:var(--gold);box-shadow:0 0 0 3px #fff}
 #menu button.off{opacity:.45}
