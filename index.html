@@ -5,7 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Wildmere</title>
 <meta name="claude:search" content="Wildmere is an original 3D open-world creature-catching adventure game. Walk through tall grass until a wild creature jumps out, battle it turn by turn with typed moves, and throw a Lumen Pod to befriend it, then raise a team and challenge Wardens for Crests. Smooth rounded 3D creatures and towns, with touch, controller, keyboard and VR controls and three save slots.">
-<meta name="theme-color" content="#10372c">
+<meta name="theme-color" content="#2a2150">
+<link rel="artifact-thumbnail" href="img/thumb.jpg">
+<meta property="og:title" content="Wildmere">
+<meta property="og:description" content="An original 3D open-world creature-catching adventure. Play free in your browser.">
+<meta property="og:image" content="https://blockstar21.github.io/wildmere/img/thumb.jpg">
+<meta property="og:url" content="https://blockstar21.github.io/wildmere/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Wildmere">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
 <script type="importmap">
@@ -53,8 +62,10 @@ button{font:inherit;cursor:pointer}
 #settings label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e6dfcf;font-weight:800}
 #settings select{font:700 16px Nunito;padding:8px;border-radius:10px;border:2px solid #d9d0bd;background:#fff;max-width:60%}
 #help ul{padding-left:20px;margin:8px 0}#help li{margin:4px 0}
-#loading{background:var(--deep);color:var(--cream);flex-direction:column;gap:14px;z-index:40}
-#loading .logo{margin:0}
+#loading{background:#2a2150;color:var(--cream);flex-direction:column;gap:14px;z-index:40}
+.artlogo{width:min(46vh,62vw);height:auto;aspect-ratio:1;border-radius:9%;box-shadow:0 14px 40px rgba(0,0,0,.45);margin-bottom:auto;margin-top:3vh}
+.artlogo.sm{width:min(34vh,50vw);margin:0}
+@media (max-height:520px){.artlogo{width:min(44vh,40vw);margin-top:1vh}}
 .spin{width:44px;height:44px;border-radius:50%;border:5px solid rgba(255,255,255,.2);border-top-color:var(--gold);animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 /* HUD */
@@ -148,10 +159,10 @@ body.uiopen .tbtn#btnRun,body.uiopen #stick{display:none!important}
 <div id="app"></div>
 <div id="touchzone"></div>
 
-<div id="loading" class="screen"><div class="logo">Wildmere</div><div class="spin"></div><div id="loadmsg">Loading the world...</div></div>
+<div id="loading" class="screen"><img class="artlogo sm" src="img/logo.jpg" alt="Wildmere"><div class="spin"></div><div id="loadmsg">Loading the world...</div></div>
 
 <div id="title" class="screen hide">
-  <div class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="36" rx="20" ry="24" fill="#f3ead6"/><path d="M12 36a20 24 0 0 1 40 0z" fill="#2fb3a0"/><rect x="11" y="33" width="42" height="6" rx="3" fill="#ffd25a"/><circle cx="32" cy="36" r="5" fill="#bfffee"/><path d="M33 12c6-8 14-6 16-4-4 2-9 6-16 4z" fill="#4fc45a"/></svg>Wildmere</div>
+  <img class="artlogo" src="img/logo.jpg" alt="Wildmere: a golden phoenix over an autumn lake and temple">
   <div class="tag">Walk the tall grass. Befriend wild creatures. Earn the eight Crests.</div>
   <div class="row"><button class="big" id="playBtn">Play</button></div>
   <div class="row"><button class="soft" id="howBtn">How to play</button><button class="soft" id="setBtn">Settings</button><button class="soft hide" id="vrBtn">Enter VR</button></div>
