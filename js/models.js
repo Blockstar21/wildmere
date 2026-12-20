@@ -1,0 +1,530 @@
+// Wildmere — smooth, rounded procedural models for creatures, people and the Lumen Pod.
+import * as THREE from 'three';
+import { SPECIES } from './data.js';
+
+const SPH = new THREE.SphereGeometry(1, 32, 24);
+const SPH_LO = new THREE.SphereGeometry(1, 18, 12);
+const matCache = new Map();
+export function M(color, o = {}) {
+  const key = color + JSON.stringify(o);
+  if (matCache.has(key)) return matCache.get(key);
+  const m = new THREE.MeshStandardMaterial({
+    color, roughness: o.rough ?? 0.62, metalness: o.metal ?? 0,
+    emissive: o.emissive ? new THREE.Color(o.emissive) : new THREE.Color(0),
+    emissiveIntensity: o.ei ?? 1, transparent: !!o.opacity, opacity: o.opacity ?? 1,
+    depthWrite: o.opacity ? false : true, side: o.side ?? THREE.FrontSide,
+  });
+  matCache.set(key, m);
+  return m;
+}
+// per-creature material clone so hit flashes do not tint every creature of that colour
+function own(mesh) { mesh.material = mesh.material.clone(); return mesh; }
+
+export function blob(color, sx, sy, sz, x, y, z, parent, o = {}) {
+  const m = new THREE.Mesh(o.lo ? SPH_LO : SPH, M(color, o));
+  m.scale.set(sx, sy, sz); m.position.set(x, y, z);
+  m.castShadow = !o.noShadow; m.receiveShadow = false;
+  parent.add(m); return m;
+}
+function cap(color, r, len, x, y, z, parent, o = {}) {
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 8, 18), M(color, o));
+  m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+}
+function cone(color, r, h, x, y, z, parent, o = {}) {
+  const g = new THREE.ConeGeometry(r, h, 24, 4);
+  const m = new THREE.Mesh(g, M(color, o)); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+}
+// tapered chain of spheres along a curve: smooth tails, stems, tendrils
+function chain(color, points, r0, r1, parent, o = {}, n = 14) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+  const g = new THREE.Group(); parent.add(g);
+  const segs = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, p = curve.getPoint(t), r = r0 + (r1 - r0) * t;
+    const col = o.grad && t > o.grad[0] ? o.grad[1] : color;
+    const mo = o.grad && t > o.grad[0] ? (o.grad[2] || {}) : o;
+    segs.push(blob(col, r, r, r, p.x, p.y, p.z, g, mo));
+  }
+  g.userData.segs = segs; return g;
+}
+export function eye(parent, x, y, z, r, iris = '#2b1d14', yaw = 0) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw;
+  blob('#fbfbf8', r, r, r * 0.7, 0, 0, 0, g, { rough: .25, noShadow: true });
+  blob(iris, r * .66, r * .7, r * .4, 0, -r * .04, r * .44, g, { rough: .15, noShadow: true });
+  blob('#09090d', r * .36, r * .42, r * .22, 0, -r * .04, r * .62, g, { rough: .1, noShadow: true });
+  blob('#ffffff', r * .17, r * .17, r * .08, r * .24, r * .26, r * .72, g, { emissive: '#ffffff', ei: .7, noShadow: true });
+  parent.add(g); return g;
+}
+function legs4(parent, col, paw, w, z, y, r, len, out) {
+  const L = [];
+  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const g = new THREE.Group(); g.position.set(sx * w, y, sz * z); parent.add(g);
+    cap(col, r, len, 0, -len / 2, 0, g);
+    blob(paw, r * 1.25, r * .8, r * 1.5, 0, -len - r * .55, r * .3, g);
+    L.push(g);
+  }
+  return L;
+}
+
+// ---------- creature builders -------------------------------------------------
+const B = {};
+B.fox = (c, R) => {
+  const body = R.body;
+  blob(c.a, .42, .36, .58, 0, .62, 0, body);
+  blob(c.b, .3, .28, .3, 0, .62, .36, body);
+  const head = new THREE.Group(); head.position.set(0, 1.02, .44); body.add(head); R.head = head;
+  blob(c.a, .36, .33, .34, 0, 0, 0, head);
+  blob(c.b, .24, .16, .2, -.12, -.1, .18, head); blob(c.b, .24, .16, .2, .12, -.1, .18, head);
+  blob(c.a, .15, .12, .22, 0, -.06, .32, head);
+  blob('#24161a', .055, .045, .045, 0, -.01, .53, head, { rough: .2 });
+  R.eyes = [eye(head, -.15, .07, .26, .085, '#5a2b0b', -.35), eye(head, .15, .07, .26, .085, '#5a2b0b', .35)];
+  R.ears = [];
+  for (const s of [-1, 1]) {
+    const e = new THREE.Group(); e.position.set(s * .2, .28, -.02); e.rotation.z = -s * .35; head.add(e);
+    cone(c.a, .13, .34, 0, .14, 0, e); cone(c.b, .08, .22, 0, .12, .05, e);
+    cone(c.c, .045, .1, 0, .3, 0, e, { emissive: c.c, ei: .8 });
+    R.ears.push(e);
+  }
+  R.legs = legs4(body, c.a, '#5a3523', .2, .32, .42, .07, .26);
+  const tail = new THREE.Group(); tail.position.set(0, .7, -.5); body.add(tail); R.tail = tail;
+  chain(c.a, [[0, 0, 0], [0, .15, -.25], [0, .5, -.35], [0, .78, -.22]], .12, .17, tail, { grad: [.6, c.c, { emissive: '#ff6a1a', ei: 1.2 }] });
+  const flame = new THREE.Group(); flame.position.set(0, .98, -.18); tail.add(flame); R.flame = flame;
+  blob('#ffcf3a', .13, .24, .13, 0, .05, 0, flame, { emissive: '#ffb21a', ei: 2, noShadow: true });
+  blob('#fff3a0', .07, .14, .07, 0, .08, .03, flame, { emissive: '#ffffff', ei: 1.5, noShadow: true });
+  R.height = 1.45;
+};
+B.otter = (c, R) => {
+  const body = R.body;
+  blob(c.a, .46, .5, .52, 0, .55, 0, body);
+  blob(c.b, .34, .4, .3, 0, .5, .28, body);
+  const head = new THREE.Group(); head.position.set(0, 1.08, .2); body.add(head); R.head = head;
+  blob(c.a, .38, .34, .34, 0, 0, 0, head);
+  blob(c.b, .2, .14, .16, 0, -.1, .27, head);
+  blob('#1c2836', .07, .05, .05, 0, -.03, .41, head, { rough: .2 });
+  for (const s of [-1, 1]) for (let i = 0; i < 2; i++) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, .26, 6), M('#ffffff'));
+    w.position.set(s * .16, -.1 + i * .04, .33); w.rotation.z = Math.PI / 2 + s * (i ? .12 : -.08); head.add(w);
+  }
+  R.eyes = [eye(head, -.15, .07, .27, .08, '#123a5c', -.3), eye(head, .15, .07, .27, .08, '#123a5c', .3)];
+  R.ears = [blob(c.c, .08, .07, .05, -.29, .18, 0, head), blob(c.c, .08, .07, .05, .29, .18, 0, head)];
+  R.arms = [];
+  for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * .36, .72, .2); body.add(a); blob(c.a, .1, .2, .1, 0, -.12, .05, a); R.arms.push(a); }
+  R.legs = [];
+  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .22, .18, .1); body.add(l); blob(c.c, .14, .09, .22, 0, -.06, .06, l); R.legs.push(l); }
+  const tail = new THREE.Group(); tail.position.set(0, .3, -.4); body.add(tail); R.tail = tail;
+  chain(c.a, [[0, 0, 0], [0, -.1, -.3], [0, -.12, -.55]], .16, .06, tail);
+  blob('#bfe8ff', .12, .1, .12, 0, 1.5, .05, body, { opacity: .55, rough: .05, noShadow: true });
+  R.height = 1.5;
+};
+B.fawn = (c, R) => {
+  const body = R.body;
+  blob(c.a, .36, .34, .56, 0, .82, 0, body);
+  for (let i = 0; i < 5; i++) blob(c.b, .06, .06, .06, (i % 2 ? .18 : -.16), .98 + (i % 3) * .05, -.25 + i * .12, body);
+  blob(c.b, .24, .24, .22, 0, .8, .32, body);
+  const neck = cap(c.a, .13, .25, 0, 1.08, .4, body); neck.rotation.x = .4;
+  const head = new THREE.Group(); head.position.set(0, 1.35, .55); body.add(head); R.head = head;
+  blob(c.a, .27, .26, .3, 0, 0, 0, head);
+  blob(c.b, .15, .13, .17, 0, -.08, .22, head);
+  blob('#221810', .05, .04, .04, 0, -.04, .38, head);
+  R.eyes = [eye(head, -.14, .06, .18, .085, '#2c1b0d', -.45), eye(head, .14, .06, .18, .085, '#2c1b0d', .45)];
+  R.ears = [];
+  for (const s of [-1, 1]) {
+    const e = new THREE.Group(); e.position.set(s * .25, .1, -.05); e.rotation.z = -s * 1.1; head.add(e);
+    blob(c.a, .07, .17, .04, 0, .14, 0, e); blob(c.b, .04, .12, .02, 0, .14, .025, e); R.ears.push(e);
+  }
+  // leaf antlers
+  R.leaves = [];
+  for (const s of [-1, 1]) {
+    const st = new THREE.Group(); st.position.set(s * .1, .22, -.02); head.add(st);
+    chain('#6a4a2a', [[0, 0, 0], [s * .06, .16, 0], [s * .14, .3, -.02]], .025, .018, st, {}, 6);
+    for (let k = 0; k < 3; k++) {
+      const lf = blob(c.c, .05, .12, .025, s * (.08 + k * .04), .18 + k * .07, 0, st);
+      lf.rotation.z = -s * (.6 + k * .3); R.leaves.push(lf);
+    }
+  }
+  R.legs = legs4(body, c.a, '#3a2a1c', .17, .34, .66, .055, .5);
+  const tail = new THREE.Group(); tail.position.set(0, .98, -.54); body.add(tail); R.tail = tail;
+  blob(c.b, .08, .11, .07, 0, .02, 0, tail);
+  R.height = 1.75;
+};
+B.bunny = (c, R) => {
+  const body = R.body;
+  blob(c.a, .48, .44, .48, 0, .48, 0, body);
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; blob(c.a, .16, .16, .16, Math.cos(a) * .4, .42 + Math.sin(i * 2.3) * .1, Math.sin(a) * .4, body, { lo: true }); }
+  const head = new THREE.Group(); head.position.set(0, .82, .22); body.add(head); R.head = head;
+  blob(c.a, .32, .29, .3, 0, 0, 0, head);
+  blob(c.b, .05, .035, .035, 0, -.04, .3, head);
+  blob('#ffffff', .1, .08, .08, -.06, -.1, .24, head); blob('#ffffff', .1, .08, .08, .06, -.1, .24, head);
+  blob(c.b, .07, .04, .02, -.2, -.06, .22, head, { opacity: .7, noShadow: true }); blob(c.b, .07, .04, .02, .2, -.06, .22, head, { opacity: .7, noShadow: true });
+  R.eyes = [eye(head, -.13, .06, .22, .075, '#3a2440', -.35), eye(head, .13, .06, .22, .075, '#3a2440', .35)];
+  R.ears = [];
+  for (const s of [-1, 1]) {
+    const e = new THREE.Group(); e.position.set(s * .12, .22, -.04); e.rotation.z = -s * .25; head.add(e);
+    blob(c.a, .08, .3, .06, 0, .28, 0, e); blob(c.b, .045, .22, .02, 0, .28, .045, e); R.ears.push(e);
+  }
+  R.legs = [];
+  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .2, .12, .12); body.add(l); blob(c.a, .13, .1, .2, 0, -.02, .06, l); R.legs.push(l); }
+  const tail = new THREE.Group(); tail.position.set(0, .5, -.46); body.add(tail); R.tail = tail;
+  blob('#ffffff', .14, .14, .14, 0, 0, 0, tail);
+  R.hop = true; R.height = 1.3;
+};
+B.bird = (c, R) => {
+  const body = R.body;
+  blob(c.a, .4, .4, .44, 0, .62, 0, body);
+  blob(c.b, .3, .32, .26, 0, .55, .24, body);
+  const head = new THREE.Group(); head.position.set(0, 1.02, .12); body.add(head); R.head = head;
+  blob(c.a, .28, .27, .27, 0, 0, 0, head);
+  const beak = cone(c.c, .07, .18, 0, -.03, .3, head); beak.rotation.x = Math.PI / 2;
+  R.eyes = [eye(head, -.13, .06, .19, .07, '#1a1a2a', -.45), eye(head, .13, .06, .19, .07, '#1a1a2a', .45)];
+  for (let i = 0; i < 3; i++) { const f = blob(c.a, .04, .14, .04, (i - 1) * .05, .28, -.04 - i * .03, head); f.rotation.x = -.5 - i * .2; }
+  R.wings = [];
+  for (const s of [-1, 1]) {
+    const w = new THREE.Group(); w.position.set(s * .36, .72, 0); body.add(w);
+    const wm = blob(c.a, .08, .3, .4, s * .05, -.1, -.05, w); wm.rotation.x = .3;
+    blob(c.c, .05, .2, .25, s * .07, -.25, -.2, w);
+    R.wings.push(w);
+  }
+  const tail = new THREE.Group(); tail.position.set(0, .55, -.42); body.add(tail); R.tail = tail;
+  for (let i = -1; i <= 1; i++) { const f = blob(c.a, .07, .04, .24, i * .08, 0, -.15, tail); f.rotation.y = i * .25; }
+  R.legs = [];
+  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .14, .26, .05); body.add(l); cap(c.c, .03, .14, 0, -.08, 0, l); blob(c.c, .07, .03, .1, 0, -.2, .05, l); R.legs.push(l); }
+  R.height = 1.35;
+};
+B.snail = (c, R) => {
+  const body = R.body;
+  const foot = blob(c.a, .32, .2, .75, 0, .2, .05, body); R.foot = foot;
+  const head = new THREE.Group(); head.position.set(0, .55, .58); body.add(head); R.head = head;
+  blob(c.a, .26, .3, .26, 0, 0, 0, head);
+  R.eyes = [];
+  R.ears = [];
+  for (const s of [-1, 1]) {
+    const st = new THREE.Group(); st.position.set(s * .1, .22, 0); st.rotation.z = -s * .3; head.add(st);
+    cap(c.a, .035, .22, 0, .12, 0, st);
+    R.eyes.push(eye(st, 0, .3, .02, .075, '#2a3a12', 0)); R.ears.push(st);
+  }
+  blob('#5a3a2a', .08, .03, .03, 0, -.08, .25, head);
+  const shell = new THREE.Group(); shell.position.set(0, .62, -.18); body.add(shell); R.shell = shell;
+  const sh = new THREE.Mesh(new THREE.TorusKnotGeometry(.28, .17, 90, 18, 1, 1), M(c.c, { rough: .5 }));
+  sh.scale.set(1, 1, .75); sh.rotation.y = Math.PI / 2; sh.castShadow = true; shell.add(sh);
+  blob(c.c, .36, .36, .3, 0, 0, 0, shell);
+  for (let i = 0; i < 9; i++) { const a = i * 2.4; blob(c.b, .1, .06, .1, Math.cos(a) * .2 - .02, .32 + Math.sin(i) * .03, Math.sin(a) * .12, shell, { lo: true }); }
+  for (let i = 0; i < 3; i++) blob(['#ff9ad1', '#fff1a0', '#ffffff'][i], .04, .04, .04, -.1 + i * .1, .4, -.05 + i * .04, shell, { emissive: '#ffffff', ei: .15 });
+  R.slide = true; R.height = 1.2;
+};
+B.turtle = (c, R) => {
+  const body = R.body;
+  blob(c.b, .5, .22, .58, 0, .38, 0, body);
+  const shell = new THREE.Group(); shell.position.set(0, .48, 0); body.add(shell); R.shell = shell;
+  blob(c.a, .56, .4, .64, 0, .08, 0, shell, { rough: .85 });
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * Math.PI * 2; const r = i ? .32 : 0;
+    const k = blob(c.c, .17, .12, .17, Math.cos(a) * r, .4 - (i ? .08 : 0), Math.sin(a) * r * 1.1, shell, { rough: .9 });
+    k.rotation.set(Math.sin(a) * .4, 0, Math.cos(a) * .4);
+  }
+  const head = new THREE.Group(); head.position.set(0, .55, .65); body.add(head); R.head = head;
+  blob(c.b, .26, .23, .27, 0, 0, 0, head);
+  blob(c.c, .2, .08, .2, 0, .17, -.02, head, { rough: .9 });
+  R.eyes = [eye(head, -.13, .05, .19, .07, '#20303a', -.4), eye(head, .13, .05, .19, .07, '#20303a', .4)];
+  blob('#3a2a20', .06, .02, .03, 0, -.08, .25, head);
+  R.legs = legs4(body, c.b, c.c, .38, .38, .34, .1, .16);
+  const tail = new THREE.Group(); tail.position.set(0, .35, -.6); body.add(tail); R.tail = tail;
+  cone(c.b, .08, .2, 0, 0, -.06, tail).rotation.x = -Math.PI / 2;
+  R.height = 1.15;
+};
+B.jelly = (c, R) => {
+  const body = R.body; R.fly = true;
+  const bell = blob(c.a, .5, .42, .5, 0, 1.15, 0, body, { emissive: c.a, ei: .35, rough: .25 }); R.bell = bell;
+  blob(c.b, .36, .26, .36, 0, 1.32, 0, body, { emissive: '#fff8c0', ei: .6, opacity: .75, noShadow: true });
+  const head = new THREE.Group(); head.position.set(0, 1.08, .38); body.add(head); R.head = head;
+  R.eyes = [eye(head, -.15, .05, 0, .085, '#3a2aa0', -.3), eye(head, .15, .05, 0, .085, '#3a2aa0', .3)];
+  blob('#5a3a2a', .06, .025, .02, 0, -.1, .06, head);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; blob(c.c, .06, .06, .06, Math.cos(a) * .5, 1.05, Math.sin(a) * .5, body, { emissive: c.c, ei: 1.2, noShadow: true }); }
+  R.tendrils = [];
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * Math.PI * 2;
+    const t = chain(i % 2 ? c.c : c.a, [[Math.cos(a) * .28, .9, Math.sin(a) * .28], [Math.cos(a) * .32, .6, Math.sin(a) * .32], [Math.cos(a) * .26, .3, Math.sin(a) * .26]], .06, .025, body, { emissive: i % 2 ? c.c : c.a, ei: .6 }, 8);
+    t.userData.phase = a; R.tendrils.push(t);
+  }
+  R.height = 1.7;
+};
+B.frog = (c, R) => {
+  const body = R.body;
+  blob(c.a, .46, .36, .46, 0, .46, 0, body);
+  blob(c.b, .34, .26, .28, 0, .4, .25, body);
+  const throat = blob('#bff7e8', .2, .15, .15, 0, .45, .4, body, { emissive: '#7fffd8', ei: .3 }); R.throat = throat;
+  const head = new THREE.Group(); head.position.set(0, .78, .2); body.add(head); R.head = head;
+  blob(c.a, .38, .24, .32, 0, 0, 0, head);
+  R.eyes = [];
+  for (const s of [-1, 1]) { blob(c.a, .14, .13, .14, s * .2, .2, .05, head); R.eyes.push(eye(head, s * .2, .23, .14, .085, '#c98a00', s * .25)); }
+  const smile = new THREE.Mesh(new THREE.TorusGeometry(.18, .015, 8, 30, Math.PI), M('#1e4a40')); smile.rotation.z = Math.PI; smile.position.set(0, -.02, .3); head.add(smile);
+  for (let i = 0; i < 6; i++) blob(c.c, .05, .02, .05, Math.sin(i * 2) * .3, .86 + (i % 2) * .05, -.15 + i * .05, body, { lo: true });
+  R.legs = [];
+  for (const s of [-1, 1]) {
+    const l = new THREE.Group(); l.position.set(s * .38, .22, -.12); body.add(l);
+    blob(c.a, .2, .16, .28, 0, 0, 0, l); blob(c.c, .14, .04, .2, s * .05, -.16, .14, l); R.legs.push(l);
+    const f = new THREE.Group(); f.position.set(s * .22, .18, .3); body.add(f); blob(c.c, .1, .04, .12, 0, -.08, .04, f);
+  }
+  R.hop = true; R.height = 1.15;
+};
+B.wisp = (c, R) => {
+  const body = R.body; R.fly = true;
+  const core = blob(c.a, .4, .48, .4, 0, 1.1, 0, body, { emissive: c.a, ei: .45, rough: .3 }); R.core = core;
+  R.tails = [];
+  for (let i = 0; i < 3; i++) {
+    const t = chain(c.a, [[0, .8, 0], [(i - 1) * .15, .55, -.2], [(i - 1) * .3, .35, -.5]], .22 - i * .02, .03, body, { emissive: c.a, ei: .4, opacity: .85 }, 10);
+    R.tails.push(t);
+  }
+  const head = new THREE.Group(); head.position.set(0, 1.18, .3); body.add(head); R.head = head;
+  R.eyes = [eye(head, -.14, .02, 0, .1, '#ff5ac8', -.3), eye(head, .14, .02, 0, .1, '#ff5ac8', .3)];
+  const lamp = new THREE.Group(); lamp.position.set(.48, 1.0, .2); body.add(lamp); R.lamp = lamp;
+  blob(c.c, .09, .09, .09, 0, 0, 0, lamp, { emissive: c.c, ei: 2.2, noShadow: true });
+  blob(c.b, .16, .16, .16, 0, 0, 0, lamp, { opacity: .3, emissive: c.b, ei: 1, noShadow: true });
+  R.height = 1.75;
+};
+B.moth = (c, R) => {
+  const body = R.body; R.fly = true;
+  cap(c.c, .14, .4, 0, 1.0, -.05, body).rotation.x = Math.PI / 2 - .3;
+  blob(c.a, .2, .2, .2, 0, 1.08, .2, body, { lo: false });
+  const head = new THREE.Group(); head.position.set(0, 1.18, .32); body.add(head); R.head = head;
+  blob('#f5ecff', .2, .19, .19, 0, 0, 0, head);
+  R.eyes = [eye(head, -.1, .03, .13, .075, '#2b1a55', -.4), eye(head, .1, .03, .13, .075, '#2b1a55', .4)];
+  R.ears = [];
+  for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * .07, .16, .05); head.add(a); chain('#6d5a9e', [[0, 0, 0], [s * .08, .15, .05], [s * .2, .25, .02]], .015, .02, a, {}, 6); blob(c.b, .05, .05, .05, s * .2, .25, .02, a, { emissive: c.b, ei: 1 }); R.ears.push(a); }
+  R.wings = [];
+  for (const s of [-1, 1]) {
+    const w = new THREE.Group(); w.position.set(s * .1, 1.08, .05); body.add(w);
+    const big = blob(c.a, .5, .04, .34, s * .48, .05, .05, w, { side: THREE.DoubleSide }); big.rotation.y = s * .2;
+    blob(c.b, .14, .045, .14, s * .6, .07, .1, w, { emissive: c.b, ei: .7 });
+    blob(c.a, .3, .035, .22, s * .32, -.02, -.3, w);
+    R.wings.push(w);
+  }
+  R.height = 1.6;
+};
+B.ferret = (c, R) => {
+  const body = R.body;
+  const b1 = blob(c.a, .3, .28, .66, 0, .5, 0, body);
+  blob(c.b, .18, .14, .5, 0, .72, -.05, body, { emissive: '#d8f4ff', ei: .15 });
+  const head = new THREE.Group(); head.position.set(0, .78, .62); body.add(head); R.head = head;
+  blob(c.a, .27, .24, .27, 0, 0, 0, head);
+  blob(c.a, .12, .1, .16, 0, -.05, .22, head);
+  blob('#3a5068', .05, .04, .04, 0, -.02, .38, head);
+  R.eyes = [eye(head, -.12, .06, .19, .07, '#1e3d66', -.4), eye(head, .12, .06, .19, .07, '#1e3d66', .4)];
+  R.ears = [blob(c.c, .08, .08, .04, -.18, .2, -.02, head), blob(c.c, .08, .08, .04, .18, .2, -.02, head)];
+  for (let i = 0; i < 4; i++) { const sp = cone('#e8fbff', .05, .16, (i - 1.5) * .07, .26, -.12, head, { emissive: '#bfefff', ei: .4 }); sp.rotation.x = -.6; }
+  R.legs = legs4(body, c.a, c.c, .17, .4, .34, .07, .16);
+  const tail = new THREE.Group(); tail.position.set(0, .55, -.62); body.add(tail); R.tail = tail;
+  chain(c.a, [[0, 0, 0], [0, .1, -.3], [0, .3, -.5], [0, .55, -.48]], .12, .17, tail, { grad: [.65, c.b, { emissive: '#a9e6ff', ei: .5 }] });
+  R.height = 1.25;
+};
+B.boar = (c, R) => {
+  const body = R.body;
+  blob(c.a, .52, .48, .72, 0, .75, 0, body, { rough: .85 });
+  blob(c.c, .3, .3, .5, 0, 1.15, -.05, body, { rough: .9 });
+  for (let i = 0; i < 6; i++) blob(c.b, .12, .12, .12, Math.sin(i * 1.7) * .3, 1.18 + (i % 2) * .08, -.4 + i * .14, body, { rough: .95, lo: true });
+  const head = new THREE.Group(); head.position.set(0, .82, .7); body.add(head); R.head = head;
+  blob(c.a, .38, .34, .36, 0, 0, 0, head, { rough: .85 });
+  blob('#c9b9a0', .2, .15, .14, 0, -.08, .32, head);
+  blob('#3a2a28', .04, .035, .03, -.07, -.06, .45, head); blob('#3a2a28', .04, .035, .03, .07, -.06, .45, head);
+  R.eyes = [eye(head, -.17, .1, .26, .07, '#7a2a1a', -.4), eye(head, .17, .1, .26, .07, '#7a2a1a', .4)];
+  for (const s of [-1, 1]) { const t = chain(c.b, [[s * .18, -.12, .3], [s * .28, 0, .45], [s * .26, .15, .5]], .07, .035, head, { rough: .35 }, 8); }
+  R.ears = [];
+  for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * .26, .26, -.05); e.rotation.z = -s * .6; head.add(e); blob(c.a, .08, .14, .04, 0, .1, 0, e); R.ears.push(e); }
+  R.legs = legs4(body, c.a, c.c, .32, .44, .5, .12, .3);
+  const tail = new THREE.Group(); tail.position.set(0, .9, -.72); body.add(tail); R.tail = tail;
+  chain(c.a, [[0, 0, 0], [0, .1, -.1], [.05, .02, -.2]], .04, .025, tail, {}, 6);
+  R.height = 1.6;
+};
+
+export function buildCreature(spId) {
+  const sp = SPECIES[spId];
+  const root = new THREE.Group(); root.name = spId;
+  const body = new THREE.Group(); root.add(body);
+  const R = { root, body, eyes: [], ears: [], legs: [], wings: [], height: 1.4, sp: spId, t: Math.random() * 10, blinkT: 2 + Math.random() * 3 };
+  (B[sp.shape] || B.bunny)(sp.col, R);
+  // give each creature its own materials so flashes and fades affect only it
+  root.traverse(o => { if (o.isMesh) own(o); });
+  root.userData.rig = R;
+  return R;
+}
+
+// state: 'idle' | 'walk' | 'happy'; speed 0..1
+export function animateCreature(R, dt, state = 'idle', speed = 0) {
+  R.t += dt; const t = R.t;
+  const b = R.body;
+  const moving = state === 'walk';
+  const k = moving ? 10 + speed * 6 : 2.2;
+  if (R.fly) {
+    b.position.y = .15 + Math.sin(t * 1.8) * .12;
+    b.rotation.z = Math.sin(t * 1.1) * .06;
+  } else if (R.hop && moving) {
+    b.position.y = Math.abs(Math.sin(t * 7)) * .28;
+    b.rotation.x = -Math.cos(t * 7) * .12;
+  } else if (R.slide) {
+    b.scale.z = 1 + Math.sin(t * (moving ? 6 : 1.5)) * .05;
+    b.position.y = 0;
+  } else {
+    b.position.y = moving ? Math.abs(Math.sin(t * k * .5)) * .06 : Math.sin(t * k) * .025;
+    b.rotation.x = 0;
+  }
+  if (state === 'happy') { b.position.y = Math.abs(Math.sin(t * 9)) * .3; }
+  if (R.head) { R.head.rotation.y = Math.sin(t * .7) * .15; R.head.rotation.x = Math.sin(t * 1.3) * .05; }
+  R.legs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(t * k + (i % 2 === (i < 2 ? 0 : 1) ? 0 : Math.PI)) * .6 : 0; });
+  R.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 2.3 + i) * .08 + (Math.sin(t * .37 + i * 3) > .95 ? .3 : 0); });
+  if (R.tail) { R.tail.rotation.y = Math.sin(t * (moving ? 9 : 2.6)) * .35; R.tail.rotation.x = Math.sin(t * 1.7) * .08; }
+  R.wings.forEach((w, i) => { const s = i ? 1 : -1; w.rotation.z = s * (R.fly ? Math.sin(t * 9) * .55 : (moving ? Math.sin(t * 14) * .4 : Math.sin(t * 2) * .05)); });
+  if (R.flame) { const f = 1 + Math.sin(t * 17) * .12 + Math.sin(t * 29) * .06; R.flame.scale.set(1 / f, f, 1 / f); }
+  if (R.tendrils) R.tendrils.forEach(g => { g.userData.segs.forEach((s, j) => { s.position.x += Math.sin(t * 3 + g.userData.phase + j * .5) * .0015; }); g.rotation.y = Math.sin(t * .9) * .2; });
+  if (R.bell) { const s = 1 + Math.sin(t * 3) * .05; R.bell.scale.set(.5 * s, .42 / s, .5 * s); }
+  if (R.throat) { const s = 1 + Math.max(0, Math.sin(t * 2.5)) * .5; R.throat.scale.set(.2 * s, .15 * s, .15 * s); }
+  if (R.lamp) { R.lamp.position.y = 1.0 + Math.sin(t * 2.2) * .08; }
+  if (R.tails) R.tails.forEach((g, i) => { g.rotation.y = Math.sin(t * 2 + i) * .3; });
+  if (R.leaves) R.leaves.forEach((l, i) => { l.rotation.x = Math.sin(t * 2 + i) * .15; });
+  // blink
+  R.blinkT -= dt;
+  let open = 1;
+  if (R.blinkT < 0) { open = Math.max(.08, Math.abs(R.blinkT + .08) / .08); if (R.blinkT < -.16) R.blinkT = 2 + Math.random() * 4; }
+  R.eyes.forEach(e => { e.scale.y = open; });
+}
+
+export function setFlash(R, amount, color = '#ffffff') {
+  R.root.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    if (m.userData.baseE === undefined) { m.userData.baseE = m.emissive.clone(); m.userData.baseEI = m.emissiveIntensity; }
+    if (amount <= 0) { m.emissive.copy(m.userData.baseE); m.emissiveIntensity = m.userData.baseEI; }
+    else { m.emissive.set(color); m.emissiveIntensity = amount; }
+  });
+}
+export function setOpacity(R, a) {
+  R.root.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    if (m.userData.baseO === undefined) { m.userData.baseO = m.opacity; m.userData.baseT = m.transparent; }
+    m.transparent = a < 1 || m.userData.baseT; m.opacity = m.userData.baseO * a;
+  });
+}
+
+// ---------- people ------------------------------------------------------------
+export const LOOKS = {
+  player: { skin: '#f1c7a5', hair: '#4a2d1c', shirt: '#2f8f6b', shirt2: '#f4efe4', pants: '#34445e', shoes: '#c94a3a', hat: '#e8eef2', hatBand: '#2f8f6b', bag: '#d9a441' },
+  hazel:  { skin: '#e8b996', hair: '#b6b0a8', shirt: '#f4f4ef', shirt2: '#6aa3c8', pants: '#5b4b3c', shoes: '#3a2a20', coat: true, glasses: true, bun: true },
+  rival:  { skin: '#c98c64', hair: '#1f1a2a', shirt: '#c2413c', shirt2: '#1f1a2a', pants: '#2a2a33', shoes: '#f2f2f2', spiky: true, bag: '#1f1a2a' },
+  camper: { skin: '#f0c19c', hair: '#c47a2c', shirt: '#e0a43a', shirt2: '#5b7a3a', pants: '#5b7a3a', shoes: '#6b4a2a', hat: '#5b7a3a', hatBand: '#e0a43a', bag: '#8b5a2b' },
+  picnic: { skin: '#d9a07a', hair: '#7a3a2a', shirt: '#f28fb0', shirt2: '#ffffff', pants: '#f7e8c8', shoes: '#c94a6a', bun: true, skirt: true },
+  hiker:  { skin: '#e2b08c', hair: '#3a2a1a', shirt: '#8a5a3a', shirt2: '#d9c9a8', pants: '#5a5a48', shoes: '#4a3020', hat: '#a0522d', hatBand: '#3a2a1a', bag: '#5a7a3a', beard: true },
+  grunt:  { skin: '#e9c3a6', hair: '#20202a', shirt: '#2b2a3a', shirt2: '#c9b26a', pants: '#2b2a3a', shoes: '#15151c', hood: '#3b3956', mask: true },
+  warden: { skin: '#a8714f', hair: '#e8e2d6', shirt: '#7a6a52', shirt2: '#c9a66b', pants: '#4b4237', shoes: '#2a221c', coat: true, beard: true },
+  mom:    { skin: '#f1c7a5', hair: '#6a3a24', shirt: '#7fb3d5', shirt2: '#ffffff', pants: '#4a5a7a', shoes: '#6a4a3a', bun: true, skirt: true },
+  trader: { skin: '#c9946a', hair: '#2a1c14', shirt: '#d9653a', shirt2: '#f4d38a', pants: '#3a3a4a', shoes: '#2a221c', hat: '#f4d38a', hatBand: '#d9653a' },
+  kid:    { skin: '#f0c9a8', hair: '#e0b04a', shirt: '#5aa0e0', shirt2: '#ffffff', pants: '#e07a5a', shoes: '#ffffff', kid: true },
+  elder:  { skin: '#e8bfa0', hair: '#f0f0f0', shirt: '#8a7aa8', shirt2: '#e8e0d0', pants: '#5a5a6a', shoes: '#3a2a20', coat: true, bun: true },
+};
+
+export function buildPerson(look) {
+  const L = typeof look === 'string' ? LOOKS[look] : look;
+  const root = new THREE.Group();
+  const P = { root, t: Math.random() * 5, blinkT: 2, walk: 0 };
+  const sc = L.kid ? .78 : 1;
+  const body = new THREE.Group(); body.scale.setScalar(sc); root.add(body); P.body = body;
+  const hips = new THREE.Group(); hips.position.y = .92; body.add(hips); P.hips = hips;
+  // torso as a lathe for a smooth tapered shape
+  const prof = [[0, 0], [.2, .02], [.24, .14], [.23, .32], [.27, .5], [.25, .6], [.14, .66], [0, .68]].map(p => new THREE.Vector2(p[0], p[1]));
+  const torsoG = new THREE.LatheGeometry(prof, 28);
+  const torso = new THREE.Mesh(torsoG, M(L.shirt)); torso.scale.z = .72; torso.castShadow = true; hips.add(torso); P.torso = torso;
+  const chest = new THREE.Group(); chest.position.y = .5; hips.add(chest); P.chest = chest;
+  blob(L.shirt2, .2, .08, .09, 0, .1, .1, chest);
+  if (L.coat) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.27, .34, .62, 26, 1, true), M(L.coat === true ? '#f6f4ee' : L.coat, { side: THREE.DoubleSide })); c.scale.z = .78; c.position.y = .02; c.castShadow = true; hips.add(c); }
+  if (L.skirt) { const s = new THREE.Mesh(new THREE.ConeGeometry(.34, .36, 26, 1, true), M(L.pants, { side: THREE.DoubleSide })); s.position.y = -.05; s.scale.z = .8; s.castShadow = true; hips.add(s); }
+  if (L.bag) { blob(L.bag, .18, .22, .1, 0, .4, -.2, hips); blob(L.bag, .14, .06, .08, 0, .28, -.27, hips); }
+  if (L.mask || L.hood) { blob(L.hood || L.shirt, .26, .1, .2, 0, .64, -.05, hips); }
+  // head
+  const head = new THREE.Group(); head.position.y = .82; hips.add(head); P.head = head;
+  blob(L.skin, .07, .08, .07, 0, -.1, 0, head);
+  blob(L.skin, .2, .22, .2, 0, .1, 0, head);
+  blob(L.skin, .04, .05, .03, -.19, .1, 0, head); blob(L.skin, .04, .05, .03, .19, .1, 0, head);
+  blob(L.skin, .035, .03, .03, 0, .07, .2, head);
+  P.eyes = [eye(head, -.07, .13, .16, .038, '#3a2a1a', -.2), eye(head, .07, .13, .16, .038, '#3a2a1a', .2)];
+  const brow = (s) => { const b = blob(L.hair, .045, .012, .015, s * .075, .19, .185, head); b.rotation.z = s * .1; };
+  brow(-1); brow(1);
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(.04, .008, 6, 16, Math.PI), M('#9a4a3a')); mouth.rotation.z = Math.PI; mouth.position.set(0, .015, .19); head.add(mouth);
+  // hair
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(.215, 28, 18, 0, Math.PI * 2, 0, Math.PI * .55), M(L.hair, { rough: .8 }));
+  hairCap.position.set(0, .12, -.012); hairCap.rotation.x = -.25; hairCap.castShadow = true; head.add(hairCap);
+  blob(L.hair, .19, .13, .1, 0, .08, -.12, head, { rough: .8 });
+  if (L.spiky) for (let i = 0; i < 7; i++) { const s = cone(L.hair, .06, .18, (i - 3) * .05, .3, -.02 - Math.abs(i - 3) * .02, head, { rough: .8 }); s.rotation.x = -.5; s.rotation.z = (i - 3) * .2; }
+  if (L.bun) blob(L.hair, .09, .09, .09, 0, .26, -.13, head, { rough: .8 });
+  if (L.beard) blob(L.hair, .15, .1, .1, 0, -.02, .12, head, { rough: .9 });
+  if (L.glasses) { for (const s of [-1, 1]) { const g = new THREE.Mesh(new THREE.TorusGeometry(.045, .008, 6, 20), M('#3a3a3a', { metal: .5 })); g.position.set(s * .07, .13, .2); head.add(g); } }
+  if (L.mask) blob('#1a1a22', .17, .06, .06, 0, .03, .15, head);
+  if (L.hood) { const h = new THREE.Mesh(new THREE.SphereGeometry(.25, 26, 16, 0, Math.PI * 2, 0, Math.PI * .62), M(L.hood)); h.position.set(0, .1, -.03); h.rotation.x = -.35; head.add(h); }
+  if (L.hat) {
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(.22, 28, 16, 0, Math.PI * 2, 0, Math.PI * .5), M(L.hat)); crown.position.set(0, .17, 0); crown.castShadow = true; head.add(crown);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(.16, .17, .02, 24), M(L.hat)); brim.scale.set(1, 1, 1.1); brim.position.set(0, .18, .16); head.add(brim);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(.215, .018, 8, 32), M(L.hatBand || L.shirt)); band.rotation.x = Math.PI / 2; band.position.y = .19; head.add(band);
+  }
+  // arms
+  P.arms = [];
+  for (const s of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(s * .29, .6, 0); hips.add(sh);
+    blob(L.shirt, .09, .08, .09, 0, 0, 0, sh);
+    cap(L.coat ? '#f6f4ee' : L.shirt, .065, .2, 0, -.14, 0, sh);
+    const el = new THREE.Group(); el.position.y = -.27; sh.add(el);
+    cap(L.skin, .055, .18, 0, -.11, 0, el);
+    blob(L.skin, .06, .065, .05, 0, -.25, .01, el);
+    sh.userData.elbow = el; P.arms.push(sh);
+  }
+  P.legs = [];
+  for (const s of [-1, 1]) {
+    const hp = new THREE.Group(); hp.position.set(s * .11, .02, 0); hips.add(hp);
+    cap(L.pants, .085, .3, 0, -.2, 0, hp);
+    const kn = new THREE.Group(); kn.position.y = -.42; hp.add(kn);
+    cap(L.skirt ? L.skin : L.pants, .07, .3, 0, -.18, 0, kn);
+    blob(L.shoes, .085, .065, .14, 0, -.4, .04, kn);
+    hp.userData.knee = kn; P.legs.push(hp);
+  }
+  root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  root.userData.rig = P;
+  return P;
+}
+// speed: 0 stand, ~0.5 walk, 1 run
+export function animatePerson(P, dt, speed = 0, extra = {}) {
+  P.t += dt;
+  P.walk += dt * (4 + speed * 7) * (speed > .02 ? 1 : 0);
+  const w = P.walk, a = Math.min(1, speed * 1.4);
+  const sw = Math.sin(w);
+  P.legs[0].rotation.x = sw * .7 * a; P.legs[1].rotation.x = -sw * .7 * a;
+  P.legs[0].userData.knee.rotation.x = Math.max(0, -Math.cos(w)) * .9 * a;
+  P.legs[1].userData.knee.rotation.x = Math.max(0, Math.cos(w)) * .9 * a;
+  const armAmp = .6 * a;
+  P.arms[0].rotation.x = -sw * armAmp; P.arms[1].rotation.x = sw * armAmp;
+  P.arms[0].rotation.z = -.08 - (1 - a) * .02; P.arms[1].rotation.z = .08 + (1 - a) * .02;
+  P.arms.forEach(arm => arm.userData.elbow.rotation.x = -.25 - a * .5);
+  P.hips.position.y = .92 + Math.abs(Math.cos(w)) * .05 * a + Math.sin(P.t * 2) * .006 * (1 - a);
+  P.hips.rotation.x = speed > .7 ? .12 : 0;
+  P.hips.rotation.y = sw * .08 * a;
+  P.head.rotation.y = -sw * .06 * a + (extra.look || 0);
+  if (extra.throw != null) { const k = extra.throw; P.arms[1].rotation.x = -2.6 + k * 3.2; P.arms[1].rotation.z = .2; }
+  if (extra.wave) { P.arms[1].rotation.z = 2.6 + Math.sin(P.t * 8) * .3; P.arms[1].rotation.x = 0; }
+  P.blinkT -= dt; let open = 1;
+  if (P.blinkT < 0) { open = .1; if (P.blinkT < -.12) P.blinkT = 2 + Math.random() * 4; }
+  P.eyes.forEach(e => e.scale.y = open);
+}
+
+// ---------- Lumen Pod -----------------------------------------------------------
+export function buildPod() {
+  const g = new THREE.Group();
+  const top = new THREE.Group(); g.add(top);
+  const half = (col, up) => {
+    const geo = new THREE.SphereGeometry(.16, 28, 14, 0, Math.PI * 2, up ? 0 : Math.PI / 2, Math.PI / 2);
+    const m = new THREE.Mesh(geo, M(col, { rough: .3, metal: .1 })); m.scale.y = 1.25; m.castShadow = true; return m;
+  };
+  top.add(half('#2fb3a0', true));
+  g.add(half('#f3ead6', false));
+  const band = new THREE.Mesh(new THREE.TorusGeometry(.162, .022, 10, 36), M('#ffd25a', { emissive: '#ffb21a', ei: .9, rough: .3 }));
+  band.rotation.x = Math.PI / 2; g.add(band);
+  const gem = blob('#bfffee', .045, .045, .03, 0, 0, .165, g, { emissive: '#7fffe0', ei: 1.6 }); gem.material = gem.material.clone();
+  const leaf = blob('#4fc45a', .035, .08, .02, .02, .24, 0, top); leaf.rotation.z = -.6;
+  const stem = blob('#6a4a2a', .015, .04, .015, 0, .2, 0, top);
+  g.userData = { top, gem, band };
+  return g;
+}

@@ -1,0 +1,698 @@
+// Wildmere — main game: setup, exploring, story, menus, VR.
+import * as THREE from 'three';
+import { SPECIES, MOVES, ITEMS, TRAINERS, STORY, STARTERS, ZONES, TYPE_COLORS } from './data.js';
+import { buildWorld, resolveCollision, addPerson, TOWNS, PATCHES, windU, height } from './world.js';
+import { buildCreature, animateCreature, buildPerson, animatePerson, buildPod, setFlash } from './models.js';
+import { makeMon, stats, nameOf, healAll } from './mon.js';
+import { Stage, runBattle } from './battle.js';
+import { UI } from './ui.js';
+import { Input } from './input.js';
+import { Audio } from './audio.js';
+import { Saves } from './save.js';
+
+export const UPDATE = 1;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// ---------- settings --------------------------------------------------------------------
+const SETTINGS_KEY = 'wildmere-settings';
+let settings = { layout: 'auto', quality: 'auto', music: .5, sound: .7, invert: false };
+try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) { }
+const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { } };
+const mobile = /Android|iPhone|iPad|Quest|Mobile/i.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches;
+const quality = settings.quality === 'auto' ? (mobile ? 0 : 1) : settings.quality === 'high' ? 1 : 0;
+
+// ---------- renderer ------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality ? 1.75 : 1.35));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.xr.enabled = true;
+$('app').prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, .1, 440);
+const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+const hemi = new THREE.HemisphereLight('#cfe8ff', '#5a7a3a', 1.05); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff1d8', 2.4); sun.castShadow = true;
+sun.shadow.mapSize.set(quality ? 2048 : 1024, quality ? 2048 : 1024);
+const SC = 38; Object.assign(sun.shadow.camera, { left: -SC, right: SC, top: SC, bottom: -SC, near: 1, far: 220 });
+sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
+scene.add(sun); scene.add(sun.target);
+const SUN_DIR = V(.5, .6, .3).normalize();
+
+// ---------- systems ---------------------------------------------------------------------------
+$('loadmsg').textContent = 'Growing the tall grass...';
+const audio = new Audio(); audio.setVolume(settings.sound); audio.setMusic(settings.music);
+const ui = new UI(audio); scene.add(ui.panel);
+const input = new Input(); input.layout = settings.layout;
+const saves = new Saves();
+const world = buildWorld(scene, quality);
+const G = { scene, camera, world, ui, audio, state: null, stage: null };
+const stage = new Stage(G); G.stage = stage;
+
+// ---------- player, follower, NPCs ---------------------------------------------------------------
+const player = buildPerson('player'); scene.add(player.root);
+const P = { pos: V(-16, 0, 137), vel: V(), heading: Math.PI, speed: 0 };
+let follower = null; // {rig, sp, pos, heading}
+let camYaw = 0, camPitch = .32, camDist = 7.5, lastLook = 0;
+const camCur = { pos: V(0, 40, 200), look: V(0, 0, 120) };
+const camWant = { pos: V(), look: V() };
+
+const npcDefs = [
+  { id: 'mom', look: 'mom', x: -12.5, z: 136.5, ry: Math.PI * .8, talk: (s) => s.flags.starter ? ['Your partner looks so happy! Do not forget to rest at the spring.', 'Come home safe, okay?'] : ['Dr. Hazel was looking for you!', 'Her field lab is the round building with the glass dome, east of the spring.'] },
+  { id: 'hazel', look: 'hazel', x: 10.2, z: 115.6, ry: -Math.PI / 2, talk: null },
+  { id: 'kid', look: 'kid', x: -2, z: 128, ry: 0, wander: 4, talk: () => ['I saw a wild Fluffin bounce right out of the tall grass!', 'You have to walk through the grass to find them.'] },
+  { id: 'elder', look: 'elder', x: 10, z: 140, ry: Math.PI, talk: () => ['The springs of Wildmere have always kept rangers and creatures healthy.', 'Lately some have gone quiet. Strange times.'] },
+  { id: 'c_elder', look: 'elder', x: -16, z: -104, ry: 0, talk: (s) => s.flags.crest1 ? ['The Cobble Crest! Bram does not hand those out lightly.'] : ['Warden Bram uses Stone creatures. Tide and Leaf moves crack stone easily.'] },
+  { id: 'c_kid', look: 'kid', x: 6, z: -122, ry: 0, wander: 5, talk: () => ['Up the east road is Rimecrest. It snows up there all year!', 'The creatures there are really strong.'] },
+  { id: 'trader', look: 'trader', x: 12, z: -112.6, ry: 0, talk: null, shop: true },
+  { id: 'lake', look: 'picnic', x: 70, z: 80, ry: Math.PI / 2, talk: () => ['Glassmere is so calm. Puddlop croak along the shore at dusk.', 'I once saw a Driblet slide right past my blanket!'] },
+  { id: 'lyle', look: 'camper', x: 4, z: 58, ry: Math.PI * .1, trainer: 'lyle' },
+  { id: 'ivy', look: 'picnic', x: -2, z: 22, ry: Math.PI * .7, trainer: 'ivy' },
+  { id: 'dorran', look: 'hiker', x: 16, z: -48, ry: Math.PI * 1.4, trainer: 'dorran' },
+  { id: 'grunt1', look: 'grunt', x: -110, z: -16, ry: Math.PI * .35, trainer: 'grunt1' },
+  { id: 'bram', look: 'warden', x: 0, z: -164, ry: 0, trainer: 'bram' },
+  { id: 'tavi', look: 'rival', x: 2, z: -6, ry: 0, trainer: 'tavi', hiddenUntil: 'starter' },
+];
+const npcs = npcDefs.map(d => { const p = addPerson(scene, d.look, d.x, d.z, d.ry); return { ...d, rig: p, home: V(d.x, 0, d.z), pos: V(d.x, height(d.x, d.z), d.z), target: null, wait: Math.random() * 3 }; });
+npcs.forEach(n => n.trainer && G.world.colliders.push({ x: n.x, z: n.z, r: .5, npc: n }));
+// exclamation bubble
+const bubbleTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 60, 50, 0, 7); g.fill(); g.fillStyle = '#e0453a'; g.font = 'bold 80px Nunito, sans-serif'; g.textAlign = 'center'; g.fillText('!', 64, 88); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, depthTest: false })); bubble.scale.setScalar(.8); bubble.visible = false; bubble.renderOrder = 998; scene.add(bubble);
+
+// ambient creatures that just live in town
+const ambient = [['fluffin', -4, 130, 5], ['chirplet', 14, 128, 4], ['pebbuck', 6, -126, 5], ['puddlop', 68, 74, 4], ['glimfly', -96, -6, 6], ['frostling', 100, -150, 6]].map(([sp, x, z, r]) => {
+  const c = buildCreature(sp); c.root.scale.setScalar(.75); c.root.position.set(x, height(x, z), z); scene.add(c.root);
+  return { c, home: V(x, 0, z), r, pos: V(x, 0, z), target: null, wait: Math.random() * 2, heading: 0 };
+});
+
+// ---------- state -----------------------------------------------------------------------------------
+function newState(name) {
+  return {
+    v: 1, name, slot: 1, pos: { x: -16, z: 137 }, heading: Math.PI, team: [], box: [], bag: { pod: 0, salve: 0, tonic: 0 }, coins: 300,
+    flags: {}, beaten: [], crests: [], dex: { seen: [], caught: [] }, playtime: 0, respawn: { x: -8, z: 125.5 }, update: UPDATE,
+  };
+}
+let mode = 'title'; let busy = false; let slotN = 1; let lastSave = 0;
+const S = () => G.state;
+
+function areaName(x, z) {
+  for (const t of Object.values(TOWNS)) if (Math.hypot(x - t.x, z - t.z) < t.r + 6) return t.name;
+  if (Math.hypot(x - 100, z - 60) < 60) return 'Glassmere';
+  if (Math.hypot(x + 95, z) < 60) return 'Duskwood';
+  if (Math.hypot(x - 100, z + 150) < 70) return 'Rimecrest Slope';
+  return 'Mossy Trail';
+}
+function refreshHud() {
+  const s = S(); if (!s) return;
+  $('hudArea').textContent = areaName(P.pos.x, P.pos.z);
+  $('hudCoins').textContent = s.coins;
+  $('hudCrests').textContent = s.crests.length + '/8';
+  $('hudTeam').innerHTML = s.team.map(m => { const f = m.hp / stats(m).maxhp; return `<i title="${esc(nameOf(m))}" style="--f:${f};--c:${TYPE_COLORS[SPECIES[m.sp].types[0]]}"></i>`; }).join('');
+}
+
+// ---------- follower ----------------------------------------------------------------------------------
+function setFollower() {
+  const s = S(); const lead = s && s.team.find(m => m.hp > 0);
+  if (follower && (!lead || follower.sp !== lead.sp)) { scene.remove(follower.rig.root); follower = null; }
+  if (lead && !follower) {
+    const r = buildCreature(lead.sp); r.root.scale.setScalar(.78); scene.add(r.root);
+    follower = { rig: r, sp: lead.sp, pos: P.pos.clone().add(V(Math.sin(P.heading) * -1.8, 0, Math.cos(P.heading) * -1.8)), heading: P.heading };
+    r.root.position.copy(follower.pos);
+  }
+}
+
+// ---------- saving ------------------------------------------------------------------------------------
+async function doSave(quiet) {
+  const s = S(); if (!s) return;
+  s.pos = { x: P.pos.x, z: P.pos.z }; s.heading = P.heading; s.update = UPDATE;
+  const where = await saves.save(slotN, s); lastSave = performance.now();
+  if (!quiet) ui.toast(where === 'account' ? 'Saved to your account' : 'Saved on this device');
+}
+addEventListener('visibilitychange', () => { if (document.hidden && mode === 'world' && !busy) doSave(true); });
+
+// ---------- title & slots -------------------------------------------------------------------------------
+$('ver').textContent = 'Update ' + UPDATE;
+function show(id, on) { $(id).classList.toggle('hide', !on); }
+async function openSlots() {
+  audio.init(); goFullscreen();
+  show('title', false); show('slots', true);
+  $('slotMode').textContent = saves.ready ? (saves.mode === 'account' ? 'Saving to your Claude account' : 'Saving on this device') : 'Connecting to your account...';
+  const list = await saves.list();
+  $('slotMode').textContent = saves.mode === 'account' ? 'Saving to your Claude account' : 'Saving on this device';
+  const box = $('slotList'); box.innerHTML = '';
+  list.forEach((d, i) => {
+    const n = i + 1; const el = document.createElement('div'); el.className = 'slot';
+    if (d) {
+      const t = Math.floor((d.playtime || 0) / 60); const h = Math.floor(t / 60), mi = t % 60;
+      el.innerHTML = `<div class="sn">Slot ${n}</div><div class="snm">${esc(d.name)}</div><div class="sinfo">${d.crests.length} Crest${d.crests.length === 1 ? '' : 's'} · ${d.dex.caught.length} caught · ${h}h ${mi}m</div><div class="steam">${d.team.map(m => `<span style="background:${TYPE_COLORS[SPECIES[m.sp].types[0]]}">${esc(nameOf(m))} ${m.lvl}</span>`).join('')}</div><div class="sbtns"><button class="go">Continue</button><button class="del">Delete</button></div>`;
+      el.querySelector('.go').onclick = () => startGame(n, d);
+      el.querySelector('.del').onclick = () => confirmBox(`Delete ${d.name}'s journey in slot ${n}? This can't be undone.`, async () => { await saves.remove(n); openSlots(); });
+    } else {
+      el.innerHTML = `<div class="sn">Slot ${n}</div><div class="snm empty">Empty</div><div class="sbtns"><button class="go">New journey</button></div>`;
+      el.querySelector('.go').onclick = () => newGame(n);
+    }
+    box.appendChild(el);
+  });
+  slotFocus = 0; focusSlots();
+}
+let slotFocus = 0;
+function focusSlots() { const bs = [...document.querySelectorAll('#slots button')]; bs.forEach((b, i) => b.classList.toggle('kf', i === slotFocus)); }
+function confirmBox(text, yes) {
+  $('confirmText').textContent = text; show('confirm', true);
+  $('confirmYes').onclick = () => { show('confirm', false); yes(); };
+  $('confirmNo').onclick = () => show('confirm', false);
+}
+function newGame(n) {
+  $('nameInput').value = ''; show('slots', false); show('namebox', true); setTimeout(() => $('nameInput').focus(), 50);
+  $('nameGo').onclick = () => { const v = $('nameInput').value.trim().slice(0, 12) || 'Ranger'; show('namebox', false); startGame(n, null, v); };
+}
+$('nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('nameGo').click(); });
+$('playBtn').onclick = () => openSlots();
+$('slotBack').onclick = () => { show('slots', false); show('title', true); };
+$('howBtn').onclick = () => show('help', true); $('helpClose').onclick = () => show('help', false);
+$('setBtn').onclick = () => openSettingsHtml();
+$('rotateOk').onclick = () => document.body.classList.add('rotdismiss');
+
+function goFullscreen() {
+  if (!mobile) return;
+  const el = document.documentElement;
+  try { const p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : null; if (p && p.then) p.then(() => screen.orientation?.lock?.('landscape').catch(() => { })).catch(() => { }); } catch (e) { }
+}
+
+async function startGame(n, data, name) {
+  slotN = n; G.state = data || newState(name); G.state.slot = n;
+  const s = S();
+  s.flags = s.flags || {}; s.beaten = s.beaten || []; s.crests = s.crests || []; s.box = s.box || []; s.bag = Object.assign({ pod: 0, salve: 0, tonic: 0 }, s.bag);
+  P.pos.set(s.pos.x, 0, s.pos.z); P.heading = s.heading || Math.PI; camYaw = P.heading + Math.PI;
+  show('slots', false); show('hud', true); document.body.classList.add('playing');
+  mode = 'world'; setFollower(); refreshHud(); updateNpcVisibility();
+  camCur.pos.set(P.pos.x, 30, P.pos.z + 30);
+  audio.music(musicFor());
+  if (!data) await intro();
+  else ui.toast(`Welcome back, ${s.name}!`);
+}
+async function intro() {
+  busy = true;
+  await ui.say(STORY.intro);
+  await ui.say(`${S().name}! Wake up! Dr. Hazel was looking for you this morning.`, { who: 'Mom' });
+  busy = false; doSave(true);
+}
+
+// ---------- settings (HTML on title, menu in game) ------------------------------------------------------
+function openSettingsHtml() {
+  show('settings', true);
+  const rows = [
+    ['Controller buttons', 'layout', [['auto', 'Auto'], ['xbox', 'Xbox style (A bottom)'], ['nintendo', 'Nintendo style (A right)']]],
+    ['Graphics', 'quality', [['auto', 'Auto'], ['low', 'Faster'], ['high', 'Sharper']]],
+    ['Music', 'music', [[0, 'Off'], [.25, 'Low'], [.5, 'Medium'], [.8, 'High']]],
+    ['Sound', 'sound', [[0, 'Off'], [.35, 'Low'], [.7, 'Medium'], [1, 'High']]],
+    ['Camera up/down', 'invert', [[false, 'Normal'], [true, 'Inverted']]],
+  ];
+  $('setRows').innerHTML = rows.map(([label, key, opts]) => `<label>${label}<select data-k="${key}">${opts.map(([v, t]) => `<option value="${v}" ${String(settings[key]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`).join('') + '<p class="small">Graphics changes apply the next time the game loads.</p>';
+  $('setRows').querySelectorAll('select').forEach(sel => sel.onchange = () => {
+    const k = sel.dataset.k; let v = sel.value; if (k === 'music' || k === 'sound') v = +v; if (k === 'invert') v = v === 'true';
+    settings[k] = v; saveSettings(); applySettings();
+  });
+}
+$('setClose').onclick = () => show('settings', false);
+function applySettings() { input.layout = settings.layout; audio.setVolume(settings.sound); audio.setMusic(settings.music); }
+
+// ---------- menus in game ------------------------------------------------------------------------------------
+async function pauseMenu() {
+  busy = true;
+  for (; ;) {
+    const s = S();
+    const items = [{ label: 'Team', right: s.team.length + '/6' }, { label: 'Field Journal', right: `${s.dex.caught.length} caught` }, { label: 'Bag' }, { label: 'Save' }, { label: 'Settings' }, { label: 'Controls' }];
+    if (navigator.xr && !renderer.xr.isPresenting) items.push({ label: 'Enter VR' });
+    if (renderer.xr.isPresenting) items.push({ label: 'Exit VR' });
+    items.push({ label: 'Quit to title' });
+    const i = await ui.choose(`${s.name} · ${s.coins} coins · ${s.crests.length} Crest${s.crests.length === 1 ? '' : 's'}`, items);
+    const lab = items[i]?.label;
+    if (i < 0) break;
+    if (lab === 'Team') await teamMenu();
+    else if (lab === 'Field Journal') await journal();
+    else if (lab === 'Bag') await bagMenu();
+    else if (lab === 'Save') { await doSave(false); }
+    else if (lab === 'Settings') await settingsMenu();
+    else if (lab === 'Controls') await ui.say(controlsText());
+    else if (lab === 'Enter VR') { await enterVR(); break; }
+    else if (lab === 'Exit VR') { renderer.xr.getSession()?.end(); break; }
+    else if (lab === 'Quit to title') { await doSave(true); location.reload(); return; }
+  }
+  busy = false;
+}
+function controlsText() {
+  return ['Move: left stick, WASD or arrow keys, or drag on the left side of the screen.',
+    'Run: hold B on a controller, Shift on a keyboard, or the Run button. Camera: right stick, mouse drag or drag on the right side.',
+    'Talk or confirm: A, Enter, Space or E. Back: B, Esc or X. Menu: Start, M or the menu button.',
+    'Quest VR: left stick moves, right stick turns, A or trigger confirms, B goes back, Y opens the menu.'];
+}
+async function teamMenu() {
+  for (; ;) {
+    const s = S();
+    const i = await ui.choose('Your team', s.team.map(m => ({ label: nameOf(m), sub: `Lv ${m.lvl} · ${m.hp}/${stats(m).maxhp} HP`, bar: m.hp / stats(m).maxhp, color: TYPE_COLORS[SPECIES[m.sp].types[0]] })));
+    if (i < 0) return;
+    const m = s.team[i]; const st = stats(m);
+    const k = await ui.choose(`${nameOf(m)} · ${SPECIES[m.sp].types.join('/')} · Atk ${st.atk} Def ${st.def} Spd ${st.spd}`,
+      [...m.moves.map(id => ({ label: MOVES[id].name, right: MOVES[id].pow ? `${MOVES[id].type} ${MOVES[id].pow}` : `${MOVES[id].type} status`, color: TYPE_COLORS[MOVES[id].type], disabled: false })), { label: 'Make leader' }, { label: 'About' }]);
+    if (k === m.moves.length) { s.team.splice(i, 1); s.team.unshift(m); setFollower(); refreshHud(); ui.toast(`${nameOf(m)} now leads the team`); }
+    if (k === m.moves.length + 1) await ui.say(SPECIES[m.sp].note);
+  }
+}
+async function journal() {
+  const s = S(); const all = Object.keys(SPECIES);
+  await ui.choose(`Field Journal · seen ${s.dex.seen.length} · caught ${s.dex.caught.length}`, all.map((id, i) => {
+    const seen = s.dex.seen.includes(id), caught = s.dex.caught.includes(id);
+    return { label: `${String(i + 1).padStart(2, '0')} ${seen ? SPECIES[id].name : '?????'}`, right: caught ? 'Caught' : seen ? 'Seen' : '', color: seen ? TYPE_COLORS[SPECIES[id].types[0]] : null };
+  }), { cols: 2 });
+}
+async function bagMenu() {
+  for (; ;) {
+    const s = S(); const ids = Object.keys(ITEMS);
+    const i = await ui.choose('Bag', ids.map(id => ({ label: ITEMS[id].name, right: 'x' + (s.bag[id] || 0), sub: ITEMS[id].desc, disabled: !(s.bag[id] > 0) })));
+    if (i < 0) return;
+    const id = ids[i]; if (id === 'pod') { await ui.say('Throw a Lumen Pod during a battle with a wild creature.'); continue; }
+    const t = await ui.choose(`Use ${ITEMS[id].name} on?`, s.team.map(m => ({ label: nameOf(m), sub: `${m.hp}/${stats(m).maxhp}`, bar: m.hp / stats(m).maxhp, disabled: m.hp >= stats(m).maxhp })));
+    if (t < 0) continue;
+    const m = s.team[t]; s.bag[id]--; m.hp = Math.min(stats(m).maxhp, m.hp + (id === 'tonic' ? 60 : 25)); audio.heal(); setFollower(); refreshHud();
+    await ui.say(`${nameOf(m)} feels better!`);
+  }
+}
+async function settingsMenu() {
+  for (; ;) {
+    const lay = { auto: 'Auto', xbox: 'Xbox style', nintendo: 'Nintendo style' };
+    const i = await ui.choose('Settings', [
+      { label: 'Controller buttons', right: lay[settings.layout] },
+      { label: 'Music', right: settings.music ? Math.round(settings.music * 100) + '%' : 'Off' },
+      { label: 'Sound', right: settings.sound ? Math.round(settings.sound * 100) + '%' : 'Off' },
+      { label: 'Camera up/down', right: settings.invert ? 'Inverted' : 'Normal' },
+      { label: 'Graphics', right: { auto: 'Auto', low: 'Faster', high: 'Sharper' }[settings.quality] + ' (next load)' },
+    ]);
+    if (i < 0) return;
+    if (i === 0) settings.layout = { auto: 'xbox', xbox: 'nintendo', nintendo: 'auto' }[settings.layout];
+    if (i === 1) settings.music = [0, .25, .5, .8][([0, .25, .5, .8].indexOf(settings.music) + 1) % 4];
+    if (i === 2) settings.sound = [0, .35, .7, 1][([0, .35, .7, 1].indexOf(settings.sound) + 1) % 4];
+    if (i === 3) settings.invert = !settings.invert;
+    if (i === 4) settings.quality = { auto: 'low', low: 'high', high: 'auto' }[settings.quality];
+    saveSettings(); applySettings(); audio.confirm();
+  }
+}
+
+// ---------- springs, shop, box ------------------------------------------------------------------------------------
+async function useSpring(sp) {
+  const s = S();
+  if (sp.quiet && !s.flags.hush1) { await ui.say(['This spring has gone quiet. The water is still and gray.', 'Someone left boot prints all around it...']); return; }
+  const i = await ui.choose('Rest Spring', [{ label: 'Rest and heal your team' }, { label: 'Open the Box', right: s.box.length + ' resting' }]);
+  if (i === 0) {
+    audio.music('rest'); healAll(s.team); s.respawn = { x: sp.x, z: sp.z + 3.2 };
+    for (let k = 0; k < 4; k++) { stage.fx.burst(V(sp.x, height(sp.x, sp.z) + .8 + k * .4, sp.z), 'buff', 14, .6); await sleep(150); }
+    setFollower(); refreshHud();
+    await ui.say('Your team drank from the spring and feels fully rested!'); doSave(true);
+  } else if (i === 1) await boxMenu();
+}
+async function boxMenu() {
+  for (; ;) {
+    const s = S();
+    const i = await ui.choose('The Box', [{ label: 'Send a team member to rest', disabled: s.team.length <= 1 }, { label: 'Bring one to your team', disabled: !s.box.length || s.team.length >= 6 }]);
+    if (i < 0) return;
+    if (i === 0) { const k = await ui.choose('Send who?', s.team.map(m => ({ label: nameOf(m), sub: 'Lv ' + m.lvl }))); if (k >= 0 && s.team.length > 1) { s.box.push(s.team.splice(k, 1)[0]); setFollower(); refreshHud(); } }
+    if (i === 1) { const k = await ui.choose('Bring who?', s.box.map(m => ({ label: nameOf(m), sub: 'Lv ' + m.lvl }))); if (k >= 0) { s.team.push(s.box.splice(k, 1)[0]); refreshHud(); } }
+  }
+}
+async function shop() {
+  await ui.say('Welcome, ranger! Fresh pods and remedies, all made in Cobblereach.', { who: 'Trader Pell' });
+  for (; ;) {
+    const s = S(); const ids = Object.keys(ITEMS);
+    const i = await ui.choose(`Trader · you have ${s.coins} coins`, ids.map(id => ({ label: ITEMS[id].name, right: ITEMS[id].price + ' coins', sub: 'have ' + (s.bag[id] || 0) })));
+    if (i < 0) break;
+    const id = ids[i];
+    const q = await ui.choose(`How many ${ITEMS[id].name}s?`, [1, 5, 10].map(n => ({ label: 'x' + n, right: n * ITEMS[id].price + ' coins', disabled: n * ITEMS[id].price > s.coins })));
+    if (q < 0) continue; const n = [1, 5, 10][q];
+    s.coins -= n * ITEMS[id].price; s.bag[id] = (s.bag[id] || 0) + n; audio.caught(); refreshHud();
+    await ui.say(`You bought ${n} ${ITEMS[id].name}${n > 1 ? 's' : ''}.`, { who: 'Trader Pell' });
+  }
+  await ui.say('Safe travels!', { who: 'Trader Pell' }); doSave(true);
+}
+
+// ---------- story: starter ------------------------------------------------------------------------------------
+async function talkHazel() {
+  const s = S();
+  if (!s.flags.starter) {
+    await ui.say(STORY.hazelGreet, { who: 'Dr. Hazel' });
+    let pick = -1;
+    while (pick < 0) {
+      const i = await ui.choose('Choose your first partner', STARTERS.map((id, k) => ({ label: SPECIES[id].name, sub: SPECIES[id].note, right: SPECIES[id].types[0], color: TYPE_COLORS[SPECIES[id].types[0]] })), { cancel: false });
+      const id = STARTERS[i];
+      world.starterPods.forEach((p, k) => p.userData.gem.material.emissiveIntensity = k === i ? 4 : 1.6);
+      const c = await ui.choose(`${SPECIES[id].name}, the ${SPECIES[id].types[0]} type. Is this your partner?`, [{ label: 'Yes!' }, { label: 'Let me think' }], { cancel: false });
+      if (c === 0) pick = i;
+    }
+    const sp = STARTERS[pick]; const mon = makeMon(sp, 5);
+    s.team.push(mon); s.dex.seen.push(sp); s.dex.caught.push(sp); s.flags.starter = sp;
+    const pod = world.starterPods[pick]; pod.visible = false;
+    const at = V(world.starterTable.x - 1.6, 0, world.starterTable.z + 1.2); at.y = height(at.x, at.z);
+    stage.fx.burst(at.clone().add(V(0, .6, 0)), 'buff', 30, 1); audio.pop(); audio.cry(sp);
+    setFollower(); follower.pos.copy(at); follower.rig.root.position.copy(at);
+    setFlash(follower.rig, 2.5, '#bffff0'); await sleep(350); setFlash(follower.rig, 0);
+    audio.caught();
+    await ui.say(`${s.name} and ${SPECIES[sp].name} became partners!`);
+    s.bag.pod += 5; s.bag.salve += 3;
+    await ui.say(STORY.hazelAfter, { who: 'Dr. Hazel' });
+    await ui.say('You received 5 Lumen Pods and 3 Salves.');
+    updateNpcVisibility(); refreshHud(); doSave(true);
+  } else if (s.flags.crest1) await ui.say(STORY.afterCrest, { who: 'Dr. Hazel' });
+  else await ui.say(['Head north on the Mossy Trail to Cobblereach.', 'And try catching a few new friends along the way! The Field Journal fills as you do.'], { who: 'Dr. Hazel' });
+}
+function updateNpcVisibility() {
+  const s = S();
+  for (const n of npcs) {
+    let vis = true;
+    if (n.hiddenUntil && !(s && s.flags[n.hiddenUntil])) vis = false;
+    if (n.id === 'tavi' && s && s.beaten.includes('tavi')) vis = false;
+    n.rig.root.visible = vis; n.hidden = !vis;
+  }
+}
+
+// ---------- trainers ---------------------------------------------------------------------------------------------
+function rivalTeam() {
+  const s = S(); const counter = { emberkit: 'driblet', driblet: 'sproutle', sproutle: 'emberkit' }[s.flags.starter] || 'driblet';
+  return [makeMon('chirplet', 5), makeMon(counter, 7)];
+}
+async function trainerBattle(n) {
+  const s = S(); const T = TRAINERS[n.trainer];
+  busy = true;
+  if (!s.team.some(m => m.hp > 0)) { await ui.say(`${T.name} wants to battle, but your team needs rest first!`); busy = false; return; }
+  // spot! bubble then walk over
+  bubble.visible = true; bubble.position.copy(n.rig.root.position).add(V(0, 2.4, 0)); audio.encounter();
+  n.rig.root.rotation.y = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z);
+  await sleep(700); bubble.visible = false;
+  const dir = P.pos.clone().sub(n.pos).setY(0); const dist = dir.length(); dir.normalize();
+  const stop = n.pos.clone().addScaledVector(dir, Math.max(0, dist - 7.6));
+  await stage.tween(Math.max(.2, (dist - 7.6) / 4), k => { n.rig.root.position.lerpVectors(n.pos, stop, k); n.rig.root.position.y = height(n.rig.root.position.x, n.rig.root.position.z); animatePerson(n.rig, .016, .6); });
+  n.pos.copy(n.rig.root.position);
+  P.heading = Math.atan2(n.pos.x - P.pos.x, n.pos.z - P.pos.z); player.root.rotation.y = P.heading;
+  const foes = T.team === 'rival' ? rivalTeam() : T.team.map(([sp, l]) => makeMon(sp, l));
+  mode = 'battle'; hideFollower(true);
+  const d = n.pos.clone().sub(P.pos).setY(0);
+  const r = await runBattle(G, { trainer: T, foes, origin: P.pos.clone(), dir: d, foeDist: Math.min(5.5, d.length() - 2), trainerPos: n.pos.clone() });
+  await afterBattle(r, n);
+}
+function hideFollower(h) { if (follower) follower.rig.root.visible = !h; }
+async function afterBattle(r, n) {
+  const s = S(); mode = 'world'; hideFollower(false);
+  if (r === 'lose') {
+    healAll(s.team); s.coins = Math.floor(s.coins * .85);
+    P.pos.set(s.respawn.x, 0, s.respawn.z); P.heading = Math.PI; camYaw = 0;
+    if (follower) follower.pos.copy(P.pos);
+  }
+  if (r === 'win' && n) {
+    s.beaten.push(n.trainer);
+    if (n.trainer === 'bram') {
+      s.crests.push('cobble'); s.flags.crest1 = true; audio.levelUp();
+      await ui.say(['You received the Cobble Crest!', 'Its stone face glows warm in your hand.']);
+      await ui.say(['With this Crest, creatures up to level 20 will listen to you anywhere.', 'Seven more Wardens wait across Wildmere. Go find them!'], { who: 'Warden Bram' });
+      await ui.say(STORY.afterCrest, { who: 'Dr. Hazel (field radio)' });
+    }
+    if (n.trainer === 'grunt1') {
+      s.flags.hush1 = true; const sp = world.springs[2];
+      sp.water.material.color.set('#5fe0d0'); sp.water.material.emissive.set('#2ad0c0'); sp.water.material.emissiveIntensity = .7; sp.gem.material.emissive.set('#5fffe0'); sp.gem.material.emissiveIntensity = 1.5; sp.quiet = false;
+      await ui.say(['The Hush agent ran off into the trees, dropping an empty glass bottle.', 'The Duskwood spring begins to bubble again!']);
+    }
+    if (n.trainer === 'tavi') {
+      await ui.say(['See you in Cobblereach. Next time I win!'], { who: 'Rival Tavi' });
+      await stage.tween(1.2, k => { n.rig.root.position.z = n.pos.z - k * 14; animatePerson(n.rig, .016, 1); });
+      updateNpcVisibility();
+    }
+  }
+  setFollower(); refreshHud(); audio.music(musicFor()); doSave(true);
+  busy = false;
+}
+function syncNpcTrainerFlags() { const s = S(); for (const n of npcs) if (n.trainer && n.id !== 'tavi') { /* keep */ } }
+
+// ---------- wild encounters ----------------------------------------------------------------------------------------
+let stepAcc = 0;
+async function wildEncounter(patch) {
+  const s = S(); const zone = ZONES[patch[3]]; busy = true;
+  const tot = zone.table.reduce((a, r) => a + r[3], 0); let roll = Math.random() * tot; let row = zone.table[0];
+  for (const r of zone.table) { roll -= r[3]; if (roll <= 0) { row = r; break; } }
+  const lvl = row[1] + Math.floor(Math.random() * (row[2] - row[1] + 1));
+  const foe = makeMon(row[0], lvl);
+  // rustle ahead, then pop out
+  const ahead = P.pos.clone().add(V(Math.sin(P.heading) * 3.5, 0, Math.cos(P.heading) * 3.5));
+  windU.uRustle.value.set(ahead.x, 0, ahead.z, 1); audio.rustle();
+  await sleep(500); audio.encounter();
+  $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
+  await sleep(350); windU.uRustle.value.w = 0;
+  mode = 'battle'; hideFollower(true);
+  const dir = V(Math.sin(P.heading), 0, Math.cos(P.heading));
+  const r = await runBattle(G, { foes: [foe], origin: P.pos.clone(), dir, foeDist: 6.5 });
+  await afterBattle(r, null);
+}
+
+// ---------- interaction ---------------------------------------------------------------------------------------------
+function nearestInteract() {
+  const f = V(Math.sin(P.heading), 0, Math.cos(P.heading)); let best = null, bd = 2.6;
+  const consider = (x, z, r, fn) => {
+    const d = Math.hypot(x - P.pos.x, z - P.pos.z) - r; if (d > bd) return;
+    const dot = ((x - P.pos.x) * f.x + (z - P.pos.z) * f.z) / Math.max(.01, Math.hypot(x - P.pos.x, z - P.pos.z));
+    if (dot < .2 && d > .4) return; bd = d; best = fn;
+  };
+  for (const n of npcs) if (!n.hidden) consider(n.pos.x, n.pos.z, .4, () => talkTo(n));
+  for (const sg of world.signs) consider(sg.x, sg.z, .4, () => ui.say(sg.text));
+  for (const sp of world.springs) consider(sp.x, sp.z, 2.2, () => useSpring(sp));
+  consider(world.starterTable.x, world.starterTable.z, 1.3, () => S().flags.starter ? ui.say('An empty pod rests on the table, and two other partners wait for future rangers.') : ui.say('Three Lumen Pods rest on the table. Dr. Hazel is standing right beside it.'));
+  return best;
+}
+async function talkTo(n) {
+  const s = S(); busy = true;
+  n.rig.root.rotation.y = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z);
+  if (n.id === 'hazel') await talkHazel();
+  else if (n.shop) await shop();
+  else if (n.trainer) {
+    if (s.beaten.includes(n.trainer)) {
+      const after = { lyle: 'Your team keeps getting stronger!', ivy: 'Want half a sandwich? No? More for me.', dorran: 'Rimecrest is east of Cobblereach. Bring warm clothes!', grunt1: '...', bram: 'Keep that Cobble Crest polished, ranger.' }[n.trainer] || 'Good battle!';
+      await ui.say(after, { who: TRAINERS[n.trainer].name });
+    } else if (!s.flags.starter) await ui.say('You should get a partner from Dr. Hazel before battling!', { who: TRAINERS[n.trainer].name });
+    else { busy = false; await trainerBattle(n); return; }
+  } else await ui.say(n.talk(s), { who: { mom: 'Mom', kid: 'Kid', elder: 'Old Ranger', c_elder: 'Old Ranger', c_kid: 'Kid', lake: 'Picnicker' }[n.id] || '' });
+  busy = false;
+}
+
+// ---------- VR ------------------------------------------------------------------------------------------------------------
+async function enterVR() {
+  if (!navigator.xr) { ui.toast('VR is not available in this browser'); return; }
+  try {
+    const sess = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    renderer.xr.setReferenceSpaceType('local-floor'); await renderer.xr.setSession(sess);
+    ui.vr = true; ui.dirty = true; player.root.visible = false;
+    sess.addEventListener('end', () => { ui.vr = false; ui.panel.visible = false; player.root.visible = true; rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); });
+  } catch (e) { ui.toast('Could not start VR here. Open the game in the Quest browser.'); }
+}
+$('vrBtn').onclick = () => { audio.init(); enterVR(); };
+if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (ok) $('vrBtn').classList.remove('hide'); }).catch(() => { });
+
+// ---------- music by area -------------------------------------------------------------------------------------------------
+function musicFor() { const a = areaName(P.pos.x, P.pos.z); return (a === 'Fernhollow' || a === 'Cobblereach') ? 'town' : 'route'; }
+
+// ---------- main loop ----------------------------------------------------------------------------------------------------------
+const clock = new THREE.Clock();
+let lastArea = '', hudT = 0, stepT = 0, titleT = 0, spotCheckT = 0;
+const tmpV = V();
+
+function updateWorld(dt) {
+  const s = S();
+  input.poll(dt, ui.active());
+  const vr = renderer.xr.isPresenting;
+  if (vr) input.pollXR(renderer.xr.getSession(), dt);
+  // actions
+  for (const ev of input.take()) {
+    if (ui.active()) { ui.handle(ev); continue; }
+    if (mode === 'title') { titleNav(ev); continue; }
+    if (mode !== 'world' || busy) continue;
+    if (ev === 'ok') { const fn = nearestInteract(); if (fn) { busy = true; Promise.resolve(fn()).finally(() => { if (mode === 'world') busy = false; }); } }
+    if (ev === 'menu') pauseMenu();
+  }
+  if (mode !== 'world') return;
+  s.playtime = (s.playtime || 0) + dt;
+  // movement
+  let mx = input.move.x, my = input.move.y;
+  if (busy || ui.active()) { mx = 0; my = 0; }
+  let yaw = camYaw;
+  if (vr) { const q = new THREE.Quaternion(); camera.getWorldQuaternion(q); const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); yaw = e.y; }
+  const fwd = V(-Math.sin(yaw), 0, -Math.cos(yaw)), right = V(Math.cos(yaw), 0, -Math.sin(yaw));
+  const want = fwd.multiplyScalar(my).add(right.multiplyScalar(mx));
+  const mag = Math.min(1, want.length());
+  const run = input.run && mag > .3;
+  const maxSp = (run ? 7.8 : 4.3) * mag;
+  if (mag > .05) { want.normalize(); const targetH = Math.atan2(want.x, want.z); let dh = targetH - P.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); P.heading += dh * Math.min(1, dt * 12); }
+  P.speed += (maxSp - P.speed) * Math.min(1, dt * (maxSp > P.speed ? 8 : 10));
+  const before = P.pos.clone();
+  if (P.speed > .01) {
+    const mvDir = mag > .05 ? want : V(Math.sin(P.heading), 0, Math.cos(P.heading));
+    P.pos.addScaledVector(mvDir, P.speed * dt);
+  }
+  resolveCollision(world, P.pos, .45);
+  // NPC collision
+  for (const n of npcs) if (!n.hidden) { const d = Math.hypot(P.pos.x - n.pos.x, P.pos.z - n.pos.z); if (d < .9 && d > 1e-3) { P.pos.x = n.pos.x + (P.pos.x - n.pos.x) / d * .9; P.pos.z = n.pos.z + (P.pos.z - n.pos.z) / d * .9; } }
+  // before you have a partner, stay in town
+  const patch = world.patchAt(P.pos.x, P.pos.z);
+  if (!s.flags.starter && (patch || P.pos.z < 96 || P.pos.x > 36) && !busy) {
+    P.pos.copy(before); P.pos.z += .6; busy = true; ui.say(STORY.tooEarly, { who: 'Mom' }).then(() => busy = false);
+  }
+  P.pos.y = height(P.pos.x, P.pos.z);
+  const moved = Math.hypot(P.pos.x - before.x, P.pos.z - before.z);
+  const actualSpeed = moved / Math.max(dt, 1e-4);
+  player.root.position.copy(P.pos); player.root.rotation.y = P.heading;
+  animatePerson(player, dt, Math.min(1, actualSpeed / 7.8));
+  windU.uPlayer.value.copy(P.pos);
+  // footsteps
+  stepT += moved; if (stepT > (run ? 1.6 : 1.1)) { stepT = 0; audio.step(!!patch); }
+  // encounters
+  if (patch && moved > .001 && s.flags.starter && !busy && s.team.some(m => m.hp > 0)) {
+    stepAcc += moved;
+    if (stepAcc > 1.4) { stepAcc = 0; if (Math.random() < .09) wildEncounter(patch); }
+  }
+  // trainers spotting you
+  spotCheckT -= dt;
+  if (spotCheckT < 0 && !busy && s.flags.starter && !ui.active()) {
+    spotCheckT = .2;
+    for (const n of npcs) {
+      if (!n.trainer || n.hidden || s.beaten.includes(n.trainer)) continue;
+      const dx = P.pos.x - n.pos.x, dz = P.pos.z - n.pos.z; const d = Math.hypot(dx, dz);
+      const fwdN = V(Math.sin(n.rig.root.rotation.y), 0, Math.cos(n.rig.root.rotation.y));
+      const cone = (dx * fwdN.x + dz * fwdN.z) / Math.max(.01, d);
+      const range = n.trainer === 'tavi' ? 9 : n.trainer === 'bram' ? 9 : 8;
+      if (d < range && (cone > .55 || n.trainer === 'tavi' || d < 2.5) && s.team.some(m => m.hp > 0)) { trainerBattle(n); break; }
+    }
+  }
+  // area banner + music
+  hudT -= dt;
+  if (hudT < 0) {
+    hudT = .5; const a = areaName(P.pos.x, P.pos.z);
+    if (a !== lastArea) { if (lastArea) { $('banner').textContent = a; $('banner').classList.remove('go'); void $('banner').offsetWidth; $('banner').classList.add('go'); } lastArea = a; audio.music(musicFor()); }
+    refreshHud();
+    if (performance.now() - lastSave > 90000 && !busy) doSave(true);
+  }
+  // camera
+  if (vr) {
+    if (input.xrTurn) { rig.rotation.y -= input.xrTurn * Math.PI / 6; }
+    rig.position.set(P.pos.x, P.pos.y, P.pos.z);
+  } else {
+    camYaw -= input.look.x; camPitch += (settings.invert ? -1 : 1) * input.look.y;
+    camPitch = Math.max(.08, Math.min(1.1, camPitch));
+    if (Math.abs(input.look.x) + Math.abs(input.look.y) > .0005) lastLook = 0; else lastLook += dt;
+    if (lastLook > 1.2 && P.speed > 1 && mag > .05) {
+      const behind = P.heading + Math.PI; let d = behind - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+      if (Math.abs(d) < 2.4) camYaw += d * dt * .9;
+    }
+    const cd = camDist;
+    camWant.pos.set(P.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * cd, P.pos.y + 1.4 + Math.sin(camPitch) * cd, P.pos.z + Math.cos(camYaw) * Math.cos(camPitch) * cd);
+    const gh = height(camWant.pos.x, camWant.pos.z) + .8; if (camWant.pos.y < gh) camWant.pos.y = gh;
+    camWant.look.set(P.pos.x, P.pos.y + 1.35, P.pos.z);
+  }
+}
+
+function updateFollower(dt) {
+  if (!follower || mode === 'title') return;
+  const behind = P.pos.clone().add(V(-Math.sin(P.heading) * 1.7 + Math.cos(P.heading) * .7, 0, -Math.cos(P.heading) * 1.7 - Math.sin(P.heading) * .7));
+  const d = follower.pos.distanceTo(behind);
+  let state = 'idle', sp = 0;
+  if (d > .35) {
+    const dir = behind.clone().sub(follower.pos).setY(0).normalize();
+    const v = Math.min(d * 3.2, 9); follower.pos.addScaledVector(dir, v * dt);
+    const th = Math.atan2(dir.x, dir.z); let dh = th - follower.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); follower.heading += dh * Math.min(1, dt * 10);
+    state = 'walk'; sp = v / 9;
+  } else { let dh = P.heading - follower.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); follower.heading += dh * dt * 3; }
+  if (d > 14) follower.pos.copy(behind);
+  follower.pos.y = height(follower.pos.x, follower.pos.z);
+  follower.rig.root.position.copy(follower.pos); follower.rig.root.rotation.y = follower.heading;
+  animateCreature(follower.rig, dt, state, sp);
+}
+function updateNpcs(dt) {
+  for (const n of npcs) {
+    if (n.hidden) continue;
+    let sp = 0;
+    if (n.wander && !busy) {
+      n.wait -= dt;
+      if (!n.target && n.wait < 0) { const a = Math.random() * 6.28, r = Math.random() * n.wander; n.target = n.home.clone().add(V(Math.cos(a) * r, 0, Math.sin(a) * r)); }
+      if (n.target) {
+        const dir = n.target.clone().sub(n.pos).setY(0); const d = dir.length();
+        if (d < .2) { n.target = null; n.wait = 2 + Math.random() * 4; }
+        else { dir.normalize(); n.pos.addScaledVector(dir, 1.6 * dt); n.rig.root.rotation.y = Math.atan2(dir.x, dir.z); sp = .4; }
+      }
+      n.pos.y = height(n.pos.x, n.pos.z); n.rig.root.position.copy(n.pos);
+    }
+    animatePerson(n.rig, dt, sp);
+  }
+  for (const a of ambient) {
+    a.wait -= dt; let st = 'idle';
+    if (!a.target && a.wait < 0) { const ang = Math.random() * 6.28, r = Math.random() * a.r; a.target = a.home.clone().add(V(Math.cos(ang) * r, 0, Math.sin(ang) * r)); }
+    if (a.target) {
+      const dir = a.target.clone().sub(a.pos).setY(0); const d = dir.length();
+      if (d < .2) { a.target = null; a.wait = 1.5 + Math.random() * 4; } else { dir.normalize(); a.pos.addScaledVector(dir, 1.4 * dt); a.heading = Math.atan2(dir.x, dir.z); st = 'walk'; }
+    }
+    a.pos.y = height(a.pos.x, a.pos.z); a.c.root.position.copy(a.pos); a.c.root.rotation.y = a.heading;
+    animateCreature(a.c, dt, st, .3);
+  }
+}
+function titleNav(ev) {
+  if (!$('title').classList.contains('hide')) { if (ev === 'ok') openSlots(); return; }
+  if (!$('slots').classList.contains('hide')) {
+    const bs = [...document.querySelectorAll('#slots button')];
+    if (ev === 'down' || ev === 'right') slotFocus = (slotFocus + 1) % bs.length;
+    if (ev === 'up' || ev === 'left') slotFocus = (slotFocus - 1 + bs.length) % bs.length;
+    if (ev === 'ok') bs[slotFocus]?.click();
+    if (ev === 'back') $('slotBack').click();
+    focusSlots();
+  }
+}
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(.05, clock.getDelta());
+  windU.uTime.value += dt;
+  updateWorld(dt);
+  if (mode === 'title') {
+    titleT += dt * .05;
+    camWant.pos.set(Math.sin(titleT) * 34, 16, 120 + Math.cos(titleT) * 34); camWant.look.set(0, 2, 120);
+    animatePerson(player, dt, 0); player.root.position.set(-16, height(-16, 137), 137);
+  }
+  if (mode === 'battle' && stage.active) { stage.camPose(camWant); } else stage.vrFaced = false;
+  if (!renderer.xr.isPresenting) {
+    const k = mode === 'battle' ? Math.min(1, dt * 3.2) : Math.min(1, dt * 9);
+    camCur.pos.lerp(camWant.pos, k); camCur.look.lerp(camWant.look, k);
+    camera.position.copy(camCur.pos); camera.lookAt(camCur.look);
+  } else if (mode === 'battle' && stage.active) {
+    const p = stage.origin.clone().addScaledVector(stage.f, -1.6).addScaledVector(stage.s, -1.2);
+    rig.position.lerp(p, Math.min(1, dt * 4));
+    if (!stage.vrFaced) { stage.vrFaced = true; rig.rotation.y = Math.atan2(-stage.f.x, -stage.f.z); }
+  }
+  stage.update(dt);
+  updateFollower(dt); updateNpcs(dt);
+  // VR panel placement
+  if (ui.vr) { const need = ui.active() || !!ui.hudData; if (need && !ui._wasShown) ui.placePanel(camera); ui._wasShown = need; }
+  ui.update(dt);
+  // springs bubble, clouds drift
+  for (const sp of world.springs) { if (sp.quiet) continue; sp.bubbles.forEach((b, i) => { const t = (windU.uTime.value * .6 + i / 8) % 1; b.position.set(Math.cos(i * 2.4) * .9 * (1 - t), .6 + t * 1.6, Math.sin(i * 2.4) * .9 * (1 - t)); b.scale.setScalar(.06 * (1 - t) + .02); }); sp.gem.position.y = 2.7 + Math.sin(windU.uTime.value * 2) * .1; }
+  world.clouds.forEach((c, i) => { c.position.x += dt * (1.2 + i % 3 * .4); if (c.position.x > 320) c.position.x = -320; });
+  // sun shadows follow the action
+  const focus = mode === 'battle' && stage.active ? stage.allySpot : (mode === 'title' ? V(0, 0, 120) : P.pos);
+  sun.position.copy(focus).addScaledVector(SUN_DIR, 120); sun.target.position.copy(focus);
+  world.sky.position.copy(camera.getWorldPosition(tmpV));
+  renderer.render(scene, camera);
+});
+
+// ---------- boot ----------------------------------------------------------------------------------------------------
+$('loading').classList.add('hide'); show('title', true);
+audio.music('title');
+addEventListener('pointerdown', () => audio.init(), { once: true });
+addEventListener('keydown', () => audio.init(), { once: true });
+saves.init().then(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
+saves.onChange(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
+window.__wm = { G, P, npcs, stage, saves, world, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };

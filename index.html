@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Wildmere</title>
+<meta name="claude:search" content="Wildmere is an original 3D open-world creature-catching adventure game. Walk through tall grass until a wild creature jumps out, battle it turn by turn with typed moves, and throw a Lumen Pod to befriend it, then raise a team and challenge Wardens for Crests. Smooth rounded 3D creatures and towns, with touch, controller, keyboard and VR controls and three save slots.">
+<meta name="theme-color" content="#10372c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<style>
+:root{--deep:#10372c;--teal:#2fb3a0;--gold:#ffd25a;--cream:#faf6ec;--ink:#1d2a26;color-scheme:light;--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px);--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b231c;font:16px/1.4 Nunito,system-ui,sans-serif;color:var(--ink);touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;position:fixed;inset:0}
+button{font:inherit;cursor:pointer}
+.hide{display:none!important}
+#touchzone{position:fixed;inset:0;z-index:1}
+/* screens */
+.screen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:20px calc(20px + var(--safe-r)) 20px calc(20px + var(--safe-l))}
+#title{background:linear-gradient(180deg,rgba(16,55,44,0) 30%,rgba(16,55,44,.75) 100%);flex-direction:column;justify-content:flex-end;gap:14px;padding-bottom:calc(36px + var(--safe-b))}
+.logo{font:700 clamp(48px,11vw,108px)/1 Fredoka,sans-serif;color:var(--cream);letter-spacing:.01em;text-shadow:0 4px 0 #1f6b55,0 10px 30px rgba(0,0,0,.35);display:flex;align-items:center;gap:.12em;margin-bottom:auto;margin-top:6vh}
+.logo svg{width:.8em;height:.8em}
+.tag{color:#e8f6ef;font-weight:700;font-size:18px;text-align:center;text-shadow:0 2px 8px rgba(0,0,0,.4)}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.big{background:var(--gold);color:#3a2a00;border:0;border-radius:999px;padding:14px 34px;font:700 22px Fredoka,sans-serif;box-shadow:0 5px 0 #c99a1a;min-height:52px}
+.big:active{transform:translateY(3px);box-shadow:0 2px 0 #c99a1a}
+.soft{background:rgba(250,246,236,.94);color:var(--deep);border:0;border-radius:999px;padding:11px 22px;font:700 17px Fredoka,sans-serif;min-height:46px;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+#ver{position:fixed;right:calc(14px + var(--safe-r));bottom:calc(10px + var(--safe-b));color:#cfe8dc;font:700 14px Nunito,sans-serif;z-index:21;opacity:.9}
+.panel{background:var(--cream);border-radius:22px;padding:22px;box-shadow:0 10px 40px rgba(0,0,0,.35);width:min(720px,100%);max-height:100%;overflow:auto}
+.panel h2{font:700 28px Fredoka,sans-serif;margin:0 0 6px;color:var(--deep)}
+.small{font-size:14px;color:#56665f}
+#slots{background:rgba(11,35,28,.55)}
+#slotList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.slot{background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px;border:3px solid #e3dccb}
+.sn{font:700 13px Nunito;color:#7a8a82}
+.snm{font:700 22px Fredoka,sans-serif;color:var(--deep)}
+.snm.empty{color:#a0aaa5}
+.sinfo{font-size:13px;color:#56665f}
+.steam{display:flex;flex-wrap:wrap;gap:4px}.steam span{font-size:12px;font-weight:800;color:#fff;border-radius:8px;padding:2px 7px;text-shadow:0 1px 1px rgba(0,0,0,.3)}
+.sbtns{display:flex;gap:6px;margin-top:auto}
+.sbtns button{flex:1;border:0;border-radius:12px;padding:10px;font:700 15px Fredoka;background:var(--teal);color:#fff;min-height:44px}
+.sbtns .del{background:#e9e2d2;color:#7a4a3a;flex:.6}
+#slots button.kf{outline:4px solid var(--gold);outline-offset:2px}
+@media (max-width:640px){#slotList{grid-template-columns:1fr}}
+#namebox input{width:100%;font:700 24px Fredoka,sans-serif;padding:12px 16px;border-radius:14px;border:3px solid #d9d0bd;margin:12px 0;color:var(--deep)}
+#settings label{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e6dfcf;font-weight:800}
+#settings select{font:700 16px Nunito;padding:8px;border-radius:10px;border:2px solid #d9d0bd;background:#fff;max-width:60%}
+#help ul{padding-left:20px;margin:8px 0}#help li{margin:4px 0}
+#loading{background:var(--deep);color:var(--cream);flex-direction:column;gap:14px;z-index:40}
+#loading .logo{margin:0}
+.spin{width:44px;height:44px;border-radius:50%;border:5px solid rgba(255,255,255,.2);border-top-color:var(--gold);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* HUD */
+#hud{position:fixed;top:calc(10px + var(--safe-t));left:calc(10px + var(--safe-l));z-index:5;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.hcard{background:rgba(16,55,44,.78);color:#fff;border-radius:14px;padding:7px 12px;display:flex;gap:12px;align-items:center;font-weight:800;font-size:14px;backdrop-filter:blur(4px)}
+#hudArea{font:600 16px Fredoka,sans-serif}
+#hudTeam{display:flex;gap:4px}
+#hudTeam i{width:14px;height:14px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--f)*360deg),rgba(255,255,255,.2) 0);border:2px solid rgba(255,255,255,.8)}
+.coin{color:var(--gold)}
+#btnMenu{position:fixed;top:calc(10px + var(--safe-t));right:calc(10px + var(--safe-r));z-index:6;width:52px;height:52px;border-radius:50%;border:0;background:rgba(16,55,44,.8);color:#fff;font:700 15px Fredoka;display:none}
+body.playing #btnMenu{display:block}
+#banner{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:7;font:700 34px Fredoka,sans-serif;color:#fff;text-shadow:0 3px 0 #1f6b55,0 6px 20px rgba(0,0,0,.4);opacity:0;pointer-events:none;white-space:nowrap}
+#banner.go{animation:ban 2.6s ease}
+@keyframes ban{0%{opacity:0;transform:translate(-50%,10px)}15%,75%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
+#flash{position:fixed;inset:0;z-index:8;background:#fff;opacity:0;pointer-events:none}
+#flash.go{animation:fl .9s ease}
+@keyframes fl{0%,30%,60%{opacity:0}15%,45%,75%{opacity:.9}100%{opacity:0}}
+#toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translate(-50%,20px);z-index:30;background:rgba(16,55,44,.92);color:#fff;font-weight:800;padding:10px 18px;border-radius:999px;opacity:0;transition:.3s;pointer-events:none}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+/* touch controls */
+.tbtn{position:fixed;z-index:6;border-radius:50%;border:0;display:none;color:#fff;font:700 22px Fredoka,sans-serif;box-shadow:0 4px 0 rgba(0,0,0,.25);touch-action:none}
+body.touch.playing .tbtn{display:block}
+.tbtn.on{transform:scale(.92);filter:brightness(1.2)}
+#btnA{right:calc(22px + var(--safe-r));bottom:calc(70px + var(--safe-b));width:74px;height:74px;background:#2fb3a0}
+#btnB{right:calc(108px + var(--safe-r));bottom:calc(26px + var(--safe-b));width:60px;height:60px;background:#e0654a}
+#btnRun{right:calc(30px + var(--safe-r));bottom:calc(164px + var(--safe-b));width:54px;height:54px;background:rgba(16,55,44,.8);font-size:14px}
+#stick{position:fixed;z-index:6;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(255,255,255,.18);border:3px solid rgba(255,255,255,.5);display:none;pointer-events:none}
+#knob{position:absolute;left:32px;top:32px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.hint{position:fixed;left:calc(22px + var(--safe-l));bottom:calc(20px + var(--safe-b));z-index:4;color:rgba(255,255,255,.8);font-weight:800;font-size:13px;display:none;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+body.touch.playing .hint{display:block}
+/* dialog + menus */
+#dlg{position:fixed;z-index:12;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--safe-b));width:min(760px,calc(100% - 24px));background:var(--cream);border-radius:20px;padding:16px 22px 18px;box-shadow:0 8px 0 rgba(16,55,44,.35),0 10px 30px rgba(0,0,0,.3);border:4px solid #fff;display:none;min-height:92px}
+#dlg p{margin:0;font:700 20px/1.35 Nunito,sans-serif}
+#dlg .who{display:inline-block;background:var(--teal);color:#fff;border-radius:999px;padding:2px 12px;font:600 15px Fredoka;margin-bottom:6px}
+#dlg .more{position:absolute;right:18px;bottom:8px;color:var(--teal);font-style:normal;animation:bob .8s infinite alternate}
+@keyframes bob{to{transform:translateY(4px)}}
+#menu{position:fixed;z-index:13;right:calc(16px + var(--safe-r));top:50%;transform:translateY(-50%);width:min(420px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:rgba(16,55,44,.94);border-radius:20px;padding:12px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#menu h3{margin:2px 6px 10px;color:#fff;font:600 17px Fredoka,sans-serif}
+#menu .items{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:8px}
+#menu button{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;text-align:left;background:var(--cream);border:0;border-radius:14px;padding:11px 14px 11px 20px;min-height:50px;color:var(--ink);overflow:hidden}
+#menu button::before{content:'';position:absolute;left:0;top:0;bottom:0;width:8px;background:var(--tc,transparent)}
+#menu button.sel{background:var(--gold);box-shadow:0 0 0 3px #fff}
+#menu button.off{opacity:.45}
+#menu .l{font:700 17px Fredoka,sans-serif;flex:1 1 auto}
+#menu .s{font-size:12.5px;color:#56665f;width:100%;order:3}
+#menu .r{font-weight:800;font-size:14px;color:#3a4a44}
+#menu .bar{order:4;width:100%;height:6px;border-radius:3px;background:#d9d0bd;overflow:hidden}#menu .bar span{display:block;height:100%}
+#menu .back{margin-top:8px;width:100%;justify-content:center;background:#e9e2d2;min-height:44px;padding:8px}
+#menu.battle{top:auto;bottom:calc(16px + var(--safe-b));transform:none;width:min(440px,calc(100% - 24px))}
+#menu.battle button{min-height:58px}
+#menu.battle .l{font-size:20px}
+body.battle #dlg{left:16px;transform:none;width:min(560px,calc(100% - 470px))}
+/* battle cards */
+#bhud{position:fixed;inset:0;z-index:11;pointer-events:none;display:none}
+.card{position:absolute;background:rgba(250,246,236,.96);border-radius:18px;padding:10px 14px;width:min(300px,44vw);box-shadow:0 6px 0 rgba(16,55,44,.3)}
+.card.foe{left:calc(14px + var(--safe-l));top:calc(14px + var(--safe-t))}
+.card.ally{right:calc(14px + var(--safe-r));top:calc(14px + var(--safe-t))}
+.nm{font:700 19px Fredoka,sans-serif;color:var(--deep)}.nm small{font-size:14px;color:#56665f;margin-left:4px}
+.types{display:flex;gap:4px;margin:3px 0 5px}.types span{font-size:11px;font-weight:800;color:#fff;padding:1px 8px;border-radius:999px;text-shadow:0 1px 1px rgba(0,0,0,.3)}
+.cg{color:#2fb3a0!important;background:none!important;text-shadow:none!important;font-size:14px!important}
+.hp{display:flex;align-items:center;gap:6px}.hp em{font:800 12px Nunito;font-style:normal;color:#c94a3a}
+.hp .bar{flex:1;height:10px;border-radius:5px;background:#d9d0bd;overflow:hidden}.hp .bar span{display:block;height:100%;transition:background .3s}
+.num{text-align:right;font-weight:800;font-size:14px;color:#3a4a44}
+.xp{height:5px;border-radius:3px;background:#d9d0bd;margin-top:4px;overflow:hidden}.xp span{display:block;height:100%;background:#5aa8ff}
+.dots{display:flex;gap:4px;margin-top:5px}.dots i{width:9px;height:9px;border-radius:50%;background:var(--teal)}.dots i.out{background:#c9c0ad}
+/* landscape phones */
+@media (max-height:520px){
+  #dlg{padding:10px 16px 12px;min-height:70px;bottom:calc(8px + var(--safe-b));width:min(620px,calc(100% - 200px - var(--safe-l) - var(--safe-r)));left:calc(50% - 60px)}
+  #dlg p{font-size:16px}
+  #menu{right:calc(10px + var(--safe-r));width:min(380px,55%);padding:8px}
+  #menu button{min-height:42px;padding:7px 12px 7px 18px}
+  #menu .l{font-size:15px}#menu .s{display:none}
+  #menu.battle{bottom:calc(8px + var(--safe-b));width:min(360px,48%)}
+  #menu.battle button{min-height:46px}#menu.battle .l{font-size:17px}
+  body.battle #dlg{left:calc(8px + var(--safe-l));width:calc(52% - 24px)}
+  .card{width:min(250px,38vw);padding:7px 11px}.nm{font-size:16px}
+  #btnA{width:64px;height:64px;bottom:calc(56px + var(--safe-b))}#btnB{width:52px;height:52px;right:calc(94px + var(--safe-r));bottom:calc(18px + var(--safe-b))}#btnRun{bottom:calc(132px + var(--safe-b))}
+  .logo{margin-top:2vh}#title{gap:8px;padding-bottom:calc(20px + var(--safe-b))}
+  .hcard{padding:5px 10px;font-size:13px}
+}
+body.uiopen .tbtn#btnRun,body.uiopen #stick{display:none!important}
+/* turn sideways hint */
+#rotate{display:none;position:fixed;inset:0;z-index:50;background:var(--deep);color:var(--cream);flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:30px}
+#rotate .ph{width:70px;height:110px;border:5px solid var(--cream);border-radius:14px;animation:rot 2s ease-in-out infinite}
+@keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (pointer:coarse){body:not(.rotdismiss) #rotate{display:flex}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="touchzone"></div>
+
+<div id="loading" class="screen"><div class="logo">Wildmere</div><div class="spin"></div><div id="loadmsg">Loading the world...</div></div>
+
+<div id="title" class="screen hide">
+  <div class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="36" rx="20" ry="24" fill="#f3ead6"/><path d="M12 36a20 24 0 0 1 40 0z" fill="#2fb3a0"/><rect x="11" y="33" width="42" height="6" rx="3" fill="#ffd25a"/><circle cx="32" cy="36" r="5" fill="#bfffee"/><path d="M33 12c6-8 14-6 16-4-4 2-9 6-16 4z" fill="#4fc45a"/></svg>Wildmere</div>
+  <div class="tag">Walk the tall grass. Befriend wild creatures. Earn the eight Crests.</div>
+  <div class="row"><button class="big" id="playBtn">Play</button></div>
+  <div class="row"><button class="soft" id="howBtn">How to play</button><button class="soft" id="setBtn">Settings</button><button class="soft hide" id="vrBtn">Enter VR</button></div>
+</div>
+<div id="ver"></div>
+
+<div id="slots" class="screen hide"><div class="panel">
+  <h2>Choose a save slot</h2><div class="small" id="slotMode">Connecting to your account...</div>
+  <div id="slotList"></div>
+  <button class="soft" id="slotBack">Back</button>
+</div></div>
+
+<div id="namebox" class="screen hide"><div class="panel" style="width:min(460px,100%)">
+  <h2>What's your name, ranger?</h2>
+  <input id="nameInput" maxlength="12" autocomplete="off" placeholder="Your name">
+  <button class="big" id="nameGo">Start journey</button>
+</div></div>
+
+<div id="settings" class="screen hide"><div class="panel" style="width:min(520px,100%)">
+  <h2>Settings</h2><div id="setRows"></div><div class="row" style="margin-top:14px"><button class="big" id="setClose">Done</button></div>
+</div></div>
+
+<div id="help" class="screen hide"><div class="panel" style="width:min(620px,100%)">
+  <h2>How to play</h2>
+  <ul>
+    <li>Walk through tall grass. Sometimes a wild creature jumps out and a battle starts.</li>
+    <li>Pick moves to battle. Types matter: Tide beats Ember, Ember beats Leaf, Leaf beats Tide, and more.</li>
+    <li>Weaken a wild creature, then throw a Lumen Pod from the Bag to befriend it.</li>
+    <li>Rest at a glowing Rest Spring to heal. Beat the Warden in each town to earn a Crest.</li>
+  </ul>
+  <p class="small"><b>Phone:</b> drag the left side to move, right side to turn the camera, A to talk, B to go back (hold B to run).<br>
+  <b>Controller:</b> left stick moves, right stick camera, A talk, B back (hold to run), Start menu. Pick Xbox or Nintendo button style in Settings.<br>
+  <b>Keyboard:</b> WASD or arrows, Shift runs, Enter or E talks, Esc backs out, M opens the menu.<br>
+  <b>Quest VR:</b> Enter VR, left stick moves, right stick turns, A or trigger confirms, B backs out, Y opens the menu.</p>
+  <div class="row"><button class="big" id="helpClose">Got it</button></div>
+</div></div>
+
+<div id="confirm" class="screen hide" style="z-index:30;background:rgba(0,0,0,.4)"><div class="panel" style="width:min(420px,100%)">
+  <p id="confirmText" style="font-weight:800"></p><div class="row"><button class="soft" id="confirmNo">Keep it</button><button class="big" id="confirmYes" style="background:#e0654a;box-shadow:0 5px 0 #a0402a;color:#fff">Delete</button></div>
+</div></div>
+
+<div id="hud" class="hide">
+  <div class="hcard"><span id="hudArea">Fernhollow</span></div>
+  <div class="hcard"><span class="coin">● <span id="hudCoins">0</span></span><span>Crests <span id="hudCrests">0/8</span></span><span id="hudTeam"></span></div>
+</div>
+<button id="btnMenu">Menu</button>
+<button class="tbtn" id="btnA">A</button><button class="tbtn" id="btnB">B</button><button class="tbtn" id="btnRun">Run</button>
+<div id="stick"><div id="knob"></div></div>
+<div class="hint">Drag left side to walk, right side to look</div>
+<div id="banner"></div><div id="flash"></div>
+<div id="bhud"></div><div id="dlg"></div><div id="menu"></div><div id="toast"></div>
+
+<div id="rotate"><div class="ph"></div><b style="font:700 24px Fredoka,sans-serif">Turn your phone sideways</b><div>Wildmere plays best in landscape.</div><button class="soft" id="rotateOk">Play upright anyway</button></div>
+
+<script>
+// show load problems instead of a blank screen
+addEventListener('error', function (e) { var m = document.getElementById('loadmsg'); if (m && !document.getElementById('loading').classList.contains('hide')) m.textContent = 'Something went wrong loading: ' + (e.message || 'unknown error'); });
+// keep body classes in sync with what is open
+setInterval(function () { var dlg = document.getElementById('dlg'), mn = document.getElementById('menu'), bh = document.getElementById('bhud');
+  document.body.classList.toggle('uiopen', dlg.style.display === 'block' || mn.style.display === 'block');
+  document.body.classList.toggle('battle', bh.style.display === 'block'); }, 120);
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
