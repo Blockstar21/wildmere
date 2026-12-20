@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 2;
+export const UPDATE = 3;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -437,7 +437,7 @@ async function afterBattle(r, n) {
 function syncNpcTrainerFlags() { const s = S(); for (const n of npcs) if (n.trainer && n.id !== 'tavi') { /* keep */ } }
 
 // ---------- wild encounters ----------------------------------------------------------------------------------------
-let stepAcc = 0;
+let stepAcc = 0, gateMsgAt = -1e9, gateArmed = true; const gateSpot = V();
 async function wildEncounter(patch) {
   const s = S(); const zone = ZONES[patch[3]]; busy = true;
   const tot = zone.table.reduce((a, r) => a + r[3], 0); let roll = Math.random() * tot; let row = zone.table[0];
@@ -542,10 +542,20 @@ function updateWorld(dt) {
   // NPC collision
   for (const n of npcs) if (!n.hidden) { const d = Math.hypot(P.pos.x - n.pos.x, P.pos.z - n.pos.z); if (d < .9 && d > 1e-3) { P.pos.x = n.pos.x + (P.pos.x - n.pos.x) / d * .9; P.pos.z = n.pos.z + (P.pos.z - n.pos.z) / d * .9; } }
   // before you have a partner, stay in town
+  // before you have a partner, the edge of town acts like a soft wall:
+  // you simply can't step past it, and Mom's reminder shows at most once every few seconds
+  const gated = (x, z) => !s.flags.starter && (!!world.patchAt(x, z) || z < 96 || x > 36);
+  if (gated(P.pos.x, P.pos.z)) {
+    P.pos.copy(before);
+    for (let k = 0; k < 40 && gated(P.pos.x, P.pos.z); k++) { const d = V(-P.pos.x, 0, 125 - P.pos.z).normalize(); P.pos.addScaledVector(d, .5); }
+    P.speed = 0;
+    const now = performance.now();
+    if (!busy && !ui.active() && gateArmed && now - gateMsgAt > 4000) {
+      gateMsgAt = now; gateArmed = false; gateSpot.copy(P.pos); busy = true;
+      ui.say(STORY.tooEarly, { who: 'Mom' }).then(() => { busy = false; gateMsgAt = performance.now(); });
+    }
+  } else if (!gateArmed && P.pos.distanceTo(gateSpot) > 8) gateArmed = true;
   const patch = world.patchAt(P.pos.x, P.pos.z);
-  if (!s.flags.starter && (patch || P.pos.z < 96 || P.pos.x > 36) && !busy) {
-    P.pos.copy(before); P.pos.z += .6; busy = true; ui.say(STORY.tooEarly, { who: 'Mom' }).then(() => busy = false);
-  }
   P.pos.y = height(P.pos.x, P.pos.z);
   const moved = Math.hypot(P.pos.x - before.x, P.pos.z - before.z);
   const actualSpeed = moved / Math.max(dt, 1e-4);
