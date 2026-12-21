@@ -557,7 +557,7 @@ function stall(scene, x, z, colliders) {
 function fenceLine(pts, items, posts) {
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; const len = Math.hypot(bx - ax, bz - az); const n = Math.ceil(len / 2.4);
-    for (let k = 0; k <= n; k++) { const t = k / n; const x = ax + (bx - ax) * t, z = az + (bz - az) * t; posts.push({ x, z, y: height(x, z), s: 1, ry: 0 }); }
+    for (let k = 0; k <= n; k++) { const t = k / n; const x = ax + (bx - ax) * t, z = az + (bz - az) * t; const hsh = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; const r1 = hsh - Math.floor(hsh), r2 = (r1 * 7.31) % 1; posts.push({ x, z, y: height(x, z) - .05, s: .92 + r1 * .16, sy: .94 + r2 * .14, ry: r1 * 6.28, rx: (r1 - .5) * .07, rz: (r2 - .5) * .07 }); }
     for (let k = 0; k < n; k++) {
       const t = (k + .5) / n; const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
       items.push({ x, z, y: height(x, z) + .55, s: 1, sy: 1, ry: Math.atan2(bx - ax, bz - az), len: len / n });
@@ -883,20 +883,42 @@ export function buildWorld(scene, quality = 1) {
   fenceLine([[-6, 92], [-30, 94], [-38, 120], [-30, 150], [-6, 160]], rails, posts);
   fenceLine([[6, 160], [30, 152], [38, 128]], rails, posts);
   fenceLine([[38, 106], [30, 94], [6, 92]], rails, posts);
-  const postG = new THREE.CylinderGeometry(.09, .11, 1.3, 10); postG.translate(0, .62, 0);
-  instChunks(scene, colorGeo(strip(postG), '#8a6040'), vcMat, posts, { cast: true });
-  const railM = new THREE.MeshStandardMaterial({ color: '#a07450', roughness: .8 });
+  // split-rail fence: weathered posts with rounded tops, sagging hand-cut rails, grass at the post feet
+  const postG = new THREE.CylinderGeometry(.09, .12, 1.3, 10, 5); { const pp = postG.attributes.position; for (let i = 0; i < pp.count; i++) { const y = pp.getY(i), a = Math.atan2(pp.getZ(i), pp.getX(i)); const k = 1 + Math.sin(a * 5 + y * 3) * .06 + Math.sin(y * 9) * .02; pp.setX(i, pp.getX(i) * k); pp.setZ(i, pp.getZ(i) * k); } }
+  postG.translate(0, .62, 0); postG.computeVertexNormals();
+  const postTop = new THREE.SphereGeometry(.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); postTop.scale(1, .55, 1); postTop.translate(0, 1.27, 0);
+  instChunks(scene, mergeGeometries([shadeBark(strip(postG), '#8a6a4a', 5), colorGeo(strip(postTop), '#7a5a3e')]), vcMat, posts, { cast: true });
+  const fr = rng(512), railParts = [], railBase = new THREE.Color('#a8825a'), railDark = new THREE.Color('#6e5238'), rc = new THREE.Color();
   for (const r of rails) {
-    for (const yy of [0, .4]) { const m = new THREE.Mesh(new THREE.CapsuleGeometry(.05, r.len, 3, 6), railM); m.rotation.set(Math.PI / 2, 0, 0); const holder = new THREE.Group(); holder.position.set(r.x, r.y + yy, r.z); holder.rotation.y = r.ry; holder.add(m); scene.add(holder); }
+    for (const yy of [0, .4]) {
+      const L = r.len + .3, pts = [];
+      for (let k = 0; k <= 6; k++) { const t = k / 6; pts.push(V3((fr() - .5) * .025, yy - Math.sin(t * Math.PI) * (.04 + fr() * .03) + (fr() - .5) * .015, (t - .5) * L)); }
+      const tg2 = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, .05 + fr() * .015, 7);
+      const tp2 = tg2.attributes.position, tn2 = tg2.attributes.normal, col = new Float32Array(tp2.count * 3), sd = fr() * 50;
+      for (let i = 0; i < tp2.count; i++) { const v = fbm(tp2.getZ(i) * 2.2 + sd, tp2.getY(i) * 9 + tp2.getX(i) * 9, 2); rc.copy(railBase).lerp(railDark, Math.max(0, -tn2.getY(i)) * .5 + Math.max(0, v) * .5).multiplyScalar(.88 + fbm(tp2.getZ(i) * 14, sd, 1) * .2); col[i * 3] = rc.r; col[i * 3 + 1] = rc.g; col[i * 3 + 2] = rc.b; }
+      tg2.setAttribute('color', new THREE.BufferAttribute(col, 3)); tg2.rotateY(r.ry); tg2.translate(r.x, r.y, r.z); tg2.deleteAttribute('uv'); railParts.push(tg2.index ? tg2.toNonIndexed() : tg2);
+    }
     colliders.push({ x: r.x, z: r.z, r: 1.3 });
   }
+  if (railParts.length) { const rm = new THREE.Mesh(mergeGeometries(railParts), vcMat); rm.castShadow = true; rm.receiveShadow = true; scene.add(rm); }
+  const fTufts = posts.map(p => ({ x: p.x + (fr() - .5) * .3, z: p.z + (fr() - .5) * .3, y: p.y, s: .9 + fr() * .7, ry: fr() * 6.28 }));
+  instChunks(scene, meadow, windMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .9 }), .6, false), fTufts, { receive: true });
 
   // lamps
   const lampAt = (x, z) => {
     const g = new THREE.Group(); g.position.set(x, height(x, z), z); scene.add(g);
-    const p = new THREE.Mesh(new THREE.CylinderGeometry(.08, .12, 3.4, 10), M('#3a3a40', { metal: .6, rough: .4 })); p.position.y = 1.7; g.add(p);
-    blob('#fff1c0', .24, .3, .24, 0, 3.6, 0, g, { emissive: '#ffd27a', ei: 1.3 });
-    const capM = new THREE.Mesh(new THREE.ConeGeometry(.32, .3, 16), M('#3a3a40', { metal: .6 })); capM.position.y = 3.98; g.add(capM);
+    const iron = M('#2e2f36', { metal: .6, rough: .4 });
+    const pg = new THREE.CylinderGeometry(.065, .1, 3.1, 16, 8); { const pp = pg.attributes.position; for (let i = 0; i < pp.count; i++) { const a = Math.atan2(pp.getZ(i), pp.getX(i)); const k = 1 + Math.cos(a * 8) * .08; pp.setX(i, pp.getX(i) * k); pp.setZ(i, pp.getZ(i) * k); } pg.computeVertexNormals(); }
+    const p = new THREE.Mesh(pg, iron); p.position.y = 1.85; p.castShadow = true; g.add(p);
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(.2, .26, .32, 18), iron); plinth.position.y = .16; plinth.castShadow = true; g.add(plinth);
+    const plinth2 = new THREE.Mesh(new THREE.TorusGeometry(.16, .05, 8, 20), iron); plinth2.rotation.x = Math.PI / 2; plinth2.position.y = .36; g.add(plinth2);
+    for (const yy of [1.1, 3.25]) { const c2 = new THREE.Mesh(new THREE.TorusGeometry(.09, .03, 8, 18), iron); c2.rotation.x = Math.PI / 2; c2.position.y = yy; g.add(c2); }
+    const tray = new THREE.Mesh(new THREE.CylinderGeometry(.24, .14, .1, 16), iron); tray.position.y = 3.35; g.add(tray);
+    blob('#fff1c0', .19, .27, .19, 0, 3.66, 0, g, { emissive: '#ffd27a', ei: 1.3 });
+    for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + Math.PI / 4; const bar = new THREE.Mesh(new THREE.CapsuleGeometry(.018, .52, 2, 6), iron); bar.position.set(Math.cos(a) * .22, 3.66, Math.sin(a) * .22); bar.rotation.z = Math.cos(a) * -.12; bar.rotation.x = Math.sin(a) * .12; g.add(bar); }
+    const capM = new THREE.Mesh(new THREE.ConeGeometry(.33, .28, 16), iron); capM.position.y = 4.04; capM.castShadow = true; g.add(capM);
+    const capRing = new THREE.Mesh(new THREE.TorusGeometry(.3, .025, 6, 20), iron); capRing.rotation.x = Math.PI / 2; capRing.position.y = 3.92; g.add(capRing);
+    const fin = new THREE.Mesh(new THREE.SphereGeometry(.06, 10, 8), iron); fin.position.y = 4.24; g.add(fin);
     colliders.push({ x, z, r: .35 });
   };
   [[-6, 104], [6, 104], [-6, 132], [6, 132], [-6, -106], [6, -106], [-6, -138], [6, -138]].forEach(p => lampAt(p[0], p[1]));
