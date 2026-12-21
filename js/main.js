@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 16;
+export const UPDATE = 19;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -147,6 +147,74 @@ const fireflies = (() => {
     im.instanceMatrix.needsUpdate = true;
   };
 })();
+// daytime butterflies: soft rounded wings that flap, drift and settle near the player
+const butterflies = (() => {
+  const N = mobile ? 10 : 16;
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0, 0);
+  wingShape.bezierCurveTo(.08, .16, .34, .3, .42, .16);
+  wingShape.bezierCurveTo(.48, .05, .3, -.02, .22, -.03);
+  wingShape.bezierCurveTo(.34, -.1, .32, -.28, .18, -.28);
+  wingShape.bezierCurveTo(.08, -.28, .02, -.12, 0, 0);
+  const wg = new THREE.ShapeGeometry(wingShape, 10);
+  wg.computeBoundingBox(); const bb = wg.boundingBox, uv = wg.attributes.uv, wp = wg.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (wp.getX(i) - bb.min.x) / (bb.max.x - bb.min.x), (wp.getY(i) - bb.min.y) / (bb.max.y - bb.min.y));
+  const pals = [['#ff9a3c', '#ffd27a', '#5a2a10'], ['#6fb8ff', '#d8f0ff', '#1d3a6a'], ['#fff3a8', '#ffffff', '#b08a2a'], ['#d68cff', '#ffd6f4', '#4a2266'], ['#ff6f8a', '#ffe0e6', '#5a1828']];
+  const mats = pals.map(([a, b, e]) => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d');
+    if (g && g.createRadialGradient) {
+      const gr = g.createRadialGradient(4, 40, 2, 10, 36, 70); gr.addColorStop(0, b); gr.addColorStop(.55, a); gr.addColorStop(1, e);
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      g.fillStyle = 'rgba(255,255,255,.85)'; [[44, 22, 4], [50, 34, 3], [36, 50, 3]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, 6.29); g.fill(); });
+    }
+    return new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(cv), side: THREE.DoubleSide, roughness: .6, emissive: a, emissiveIntensity: .12 });
+  });
+  const bodyG = new THREE.CapsuleGeometry(.025, .16, 4, 8); bodyG.rotateX(Math.PI / 2);
+  const bodyM = new THREE.MeshStandardMaterial({ color: '#2b2230', roughness: .5 });
+  const B = [];
+  for (let i = 0; i < N; i++) {
+    const g = new THREE.Group(); const m = mats[i % mats.length];
+    g.add(new THREE.Mesh(bodyG, bodyM));
+    const L = new THREE.Group(), R = new THREE.Group();
+    const wl = new THREE.Mesh(wg, m); wl.rotation.x = -Math.PI / 2; wl.position.z = .02; L.add(wl);
+    const wr = new THREE.Mesh(wg, m); wr.rotation.x = -Math.PI / 2; wr.scale.x = -1; wr.position.z = .02; R.add(wr);
+    g.add(L, R); g.scale.setScalar(.9 + Math.random() * .5); g.visible = false; scene.add(g);
+    B.push({ g, L, R, pos: V(), tgt: V(), ph: Math.random() * 6.28, rest: 0, life: 0, sp: 1.2 + Math.random() * .8 });
+  }
+  const dir = V();
+  return (dt, center, night) => {
+    const on = night < .5;
+    B.forEach((b, i) => {
+      if (!on) { b.g.visible = false; b.life = 0; return; }
+      if (b.life <= 0 || b.pos.distanceToSquared(center) > 900) {
+        const a = Math.random() * 6.28, r = 5 + Math.random() * 18;
+        b.pos.set(center.x + Math.cos(a) * r, 0, center.z + Math.sin(a) * r);
+        if (Math.hypot(b.pos.x - LAKE.x, b.pos.z - LAKE.z) < LAKE.r) b.pos.x += LAKE.r * 2;
+        b.pos.y = height(b.pos.x, b.pos.z) + .6 + Math.random() * 1.2; b.tgt.copy(b.pos); b.life = 8 + Math.random() * 10; b.rest = 0;
+      }
+      b.life -= dt; b.g.visible = true;
+      // scatter when the player walks close
+      const near = Math.hypot(b.pos.x - center.x, b.pos.z - center.z) < 1.6;
+      if (b.rest > 0 && !near) { b.rest -= dt; } else {
+        if (near) b.rest = 0;
+        if (b.pos.distanceTo(b.tgt) < .3) {
+          b.tgt.set(b.pos.x + (Math.random() - .5) * 5, 0, b.pos.z + (Math.random() - .5) * 5);
+          const gy = height(b.tgt.x, b.tgt.z);
+          if (Math.random() < .3 && !near) { b.tgt.y = gy + .15; b.landing = true; } else { b.tgt.y = gy + .5 + Math.random() * 1.5; b.landing = false; }
+        }
+        dir.subVectors(b.tgt, b.pos); const d = dir.length();
+        if (d < .3 && b.landing) { b.rest = 2 + Math.random() * 4; b.landing = false; }
+        dir.normalize(); b.pos.addScaledVector(dir, Math.min(d, b.sp * (near ? 2.2 : 1) * dt));
+        b.pos.y += Math.sin(b.ph * 1.7) * dt * .5;
+        b.g.rotation.y = Math.atan2(dir.x, dir.z);
+      }
+      b.ph += dt * (b.rest > 0 ? 2 : 14 + i % 4);
+      const flap = b.rest > 0 ? .9 + Math.sin(b.ph) * .25 : Math.sin(b.ph) * 1.05 + .25;
+      b.L.rotation.z = flap; b.R.rotation.z = -flap;
+      b.g.position.copy(b.pos);
+    });
+  };
+})();
 const nightMats = { win: M('#ffe7a8', { emissive: '#ffcf6a', ei: .35, rough: .2 }), lamp: M('#fff1c0', { emissive: '#ffd27a', ei: 1.3 }) };
 const C = (h) => new THREE.Color(h);
 const SKY = {
@@ -185,7 +253,7 @@ function applyTime(t) {
 // ---------- state -----------------------------------------------------------------------------------
 function newState(name) {
   return {
-    v: 1, name, slot: 1, pos: { x: -16, z: 137 }, heading: Math.PI, team: [], box: [], bag: { pod: 0, salve: 0, tonic: 0 }, coins: 300,
+    v: 1, name, slot: 1, pos: { x: -16, z: 137 }, heading: Math.PI, team: [], box: [], bag: { pod: 0, salve: 0, tonic: 0, glowpod: 0, sprig: 0 }, coins: 300,
     flags: {}, beaten: [], crests: [], dex: { seen: [], caught: [] }, playtime: 0, respawn: { x: -8, z: 125.5 }, update: UPDATE,
   };
 }
@@ -279,7 +347,7 @@ function goFullscreen() {
 async function startGame(n, data, name) {
   slotN = n; G.state = data || newState(name); G.state.slot = n;
   const s = S();
-  s.flags = s.flags || {}; s.beaten = s.beaten || []; s.crests = s.crests || []; s.box = s.box || []; s.bag = Object.assign({ pod: 0, salve: 0, tonic: 0 }, s.bag);
+  s.flags = s.flags || {}; s.beaten = s.beaten || []; s.crests = s.crests || []; s.box = s.box || []; s.bag = Object.assign({ pod: 0, salve: 0, tonic: 0, glowpod: 0, sprig: 0 }, s.bag);
   P.pos.set(s.pos.x, 0, s.pos.z); P.heading = s.heading || Math.PI; camYaw = P.heading + Math.PI;
   DAY.t = typeof s.time === 'number' ? s.time : .12;
   show('slots', false); show('hud', true); document.body.classList.add('playing');
@@ -369,11 +437,14 @@ async function bagMenu() {
     const s = S(); const ids = Object.keys(ITEMS);
     const i = await ui.choose('Bag', ids.map(id => ({ label: ITEMS[id].name, right: 'x' + (s.bag[id] || 0), sub: ITEMS[id].desc, disabled: !(s.bag[id] > 0) })));
     if (i < 0) return;
-    const id = ids[i]; if (id === 'pod') { await ui.say('Throw a Lumen Pod during a battle with a wild creature.'); continue; }
-    const t = await ui.choose(`Use ${ITEMS[id].name} on?`, s.team.map(m => ({ label: nameOf(m), sub: `${m.hp}/${stats(m).maxhp}`, bar: m.hp / stats(m).maxhp, disabled: m.hp >= stats(m).maxhp })));
+    const id = ids[i]; if (id === 'pod' || id === 'glowpod') { await ui.say(`Throw a ${ITEMS[id].name} during a battle with a wild creature.`); continue; }
+    const rev = id === 'sprig';
+    const t = await ui.choose(`Use ${ITEMS[id].name} on?`, s.team.map(m => ({ label: nameOf(m), sub: m.hp <= 0 ? 'Fainted' : `${m.hp}/${stats(m).maxhp}`, bar: m.hp / stats(m).maxhp, disabled: rev ? m.hp > 0 : (m.hp <= 0 || m.hp >= stats(m).maxhp) })));
     if (t < 0) continue;
-    const m = s.team[t]; s.bag[id]--; m.hp = Math.min(stats(m).maxhp, m.hp + (id === 'tonic' ? 60 : 25)); audio.heal(); setFollower(); refreshHud();
-    await ui.say(`${nameOf(m)} feels better!`);
+    const m = s.team[t]; s.bag[id]--;
+    if (rev) m.hp = Math.max(1, Math.floor(stats(m).maxhp / 2)); else m.hp = Math.min(stats(m).maxhp, m.hp + (id === 'tonic' ? 60 : 25));
+    audio.heal(); setFollower(); refreshHud();
+    await ui.say(rev ? `${nameOf(m)} is back on its feet!` : `${nameOf(m)} feels better!`);
   }
 }
 async function settingsMenu() {
@@ -420,7 +491,7 @@ async function boxMenu() {
 async function shop() {
   await ui.say('Welcome, ranger! Fresh pods and remedies, all made in Cobblereach.', { who: 'Trader Pell' });
   for (; ;) {
-    const s = S(); const ids = Object.keys(ITEMS);
+    const s = S(); const ids = Object.keys(ITEMS).filter(id => !ITEMS[id].crest || s.crests.length >= ITEMS[id].crest);
     const i = await ui.choose(`Trader · you have ${s.coins} coins`, ids.map(id => ({ label: ITEMS[id].name, right: ITEMS[id].price + ' coins', sub: 'have ' + (s.bag[id] || 0) })));
     if (i < 0) break;
     const id = ids[i];
@@ -488,7 +559,7 @@ async function trainerBattle(n) {
   const stop = n.pos.clone().addScaledVector(dir, Math.max(0, dist - 7.6));
   await stage.tween(Math.max(.2, (dist - 7.6) / 4), k => { n.rig.root.position.lerpVectors(n.pos, stop, k); n.rig.root.position.y = height(n.rig.root.position.x, n.rig.root.position.z); animatePerson(n.rig, .016, .6); });
   n.pos.copy(n.rig.root.position);
-  P.heading = Math.atan2(n.pos.x - P.pos.x, n.pos.z - P.pos.z); player.root.rotation.y = P.heading;
+  P.heading = Math.atan2(n.pos.x - P.pos.x, n.pos.z - P.pos.z); player.root.rotation.y = P.heading; P.lean = P.roll = 0; player.root.rotation.x = player.root.rotation.z = 0;
   const foes = T.team === 'rival' ? rivalTeam() : T.team.map(([sp, l]) => makeMon(sp, l));
   mode = 'battle'; hideFollower(true);
   const d = n.pos.clone().sub(P.pos).setY(0);
@@ -639,8 +710,14 @@ function updateWorld(dt) {
   const mag = Math.min(1, want.length());
   const run = input.run && mag > .3;
   const maxSp = (run ? 7.8 : 4.3) * mag;
-  if (mag > .05) { want.normalize(); const targetH = Math.atan2(want.x, want.z); let dh = targetH - P.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); P.heading += dh * Math.min(1, dt * 12); }
-  P.speed += (maxSp - P.speed) * Math.min(1, dt * (maxSp > P.speed ? 8 : 10));
+  let turnRate = 0;
+  if (mag > .05) { want.normalize(); const targetH = Math.atan2(want.x, want.z); let dh = targetH - P.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); const step = dh * Math.min(1, dt * 12); P.heading += step; turnRate = step / Math.max(dt, 1e-4); }
+  // hills: a little slower going up, a little quicker coming down
+  let slopeK = 1;
+  if (mag > .05) { const g = (height(P.pos.x + want.x * .6, P.pos.z + want.z * .6) - height(P.pos.x, P.pos.z)) / .6; slopeK = Math.max(.72, Math.min(1.15, 1 - g * .45)); }
+  const prevSp = P.speed;
+  P.speed += (maxSp * slopeK - P.speed) * Math.min(1, dt * (maxSp > P.speed ? 8 : 10));
+  const accel = (P.speed - prevSp) / Math.max(dt, 1e-4);
   const before = P.pos.clone();
   if (P.speed > .01) {
     const mvDir = mag > .05 ? want : V(Math.sin(P.heading), 0, Math.cos(P.heading));
@@ -668,6 +745,13 @@ function updateWorld(dt) {
   const moved = Math.hypot(P.pos.x - before.x, P.pos.z - before.z);
   const actualSpeed = moved / Math.max(dt, 1e-4);
   player.root.position.copy(P.pos); player.root.rotation.y = P.heading;
+  // body lean: tip forward when speeding up or running, back a touch when stopping, and bank into turns
+  const sp01 = Math.min(1, actualSpeed / 7.8);
+  const leanWant = Math.max(-.12, Math.min(.2, sp01 * (run ? .13 : .05) + accel * .012));
+  const rollWant = Math.max(-.2, Math.min(.2, -turnRate * sp01 * .05));
+  P.lean = (P.lean || 0) + (leanWant - (P.lean || 0)) * Math.min(1, dt * 7);
+  P.roll = (P.roll || 0) + (rollWant - (P.roll || 0)) * Math.min(1, dt * 6);
+  player.root.rotation.order = 'YXZ'; player.root.rotation.x = P.lean; player.root.rotation.z = P.roll;
   animatePerson(player, dt, Math.min(1, actualSpeed / 7.8));
   windU.uPlayer.value.copy(P.pos);
   // footsteps
@@ -803,6 +887,7 @@ renderer.setAnimationLoop(() => {
   const nightK = applyTime(DAY.t);
   fireflies(dt, mode === 'title' ? V(0, 0, 120) : P.pos, nightK);
   leafSys(dt, mode === 'title' ? V(0, 0, 120) : P.pos);
+  butterflies(dt, mode === 'title' ? V(0, 0, 120) : P.pos, nightK);
   if (world.circle) { const tt = windU.uTime.value; world.circle.ringMat.emissiveIntensity = .4 + Math.sin(tt * 1.6) * .3; world.circle.runeMat.emissiveIntensity = 1.1 + Math.sin(tt * 2.2) * .5; world.circle.crest.rotation.y = tt * .6; }
   world.clouds.forEach((c, i) => { c.position.x += dt * (1.2 + i % 3 * .4); if (c.position.x > 320) c.position.x = -320; });
   // sun shadows follow the action

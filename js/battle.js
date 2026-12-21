@@ -242,8 +242,9 @@ export class Stage {
     await this.tween(.8, k => { r.position.y = y0 - k * .5; r.scale.setScalar(1 - k * .5); r.rotation.z = k * .6; setOpacity(s.rig, 1 - k); });
     this.remove(side);
   }
-  async throwPod(shakes, success) {
+  async throwPod(shakes, success, glow = false) {
     const T = this.foe; const pod = buildPod(); this.G.scene.add(pod);
+    if (glow && pod.userData.gem) { const gm = pod.userData.gem.material.clone(); gm.color && gm.color.set('#ffd65a'); gm.emissive && gm.emissive.set('#ffb52e'); pod.userData.gem.material = gm; }
     const a = this.origin.clone().add(V(0, 1.5, 0)).addScaledVector(this.s, .3);
     const b = T.spot.clone().add(V(0, T.rig.height * .6, 0));
     this.view = 'foe';
@@ -414,14 +415,15 @@ export async function runBattle(G, opts) {
         const k = await ui.choose('Moves', mons.map(id => { const mv = MOVES[id]; return { label: mv.name, sub: mv.type, right: mv.pow ? `Pow ${mv.pow}` : 'Status', color: TYPE_COLORS[mv.type] }; }), { cols: 2, cls: 'battle moves' });
         if (k >= 0) action = { t: 'move', id: mons[k] };
       } else if (c === 1) {
-        const its = ['pod', 'salve', 'tonic'].filter(id => (st.bag[id] || 0) > 0);
+        const its = ['pod', 'glowpod', 'salve', 'tonic', 'sprig'].filter(id => (st.bag[id] || 0) > 0);
         if (!its.length) { await ui.say('Your bag is empty.'); continue; }
-        const k = await ui.choose('Bag', its.map(id => ({ label: ITEMS[id].name, right: 'x' + st.bag[id], disabled: id === 'pod' && kind === 'trainer' })), {});
+        const k = await ui.choose('Bag', its.map(id => ({ label: ITEMS[id].name, right: 'x' + st.bag[id], disabled: (id === 'pod' || id === 'glowpod') && kind === 'trainer' })), {});
         if (k < 0) continue;
         const id = its[k];
-        if (id === 'pod') action = { t: 'pod' };
+        if (id === 'pod' || id === 'glowpod') action = { t: 'pod', id };
         else {
-          const t = await ui.choose(`Use ${ITEMS[id].name} on?`, team.map(m => ({ label: nameOf(m), sub: `${m.hp}/${stats(m).maxhp}`, bar: m.hp / stats(m).maxhp, disabled: m.hp <= 0 || m.hp >= stats(m).maxhp })), {});
+          const rev = id === 'sprig';
+          const t = await ui.choose(`Use ${ITEMS[id].name} on?`, team.map(m => ({ label: nameOf(m), sub: m.hp <= 0 ? 'Fainted' : `${m.hp}/${stats(m).maxhp}`, bar: m.hp / stats(m).maxhp, disabled: rev ? m.hp > 0 : (m.hp <= 0 || m.hp >= stats(m).maxhp) })), {});
           if (t >= 0) action = { t: 'heal', id, target: t };
         }
       } else if (c === 2) {
@@ -439,17 +441,23 @@ export async function runBattle(G, opts) {
       await say("Couldn't get away!", .8); await foeTurn();
     } else if (action.t === 'switch') { await switchTo(action.i); await foeTurn(); }
     else if (action.t === 'heal') {
-      st.bag[action.id]--; const m = team[action.target]; const amt = action.id === 'tonic' ? 60 : 25;
-      m.hp = Math.min(stats(m).maxhp, m.hp + amt); audio.heal();
-      if (action.target === ai) await animHp('ally', m.hp);
-      await say(`${nameOf(m)} recovered some HP.`, .8); await foeTurn();
+      st.bag[action.id]--; const m = team[action.target];
+      if (action.id === 'sprig') { m.hp = Math.max(1, Math.floor(stats(m).maxhp / 2)); audio.heal(); await say(`${nameOf(m)} is back on its feet!`, .8); }
+      else {
+        const amt = action.id === 'tonic' ? 60 : 25;
+        m.hp = Math.min(stats(m).maxhp, m.hp + amt); audio.heal();
+        if (action.target === ai) await animHp('ally', m.hp);
+        await say(`${nameOf(m)} recovered some HP.`, .8);
+      }
+      await foeTurn();
     } else if (action.t === 'pod') {
-      st.bag.pod--;
-      await say(`You threw a Lumen Pod!`, .5);
-      const p = catchChance(foes[fi]); const success = Math.random() < p;
+      const pid = action.id || 'pod'; const glow = pid === 'glowpod';
+      st.bag[pid]--;
+      await say(`You threw a ${ITEMS[pid].name}!`, .5);
+      const p = catchChance(foes[fi], glow ? 1.8 : 1); const success = Math.random() < p;
       const shakes = success ? 3 : (Math.random() < p * 1.6 ? 2 : Math.random() < .5 ? 1 : 0);
       ui.hud(null);
-      const ok = await stage.throwPod(shakes, success);
+      const ok = await stage.throwPod(shakes, success, glow);
       refresh();
       if (ok) {
         const m = foes[fi]; ui.hud(null);

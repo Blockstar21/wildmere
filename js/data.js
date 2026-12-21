@@ -116,6 +116,8 @@ export const ITEMS = {
   pod:   {name:'Lumen Pod', price:150, desc:'Throw at a weakened wild creature to befriend it.'},
   salve: {name:'Salve',     price:120, desc:'Restores 25 HP to one creature.'},
   tonic: {name:'Tonic',     price:300, desc:'Restores 60 HP to one creature.'},
+  glowpod:{name:'Glow Pod', price:400, crest:1, desc:'A brighter pod that befriends wild creatures far more easily.'},
+  sprig: {name:'Revive Sprig', price:550, crest:1, desc:'Wakes a fainted creature with half its HP.'},
 };
 
 // Trainers. team: [species, level]. reward: coins
