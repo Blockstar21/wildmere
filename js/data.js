@@ -32,18 +32,18 @@ export const MOVES = {
   tongue:     {name:'Tongue Snap',  type:'Wild',  pow:40, acc:100, fx:'hit'},
   fluffup:    {name:'Fluff Up',     type:'Wild',  pow:0,  acc:100, fx:'buff', self:{def:1}},
   growl:      {name:'Low Rumble',   type:'Wild',  pow:0,  acc:100, fx:'debuff', foe:{atk:-1}},
-  sparkflick: {name:'Spark Flick',  type:'Ember', pow:40, acc:100, fx:'ember'},
-  hotdash:    {name:'Hot Dash',     type:'Ember', pow:55, acc:95,  fx:'ember', contact:true},
-  cinder:     {name:'Cinder Swirl', type:'Ember', pow:70, acc:90,  fx:'ember'},
+  sparkflick: {name:'Spark Flick',  type:'Ember', pow:40, acc:100, fx:'ember', status:['burn', .1]},
+  hotdash:    {name:'Hot Dash',     type:'Ember', pow:55, acc:95,  fx:'ember', contact:true, status:['burn', .2]},
+  cinder:     {name:'Cinder Swirl', type:'Ember', pow:70, acc:90,  fx:'ember', status:['burn', .3]},
   splashjet:  {name:'Splash Jet',   type:'Tide',  pow:40, acc:100, fx:'water'},
   bubble:     {name:'Bubble Burst', type:'Tide',  pow:55, acc:95,  fx:'water'},
   riptide:    {name:'Rip Tide',     type:'Tide',  pow:70, acc:90,  fx:'water'},
   leafflick:  {name:'Leaf Flick',   type:'Leaf',  pow:40, acc:100, fx:'leaf'},
-  thornwhip:  {name:'Thorn Whip',   type:'Leaf',  pow:55, acc:95,  fx:'leaf'},
-  bloom:      {name:'Bloom Burst',  type:'Leaf',  pow:70, acc:90,  fx:'leaf'},
+  thornwhip:  {name:'Thorn Whip',   type:'Leaf',  pow:55, acc:95,  fx:'leaf', status:['sap', .2]},
+  bloom:      {name:'Bloom Burst',  type:'Leaf',  pow:70, acc:90,  fx:'leaf', status:['sap', .15]},
   sapdrain:   {name:'Sap Drain',    type:'Leaf',  pow:45, acc:100, fx:'leaf', drain:.5},
-  zap:        {name:'Zap',          type:'Volt',  pow:40, acc:100, fx:'volt'},
-  arclash:    {name:'Arc Lash',     type:'Volt',  pow:60, acc:95,  fx:'volt'},
+  zap:        {name:'Zap',          type:'Volt',  pow:40, acc:100, fx:'volt', status:['shock', .2]},
+  arclash:    {name:'Arc Lash',     type:'Volt',  pow:60, acc:95,  fx:'volt', status:['shock', .3]},
   staticfield:{name:'Static Field', type:'Volt',  pow:0,  acc:95,  fx:'debuff', foe:{spd:-1}},
   pebble:     {name:'Pebble Toss',  type:'Stone', pow:40, acc:100, fx:'rock'},
   rockslam:   {name:'Rock Slam',    type:'Stone', pow:65, acc:90,  fx:'rock', contact:true},
@@ -52,11 +52,11 @@ export const MOVES = {
   gust:       {name:'Gust',         type:'Gale',  pow:45, acc:100, fx:'wind'},
   wingslice:  {name:'Wing Slice',   type:'Gale',  pow:60, acc:95,  fx:'wind', contact:true},
   dustflutter:{name:'Dust Flutter', type:'Gale',  pow:0,  acc:95,  fx:'debuff', foe:{atk:-1}},
-  frostnip:   {name:'Frost Nip',    type:'Frost', pow:40, acc:100, fx:'frost'},
-  hailpuff:   {name:'Hail Puff',    type:'Frost', pow:55, acc:95,  fx:'frost'},
-  spook:      {name:'Spook',        type:'Shade', pow:40, acc:100, fx:'shade'},
+  frostnip:   {name:'Frost Nip',    type:'Frost', pow:40, acc:100, fx:'frost', status:['chill', .15]},
+  hailpuff:   {name:'Hail Puff',    type:'Frost', pow:55, acc:95,  fx:'frost', status:['chill', .25]},
+  spook:      {name:'Spook',        type:'Shade', pow:40, acc:100, fx:'shade', status:['drowse', .1]},
   gloom:      {name:'Gloom',        type:'Shade', pow:0,  acc:95,  fx:'debuff', foe:{atk:-1}},
-  nightveil:  {name:'Night Veil',   type:'Shade', pow:60, acc:95,  fx:'shade'},
+  nightveil:  {name:'Night Veil',   type:'Shade', pow:60, acc:95,  fx:'shade', status:['drowse', .2]},
 };
 
 // shape: model builder key. base: [hp, atk, def, spd]. learn: [level, move]
@@ -168,4 +168,13 @@ export const STORY = {
     'I hear a group calling itself the Hush has been seen near the Duskwood springs.',
     'More Wardens wait beyond the mountains. Your journey has only begun!',
   ],
+};
+
+// battle conditions: last until the battle ends
+export const STATUS = {
+  burn:   { name: 'Burned',  color: '#ff7a3d', msg: 'was burned!' },
+  shock:  { name: 'Static',  color: '#e0b800', msg: 'is crackling with static!' },
+  chill:  { name: 'Chilled', color: '#6ac0ee', msg: 'is chilled to the bone!' },
+  sap:    { name: 'Sapped',  color: '#4fae4f', msg: 'is being sapped by thorns!' },
+  drowse: { name: 'Drowsy',  color: '#8a6ad6', msg: 'fell into a drowsy sleep!' },
 };

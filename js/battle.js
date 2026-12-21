@@ -1,6 +1,6 @@
 // Wildmere — turn-based battles staged right in the open world.
 import * as THREE from 'three';
-import { SPECIES, MOVES, ITEMS, TYPE_COLORS, typeMult } from './data.js';
+import { SPECIES, MOVES, ITEMS, TYPE_COLORS, typeMult, STATUS } from './data.js';
 import { buildCreature, animateCreature, setFlash, setOpacity, buildPod, M } from './models.js';
 import { stats, nameOf, calcDamage, gainXp, xpReward, catchChance, xpFrac, stageMult, movesFor } from './mon.js';
 
@@ -302,7 +302,7 @@ export async function runBattle(G, opts) {
 
   const card = (m, side) => {
     const s = stats(m);
-    const c = { name: nameOf(m), lvl: m.lvl, hp: disp[side], maxhp: s.maxhp, types: SPECIES[m.sp].types };
+    const c = { name: nameOf(m), lvl: m.lvl, hp: disp[side], maxhp: s.maxhp, types: SPECIES[m.sp].types, st: m.st ? STATUS[m.st.k] : null };
     if (side === 'ally') { c.showNum = true; c.xp = xpFrac(m); c.team = team.map(t => t.hp > 0); }
     else { c.caught = st.dex.caught.includes(m.sp); if (kind === 'trainer') c.team = foes.map(t => t.hp > 0); }
     return c;
@@ -335,8 +335,17 @@ export async function runBattle(G, opts) {
     const A = side === 'ally' ? team[ai] : foes[fi], D = side === 'ally' ? foes[fi] : team[ai];
     const os = side === 'ally' ? 'foe' : 'ally';
     const mv = MOVES[moveId];
+    if (A.st) {
+      const k = A.st.k;
+      if (k === 'drowse') {
+        if (A.st.turns-- > 0) { sfx(side, 'debuff', 8, .3, 1.4); await say(`${nameOf(A)} is fast asleep...`, .8); return; }
+        delete A.st; refresh(); await say(`${nameOf(A)} woke up!`, .7);
+      } else if (k === 'shock' && Math.random() < .25) { sfx(side, 'volt', 12, .5); await say(`${nameOf(A)} is locked up by static!`, .8); return; }
+      else if (k === 'chill' && Math.random() < .2) { sfx(side, 'frost', 12, .5); await say(`${nameOf(A)} is too chilled to move!`, .8); return; }
+    }
     await say(`${side === 'foe' && kind === 'wild' ? 'The wild ' : side === 'foe' ? 'The foe\'s ' : ''}${nameOf(A)} used ${mv.name}!`, .7);
     const res = calcDamage(A, D, moveId, stages[side], stages[os]);
+    if (A.st && A.st.k === 'burn' && res.dmg) res.dmg = Math.max(1, Math.floor(res.dmg * .75));
     if (!mv.pow && !res.miss) res.mult = 1;
     await stage.attack(side, moveId, res);
     if (res.miss) { await say(`${nameOf(A)}'s attack missed!`, .8); return; }
@@ -346,6 +355,11 @@ export async function runBattle(G, opts) {
       if (res.mult > 1) await say("It's super effective!", .8);
       else if (res.mult > 0 && res.mult < 1) await say("It's not very effective...", .8);
       if (mv.drain && res.dmg > 0) { const mh = stats(A).maxhp; A.hp = Math.min(mh, A.hp + Math.ceil(res.dmg * mv.drain)); await animHp(side, A.hp); await say(`${nameOf(A)} drank in some energy.`, .7); }
+      if (mv.status && D.hp > 0 && !D.st && Math.random() < mv.status[1]) {
+        const k = mv.status[0]; D.st = { k, turns: k === 'drowse' ? 1 + Math.floor(Math.random() * 3) : 0 };
+        sfx(os, { burn: 'ember', shock: 'volt', chill: 'frost', sap: 'leaf', drowse: 'shade' }[k], 22, .8);
+        refresh(); await say(`${nameOf(D)} ${STATUS[k].msg}`, .9);
+      }
     } else {
       const eff = mv.self ? [side, mv.self, A] : [os, mv.foe, D];
       for (const [k, d] of Object.entries(eff[1])) {
@@ -360,7 +374,8 @@ export async function runBattle(G, opts) {
     const scored = list.map(id => { const mv = MOVES[id]; const w = mv.pow ? mv.pow * typeMult(mv.type, SPECIES[team[ai].sp].types) * (SPECIES[f.sp].types.includes(mv.type) ? 1.5 : 1) : 30; return { id, w: w * (Math.random() * .6 + .7) }; });
     scored.sort((a, b) => b.w - a.w); return Math.random() < .7 ? scored[0].id : list[Math.floor(Math.random() * list.length)];
   };
-  const speed = (side) => stats(side === 'ally' ? team[ai] : foes[fi]).spd * stageMult(stages[side].spd || 0);
+  const sfx = (side, kind, n, sp, h = .8) => { const o = stage[side]; if (stage.fx && o && o.spot) stage.fx.burst(o.spot.clone().add(new THREE.Vector3(0, h, 0)), kind, n, sp); };
+  const speed = (side) => { const m = side === 'ally' ? team[ai] : foes[fi]; return stats(m).spd * stageMult(stages[side].spd || 0) * (m.st && m.st.k === 'chill' ? .5 : 1); };
 
   const chooseTeam = async (forced) => {
     for (; ;) {
@@ -454,7 +469,7 @@ export async function runBattle(G, opts) {
       const pid = action.id || 'pod'; const glow = pid === 'glowpod';
       st.bag[pid]--;
       await say(`You threw a ${ITEMS[pid].name}!`, .5);
-      const p = catchChance(foes[fi], glow ? 1.8 : 1); const success = Math.random() < p;
+      const p = catchChance(foes[fi], (glow ? 1.8 : 1) * (foes[fi].st ? 1.5 : 1)); const success = Math.random() < p;
       const shakes = success ? 3 : (Math.random() < p * 1.6 ? 2 : Math.random() < .5 ? 1 : 0);
       ui.hud(null);
       const ok = await stage.throwPod(shakes, success, glow);
@@ -473,6 +488,14 @@ export async function runBattle(G, opts) {
       const allyFirst = speed('ally') > speed('foe') || (speed('ally') === speed('foe') && Math.random() < .5);
       if (allyFirst) { await doMove('ally', action.id); await foeTurn(); }
       else { await doMove('foe', fMove); if (team[ai].hp > 0 && foes[fi].hp > 0) await doMove('ally', action.id); }
+    }
+
+    // ---- end of turn: burns and thorns
+    for (const [side2, m] of [['ally', team[ai]], ['foe', foes[fi]]]) {
+      if (!m || m.hp <= 0 || !m.st || !['burn', 'sap'].includes(m.st.k)) continue;
+      const chip = Math.max(1, Math.floor(stats(m).maxhp / 12)); m.hp = Math.max(0, m.hp - chip);
+      sfx(side2, m.st.k === 'burn' ? 'ember' : 'leaf', 12, .5, .7);
+      await animHp(side2, m.hp); await say(`${nameOf(m)} is hurt by its ${m.st.k === 'burn' ? 'burn' : 'thorns'}!`, .8);
     }
 
     // ---- faint checks
@@ -505,6 +528,7 @@ export async function runBattle(G, opts) {
     ui.hud(null);
     await ui.say(['You have no creatures left who can battle!', 'You hurried back to the last Rest Spring to recover...']);
   }
+  team.forEach(m => { delete m.st; }); foes.forEach(m => { delete m.st; }); (st.box || []).forEach(m => { delete m.st; });
   ui.hud(null); stage.end();
   return result;
 }

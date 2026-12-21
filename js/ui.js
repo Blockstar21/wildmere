@@ -128,7 +128,7 @@ export class UI {
     if (h) {
       this.bhudEl.style.display = 'block';
       const card = (c, cls) => c ? `<div class="card ${cls}"><div class="nm">${esc(c.name)} <small>Lv ${c.lvl}</small></div>` +
-        `<div class="types">${c.types.map(t => `<span style="background:${TYPE_COLORS[t]}">${t}</span>`).join('')}${c.caught ? '<span class="cg">◆</span>' : ''}</div>` +
+        `<div class="types">${c.types.map(t => `<span style="background:${TYPE_COLORS[t]}">${t}</span>`).join('')}${c.caught ? '<span class="cg">◆</span>' : ''}${c.st ? `<span style="background:${c.st.color}">${c.st.name}</span>` : ''}</div>` +
         `<div class="hp"><em>HP</em><span class="bar"><span style="width:${Math.max(0, c.hp / c.maxhp * 100)}%;background:${this.hpColor(c.hp / c.maxhp)}"></span></span></div>` +
         (c.showNum ? `<div class="num">${Math.ceil(c.hp)} / ${c.maxhp}</div>` : '') +
         (c.xp != null ? `<div class="xp"><span style="width:${c.xp * 100}%"></span></div>` : '') +
