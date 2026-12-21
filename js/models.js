@@ -485,6 +485,9 @@ export function buildPerson(look) {
   blob(L.skin, .04, .05, .03, -.19, .1, 0, head); blob(L.skin, .04, .05, .03, .19, .1, 0, head);
   blob(L.skin, .035, .03, .03, 0, .07, .2, head);
   P.eyes = [eye(head, -.07, .13, .16, .038, '#3a2a1a', -.2), eye(head, .07, .13, .16, .038, '#3a2a1a', .2)];
+  for (const sx of [-1, 1]) { const lid = new THREE.Mesh(new THREE.SphereGeometry(.041, 16, 8, 0, Math.PI * 2, 0, Math.PI * .42), M(L.skin)); lid.position.set(sx * .07, .132, .162); lid.rotation.set(.25, sx * .2, 0); head.add(lid); }
+  const bridge = blob(L.skin, .022, .045, .026, 0, .1, .19, head, { noShadow: true }); bridge.rotation.x = -.25;
+  blob(new THREE.Color(L.skin).lerp(new THREE.Color('#c0605a'), .45).getStyle(), .03, .008, .012, 0, .003, .195, head, { noShadow: true });
   const brow = (s) => { const b = blob(L.hair, .045, .012, .015, s * .075, .19, .185, head); b.rotation.z = s * .1; };
   brow(-1); brow(1);
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(.04, .008, 6, 16, Math.PI), M('#9a4a3a')); mouth.rotation.z = Math.PI; mouth.position.set(0, .015, .19); head.add(mouth);
@@ -492,6 +495,13 @@ export function buildPerson(look) {
   const hairCap = new THREE.Mesh(new THREE.SphereGeometry(.215, 28, 18, 0, Math.PI * 2, 0, Math.PI * .55), M(L.hair, { rough: .8 }));
   hairCap.position.set(0, .12, -.012); hairCap.rotation.x = -.25; hairCap.castShadow = true; head.add(hairCap);
   blob(L.hair, .19, .13, .1, 0, .08, -.12, head, { rough: .8 });
+  if (!L.spiky && !L.hood) for (let i = 0; i < 9; i++) {
+    const a = Math.PI * (.15 + i / 8 * .7); const x = Math.cos(a) * .19, z = -Math.sin(a) * .17;
+    const len = (L.bun ? .16 : .12) + (i % 3) * .025;
+    const lk = new THREE.Group(); lk.position.set(x, .15, z - .02); lk.rotation.set(-.25 + Math.sin(a) * .15, -a + Math.PI / 2, x * 1.2); head.add(lk);
+    blob(L.hair, .045, len, .03, 0, -len * .55, 0, lk, { rough: .8, noShadow: true });
+  }
+  const hem = new THREE.Mesh(new THREE.TorusGeometry(.225, .024, 8, 30), M(new THREE.Color(L.shirt).multiplyScalar(.9).getStyle())); hem.rotation.x = Math.PI / 2; hem.scale.set(1, .74, 1); hem.position.y = .1; if (!L.coat) hips.add(hem);
   if (L.spiky) for (let i = 0; i < 7; i++) { const s = cone(L.hair, .06, .18, (i - 3) * .05, .3, -.02 - Math.abs(i - 3) * .02, head, { rough: .8 }); s.rotation.x = -.5; s.rotation.z = (i - 3) * .2; }
   if (L.bun) blob(L.hair, .09, .09, .09, 0, .26, -.13, head, { rough: .8 });
   if (L.beard) blob(L.hair, .15, .1, .1, 0, -.02, .12, head, { rough: .9 });
@@ -522,9 +532,15 @@ export function buildPerson(look) {
     blob(L.shirt, .09, .08, .09, 0, 0, 0, sh);
     cap(L.coat ? '#f6f4ee' : L.shirt, .065, .2, 0, -.14, 0, sh);
     const el = new THREE.Group(); el.position.y = -.27; sh.add(el);
+    blob(L.coat ? '#f6f4ee' : L.shirt, .066, .066, .066, 0, 0, 0, el, { lo: true });
     cap(L.skin, .055, .18, 0, -.11, 0, el);
-    blob(L.skin, .06, .065, .05, 0, -.25, .01, el);
-    const th = blob(L.skin, .022, .04, .022, -s * .045, -.23, .04, el, { noShadow: true }); th.rotation.z = s * .5;
+    blob(L.skin, .055, .06, .036, 0, -.24, .01, el);
+    for (let f = 0; f < 4; f++) {
+      const fg = new THREE.Group(); fg.position.set((f - 1.5) * .024, -.285, .012); fg.rotation.x = .35 + f * .05; el.add(fg);
+      cap(L.skin, .0115, .035 - Math.abs(f - 1.5) * .006, 0, -.02, 0, fg);
+      const tip = cap(L.skin, .0105, .02, 0, -.045, .006, fg); tip.rotation.x = .5;
+    }
+    const th = blob(L.skin, .02, .038, .02, -s * .047, -.235, .035, el, { noShadow: true }); th.rotation.z = s * .55;
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(.06, .018, 8, 18), M(L.coat ? '#f6f4ee' : L.shirt2)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.19; el.add(cuff);
     sh.userData.elbow = el; P.arms.push(sh);
   }
@@ -533,6 +549,8 @@ export function buildPerson(look) {
     const hp = new THREE.Group(); hp.position.set(s * .11, .02, 0); hips.add(hp);
     cap(L.pants, .085, .3, 0, -.2, 0, hp);
     const kn = new THREE.Group(); kn.position.y = -.42; hp.add(kn);
+    blob(L.skirt ? L.skin : L.pants, .078, .078, .078, 0, 0, 0, kn, { lo: true });
+    const pc = new THREE.Mesh(new THREE.TorusGeometry(.072, .016, 8, 20), M(L.skirt ? L.skin : new THREE.Color(L.pants).multiplyScalar(.85).getStyle())); pc.rotation.x = Math.PI / 2; pc.position.y = -.33; kn.add(pc);
     cap(L.skirt ? L.skin : L.pants, .07, .3, 0, -.18, 0, kn);
     blob(L.shoes, .085, .065, .14, 0, -.4, .04, kn);
     blob('#2a221c', .09, .022, .15, 0, -.455, .04, kn, { noShadow: true });
