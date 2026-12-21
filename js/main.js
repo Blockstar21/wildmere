@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 31;
+export const UPDATE = 32;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -70,15 +70,17 @@ const npcDefs = [
   { id: 'hazel', look: 'hazel', x: 10.2, z: 115.6, ry: -Math.PI / 2, talk: null },
   { id: 'kid', look: 'kid', x: -2, z: 128, ry: 0, wander: 4, talk: () => ['I saw a wild Fluffin bounce right out of the tall grass!', 'You have to walk through the grass to find them.'] },
   { id: 'elder', look: 'elder', x: 10, z: 140, ry: Math.PI, talk: () => ['The springs of Wildmere have always kept rangers and creatures healthy.', 'Lately some have gone quiet. Strange times.'] },
-  { id: 'c_elder', look: 'elder', x: -16, z: -104, ry: 0, talk: (s) => s.flags.crest1 ? ['The Cobble Crest! Bram does not hand those out lightly.'] : ['Warden Bram uses Stone creatures. Tide and Leaf moves crack stone easily.'] },
+  { id: 'c_elder', look: 'elder', x: -16, z: -104, ry: 0, talk: (s) => s.flags.crest1 ? ['The Cobble Crest! Bram does not hand those out lightly.', 'Your next Warden is Maren, on the dock at Glassmere. Her creatures love the water, so Volt and Leaf moves help.'] : ['Warden Bram uses Stone creatures. Tide and Leaf moves crack stone easily.'] },
   { id: 'c_kid', look: 'kid', x: 6, z: -122, ry: 0, wander: 5, talk: () => ['Up the east road is Rimecrest. It snows up there all year!', 'The creatures there are really strong.'] },
   { id: 'trader', look: 'trader', x: 12, z: -112.6, ry: 0, talk: null, shop: true },
-  { id: 'lake', look: 'picnic', x: 70, z: 80, ry: Math.PI / 2, talk: () => ['Glassmere is so calm. Puddlop croak along the shore at dusk.', 'I once saw a Driblet slide right past my blanket!'] },
+  { id: 'lake', look: 'picnic', x: 70, z: 80, ry: Math.PI / 2, talk: () => ['Glassmere is so calm. Puddlop croak along the shore at dusk.', 'I once saw a Driblet slide right past my blanket!', 'Warden Maren keeps the dock just up the shore. She only battles rangers who hold a Crest.'] },
   { id: 'lyle', look: 'camper', x: 4, z: 58, ry: Math.PI * .1, trainer: 'lyle' },
   { id: 'ivy', look: 'picnic', x: -2, z: 22, ry: Math.PI * .7, trainer: 'ivy' },
   { id: 'dorran', look: 'hiker', x: 16, z: -48, ry: Math.PI * 1.4, trainer: 'dorran' },
   { id: 'grunt1', look: 'grunt', x: -110, z: -16, ry: Math.PI * .35, trainer: 'grunt1' },
   { id: 'bram', look: 'warden', x: 0, z: -164, ry: 0, trainer: 'bram' },
+  { id: 'pell', look: 'camper', x: 62, z: 96, ry: Math.PI * .75, trainer: 'pell' },
+  { id: 'maren', look: 'maren', x: 79, z: 90.5, ry: -2.45, trainer: 'maren' },
   { id: 'tavi', look: 'rival', x: 2, z: -6, ry: 0, trainer: 'tavi', hiddenUntil: 'starter' },
 ];
 const npcs = npcDefs.map(d => { const p = addPerson(scene, d.look, d.x, d.z, d.ry); return { ...d, rig: p, home: V(d.x, 0, d.z), pos: V(d.x, height(d.x, d.z), d.z), target: null, wait: Math.random() * 3 }; });
@@ -582,6 +584,12 @@ async function afterBattle(r, n) {
       await ui.say(['With this Crest, creatures up to level 20 will listen to you anywhere.', 'Seven more Wardens wait across Wildmere. Go find them!'], { who: 'Warden Bram' });
       await ui.say(STORY.afterCrest, { who: 'Dr. Hazel (field radio)' });
     }
+    if (n.trainer === 'maren' && !s.crests.includes('ripple')) {
+      s.crests.push('ripple'); s.flags.crest2 = true; audio.levelUp();
+      await ui.say(['You received the Ripple Crest!', 'It shimmers like sunlight on the lake.']);
+      await ui.say(['With two Crests, creatures up to level 30 will listen to you anywhere.', 'Six more Wardens to go. Keep moving like water, ranger.'], { who: 'Warden Maren' });
+      await ui.say(STORY.afterCrest2, { who: 'Dr. Hazel (field radio)' });
+    }
     if (n.trainer === 'grunt1') {
       s.flags.hush1 = true; const sp = world.springs[2];
       sp.water.material.color.set('#5fe0d0'); sp.water.material.emissive.set('#2ad0c0'); sp.water.material.emissiveIntensity = .7; sp.gem.material.emissive.set('#5fffe0'); sp.gem.material.emissiveIntensity = 1.5; sp.quiet = false;
@@ -639,9 +647,10 @@ async function talkTo(n) {
   else if (n.shop) await shop();
   else if (n.trainer) {
     if (s.beaten.includes(n.trainer)) {
-      const after = { lyle: 'Your team keeps getting stronger!', ivy: 'Want half a sandwich? No? More for me.', dorran: 'Rimecrest is east of Cobblereach. Bring warm clothes!', grunt1: '...', bram: 'Keep that Cobble Crest polished, ranger.' }[n.trainer] || 'Good battle!';
+      const after = { lyle: 'Your team keeps getting stronger!', ivy: 'Want half a sandwich? No? More for me.', dorran: 'Rimecrest is east of Cobblereach. Bring warm clothes!', grunt1: '...', bram: 'Keep that Cobble Crest polished, ranger.', pell: 'The big ones always get away. Except you.', maren: 'Let the Ripple Crest remind you to stay calm when a battle turns.' }[n.trainer] || 'Good battle!';
       await ui.say(after, { who: TRAINERS[n.trainer].name });
     } else if (!s.flags.starter) await ui.say('You should get a partner from Dr. Hazel before battling!', { who: TRAINERS[n.trainer].name });
+    else if (TRAINERS[n.trainer].needCrest && s.crests.length < TRAINERS[n.trainer].needCrest) await ui.say(['A Warden only battles rangers who already hold a Crest.', 'Earn the Cobble Crest from Warden Bram in Cobblereach, then come back to the dock.'], { who: TRAINERS[n.trainer].name });
     else { busy = false; await trainerBattle(n); return; }
   } else await ui.say(n.talk(s), { who: { mom: 'Mom', kid: 'Kid', elder: 'Old Ranger', c_elder: 'Old Ranger', c_kid: 'Kid', lake: 'Picnicker' }[n.id] || '' });
   busy = false;
@@ -767,6 +776,7 @@ function updateWorld(dt) {
     spotCheckT = .2;
     for (const n of npcs) {
       if (!n.trainer || n.hidden || s.beaten.includes(n.trainer)) continue;
+      if (TRAINERS[n.trainer].needCrest && s.crests.length < TRAINERS[n.trainer].needCrest) continue;
       const dx = P.pos.x - n.pos.x, dz = P.pos.z - n.pos.z; const d = Math.hypot(dx, dz);
       const fwdN = V(Math.sin(n.rig.root.rotation.y), 0, Math.cos(n.rig.root.rotation.y));
       const cone = (dx * fwdN.x + dz * fwdN.z) / Math.max(.01, d);

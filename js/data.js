@@ -155,6 +155,12 @@ export const TRAINERS = {
   grunt1:{name:'Hush Agent', look:'grunt', team:[['shadewisp',7],['glimfly',6]], reward:200,
           intro:['The Hush is quietly bottling the springs of Wildmere.','Nobody was supposed to see me here. Now you have to forget it!'],
           lose:'Tch. The Hush will remember your face, kid.'},
+  pell:  {name:'Angler Pell', look:'camper', team:[['puddlop',10],['driblet',11]], reward:260,
+          intro:['Shh, the fish are biting!','Oh, a ranger. Fine, a quick battle while I wait.'],
+          lose:'Reeled in by a rookie! Warden Maren waits on the dock.'},
+  maren: {name:'Warden Maren', look:'maren', team:[['puddlop',13],['glimfly',13],['torrentail',15]], reward:900, leader:true, needCrest:1, crest:'ripple',
+          intro:['The lake is calm today, ranger. Let us see if your bond is calm too.','I guard the Ripple Crest of Glassmere.','Show me how your team flows!'],
+          lose:'You moved like water around stone. The Ripple Crest is yours.'},
   bram:  {name:'Warden Bram', look:'warden', team:[['pebbuck',9],['granitusk',11]], reward:600, leader:true,
           intro:['Welcome to the Stone Circle, young ranger.','Each Warden guards one of the eight Crests of Wildmere.','Mine is the Cobble Crest. Earn it if your bond is solid!'],
           lose:'Your bond held firm like bedrock. The Cobble Crest is yours.'},
@@ -181,6 +187,10 @@ export const STORY = {
     'Head north along the Mossy Trail to Cobblereach. Warden Bram waits at the Stone Circle.',
   ],
   tooEarly: ['Dr. Hazel is waiting for you in the field lab!', 'Tall grass is not safe without a partner.'],
+  afterCrest2: [
+    'Two Crests already! Maren is one of the toughest Wardens in the east.',
+    'The Hush were seen carrying bottles up toward Rimecrest. Stay sharp out there.',
+  ],
   afterCrest: [
     'The Cobble Crest! That is your first of eight.',
     'I hear a group calling itself the Hush has been seen near the Duskwood springs.',

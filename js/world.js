@@ -479,6 +479,27 @@ function spring(scene, x, z, quiet) {
   return { g, water, gem, bubbles, x, z, quiet, light: null };
 }
 
+
+// Warden Maren's dock on Glassmere: rounded planks, posts down into the water, rope rails, lanterns
+function dock(scene, x0, z0, ang, len, colliders) {
+  const g = new THREE.Group(); g.position.set(x0, Math.max(height(x0, z0), -.2) + .35, z0); g.rotation.y = ang; scene.add(g);
+  const r = rng(808), planks = [[], []];
+  for (let i = 0; i * .42 < len; i++) { const pl = new RoundedBoxGeometry(2.3 + (r() - .5) * .1, .1, .38, 2, .04); pl.translate((r() - .5) * .06, (r() - .5) * .02, i * .42); planks[i % 2].push(pl); }
+  planks.forEach((arr, k) => { const m = new THREE.Mesh(mergeGeometries(arr), M(k ? '#9a7048' : '#8a6240', { rough: .85 })); m.castShadow = m.receiveShadow = true; g.add(m); });
+  const posts = [], ropes = [];
+  for (let i = 0; i * 2 <= len; i++) for (const sx of [-1.05, 1.05]) { const pg = new THREE.CylinderGeometry(.11, .13, 2.4, 12); pg.translate(sx, -.6, i * 2); posts.push(pg.toNonIndexed());
+    const cap2 = new THREE.SphereGeometry(.13, 12, 8); cap2.scale(1, .5, 1); cap2.translate(sx, .6, i * 2); posts.push(cap2.toNonIndexed()); }
+  const pm = new THREE.Mesh(mergeGeometries(posts.map(q => { q.deleteAttribute('uv'); return q; })), M('#5e4130', { rough: .9 })); pm.castShadow = true; g.add(pm);
+  for (const sx of [-1.05, 1.05]) { const pts = []; for (let i = 0; i <= Math.floor(len / 2) * 8; i++) { const t = i / 8; pts.push(new THREE.Vector3(sx, .52 - Math.sin((t % 1) * Math.PI) * .14, t * 2)); }
+    const rope = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, .025, 6), M('#d8c08a', { rough: 1 })); g.add(rope); }
+  for (const sx of [-1.05, 1.05]) { const lz = Math.floor(len / 2) * 2; const pole = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, 1.3, 10), M('#3a3a40', { metal: .5 })); pole.position.set(sx, 1.2, lz); g.add(pole);
+    blob('#fff1c0', .12, .16, .12, sx, 1.95, lz, g, { emissive: '#ffd27a', ei: 1.3 }); const lc = new THREE.Mesh(new THREE.ConeGeometry(.17, .14, 12), M('#3a3a40', { metal: .6 })); lc.position.set(sx, 2.15, lz); g.add(lc); }
+  // a rippled blue banner for the Ripple Crest
+  const fl = new THREE.PlaneGeometry(.9, 1.3, 8, 8); const fp = fl.attributes.position; for (let i = 0; i < fp.count; i++) fp.setZ(i, Math.sin(fp.getX(i) * 4) * .06);
+  fl.computeVertexNormals(); const flag = new THREE.Mesh(fl, M('#3a8ad0', { side: THREE.DoubleSide, rough: .7 })); flag.position.set(-1.05, 1.1, 1.2); flag.rotation.y = Math.PI / 2; g.add(flag);
+  for (let k = 0; k < 3; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(.12 + k * .1, .02, 6, 24), M('#e8f4ff', { emissive: '#bfe4ff', ei: .4 })); ring.position.set(-1.04, 1.15, 1.2); ring.rotation.y = Math.PI / 2; g.add(ring); }
+  return g;
+}
 function stoneCircle(scene, cx, cz, colliders) {
   const g = new THREE.Group(); g.position.set(cx, height(cx, cz), cz); scene.add(g);
   const plat = new THREE.Mesh(new THREE.CylinderGeometry(11, 11.6, .5, 56), M('#b8ab94', { rough: .9 })); plat.position.y = .2; plat.receiveShadow = true; g.add(plat);
@@ -906,6 +927,7 @@ export function buildWorld(scene, quality = 1) {
   stall(scene, 12, -114, colliders);
   W.trader = { x: 12, z: -116.5 };
   W.circle = stoneCircle(scene, 0, -160, colliders);
+  W.dock = dock(scene, 81.9, 86.4, Math.atan2(LAKE.x - 81.9, LAKE.z - 86.4), 9, colliders);
 
   // Duskwood quiet spring (fixed by beating the Hush agent)
   W.springs.push(spring(scene, -116, -24, true));

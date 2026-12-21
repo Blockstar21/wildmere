@@ -500,6 +500,7 @@ export const LOOKS = {
   mom:    { skin: '#f1c7a5', hair: '#6a3a24', shirt: '#7fb3d5', shirt2: '#ffffff', pants: '#4a5a7a', shoes: '#6a4a3a', bun: true, skirt: true },
   trader: { skin: '#c9946a', hair: '#2a1c14', shirt: '#d9653a', shirt2: '#f4d38a', pants: '#3a3a4a', shoes: '#2a221c', hat: '#f4d38a', hatBand: '#d9653a' },
   kid:    { skin: '#f0c9a8', hair: '#e0b04a', shirt: '#5aa0e0', shirt2: '#ffffff', pants: '#e07a5a', shoes: '#ffffff', kid: true },
+  maren:  { skin: '#d9a07a', hair: '#1f3a4a', shirt: '#2a6a9a', shirt2: '#e8f4ff', pants: '#26384a', shoes: '#1f2a33', coat: '#3a7aa8', bun: true },
   elder:  { skin: '#e8bfa0', hair: '#f0f0f0', shirt: '#8a7aa8', shirt2: '#e8e0d0', pants: '#5a5a6a', shoes: '#3a2a20', coat: true, bun: true },
 };
 
