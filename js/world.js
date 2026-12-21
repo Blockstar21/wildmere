@@ -163,18 +163,51 @@ function limb(a, b, r0, r1, col) {
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate(A.x, A.y, A.z);
   return colorGeo(strip(g), col);
 }
+
+// foliage shading baked into vertex colours: darker underneath and deep inside, sunlit on top, leafy speckle
+function shadeFoliage(geo, col, cx, cy, cz, r, seed, warm = true) {
+  const p = geo.attributes.position, n = geo.attributes.normal; const base = new THREE.Color(col), sun = base.clone().lerp(new THREE.Color(warm ? '#e8f070' : '#ffe9b0'), .22), c = new THREE.Color();
+  const a = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const up = THREE.MathUtils.clamp((y - cy) / r, -1, 1), ny = n ? n.getY(i) : 0;
+    const sp = fbm(x * 3.1 + seed, z * 3.1 + y * 2.3, 2), sp2 = fbm(x * 9 + y * 7, z * 9 - seed, 1);
+    const lit = .58 + .32 * (up * .5 + .5) + .1 * Math.max(0, ny);
+    c.copy(base).lerp(sun, Math.max(0, up) * .8 * (sp * .5 + .6)).multiplyScalar(lit * (.9 + sp * .16 + sp2 * .1));
+    a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo;
+}
+// bark: vertical grooves and streaks, darker and a little mossy toward the roots
+function shadeBark(geo, col, seed) {
+  const p = geo.attributes.position; const base = new THREE.Color(col), dark = base.clone().multiplyScalar(.55), moss = new THREE.Color('#4f7a32'), c = new THREE.Color();
+  const a = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const ang = Math.atan2(z, x);
+    const groove = Math.sin(ang * 7 + fbm(y * .9 + seed, ang, 2) * 2.5) * .5 + .5;
+    c.copy(base).lerp(dark, groove * .45 + Math.max(0, .6 - y) * .3).multiplyScalar(.9 + fbm(x * 4 + seed, y * 6 + z * 4, 2) * .18);
+    if (y < 1.1) c.lerp(moss, Math.max(0, Math.sin(ang + seed) * .5) * (1.1 - y) * .5);
+    a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo;
+}
 function treeGeo(seed, kind, pal = 'green') {
   const R = rng(seed); const parts = [];
   if (kind === 'pine') {
-    const tr = new THREE.CylinderGeometry(.16, .3, 2.2, 10); tr.translate(0, 1.1, 0); parts.push(colorGeo(strip(tr), '#5a3d28'));
+    const tr = new THREE.CylinderGeometry(.16, .3, 2.2, 10, 3); tr.translate(0, 1.1, 0); parts.push(shadeBark(strip(tr), '#5a3d28', seed));
     for (let i = 0; i < 4; i++) {
-      const c = new THREE.ConeGeometry(1.9 - i * .38, 2.2 - i * .2, 14, 3); lumpy(c, .12, seed + i);
-      c.translate(0, 2.2 + i * 1.25, 0); parts.push(colorGeo(strip(c), ['#1f5a3a', '#266a42', '#2d7a4a', '#358a52'][i]));
+      const R0 = 1.9 - i * .38, H0 = 2.2 - i * .2;
+      const c = new THREE.ConeGeometry(R0, H0, 16, 3); const cp = c.attributes.position;
+      for (let k = 0; k < cp.count; k++) { const x = cp.getX(k), y = cp.getY(k), z = cp.getZ(k); const rad = Math.hypot(x, z); if (rad < 1e-4) continue;
+        const t = THREE.MathUtils.clamp((H0 / 2 - y) / H0, 0, 1), ang = Math.atan2(z, x);
+        const sc = 1 + Math.sin(ang * 9 + i) * .1 * t * t; cp.setXYZ(k, x * sc, y - .28 * t * t * (rad / R0), z * sc); }
+      lumpy(c, .1, seed + i); c.translate(0, 2.2 + i * 1.25, 0);
+      const g2 = strip(c); parts.push(shadeFoliage(g2, ['#1f5a3a', '#266a42', '#2d7a4a', '#358a52'][i], 0, 2.2 + i * 1.25 - H0 * .15, 0, H0 * .6, seed + i, false));
     }
   } else {
     const tr = new THREE.CylinderGeometry(.18, .38, 2.8, 10, 3); const tp = tr.attributes.position;
     for (let i = 0; i < tp.count; i++) { const y = tp.getY(i); tp.setX(i, tp.getX(i) + Math.sin(y * 1.2) * .12); }
-    tr.translate(0, 1.4, 0); parts.push(colorGeo(strip(tr), '#6b4a32'));
+    tr.translate(0, 1.4, 0); parts.push(shadeBark(strip(tr), '#6b4a32', seed));
     // root flares
     for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + R(); parts.push(limb([0, .5, 0], [Math.cos(a) * .55, -.05, Math.sin(a) * .55], .16, .05, '#5e4030')); }
     const n = 5 + Math.floor(R() * 3);
@@ -185,8 +218,8 @@ function treeGeo(seed, kind, pal = 'green') {
       const a = i / n * Math.PI * 2; const rad = i === 0 ? 0 : .9 + R() * .5;
       const cx = Math.cos(a) * rad, cy = 3.3 + R() * 1.2 + (i === 0 ? .9 : 0), cz = Math.sin(a) * rad;
       s.translate(cx, cy, cz);
-      parts.push(colorGeo(strip(s), cols[Math.floor(R() * cols.length)]));
-      if (i > 0) parts.push(limb([0, 2.3 + R() * .4, 0], [cx * .8, cy - .5, cz * .8], .12, .05, '#6b4a32'));
+      const gs = strip(s); shadeFoliage(gs, cols[Math.floor(R() * cols.length)], cx * .6, cy - (i === 0 ? .4 : .15), cz * .6, r * 1.1, seed * 3 + i, pal === 'green'); if (i === 0 || rad < 1.1) { const ca = gs.attributes.color.array; for (let q = 0; q < ca.length; q++) ca[q] *= .93; } parts.push(gs);
+      if (i > 0) parts.push(shadeBark(limb([0, 2.3 + R() * .4, 0], [cx * .8, cy - .5, cz * .8], .12, .05, '#6b4a32'), '#6b4a32', seed + i));
     }
   }
   return mergeGeometries(parts);
@@ -204,7 +237,7 @@ function rockGeo(seed) {
 }
 function bushGeo(seed) {
   const parts = []; const R = rng(seed);
-  for (let i = 0; i < 4; i++) { const s = new THREE.IcosahedronGeometry(.6 + R() * .3, 1); lumpy(s, .15, seed + i); s.translate((R() - .5) * 1, .4 + R() * .3, (R() - .5) * 1); parts.push(colorGeo(strip(s), i % 2 ? '#3f8f3a' : '#4fa244')); }
+  for (let i = 0; i < 4; i++) { const rr = .6 + R() * .3; const s = new THREE.IcosahedronGeometry(rr, 1); lumpy(s, .15, seed + i); const bx = (R() - .5) * 1, by = .4 + R() * .3, bz = (R() - .5) * 1; s.translate(bx, by, bz); parts.push(shadeFoliage(strip(s), i % 2 ? '#3f8f3a' : '#4fa244', bx, by - .1, bz, rr, seed + i)); }
   for (let i = 0; i < 5; i++) { const f = new THREE.IcosahedronGeometry(.09, 0); f.translate((R() - .5) * 1.3, .7 + R() * .4, (R() - .5) * 1.3); parts.push(colorGeo(strip(f), ['#ff9ad1', '#fff1a0', '#ffffff', '#ffb86b'][i % 4])); }
   return mergeGeometries(parts);
 }
