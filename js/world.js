@@ -578,7 +578,7 @@ export function buildWorld(scene, quality = 1) {
   const seg = quality > 0 ? 1.8 : 2.6;
   const tg = new THREE.PlaneGeometry(SX, SZ, Math.round(SX / seg), Math.round(SZ / seg)); tg.rotateX(-Math.PI / 2);
   tg.translate((BOUNDS.x0 + BOUNDS.x1) / 2, 0, (BOUNDS.z0 + BOUNDS.z1) / 2);
-  const tp = tg.attributes.position; const tcol = new Float32Array(tp.count * 3);
+  const tp = tg.attributes.position; const tcol = new Float32Array(tp.count * 3); const tpath = new Float32Array(tp.count), twet = new Float32Array(tp.count);
   const C = { g1: new THREE.Color('#5fae46'), g2: new THREE.Color('#7cc456'), g3: new THREE.Color('#4a9a3e'), dirt: new THREE.Color('#c9a874'), dirt2: new THREE.Color('#b08e5e'), sand: new THREE.Color('#e6d4a0'), rock: new THREE.Color('#8f8a80'), snow: new THREE.Color('#f4f8fc'), dark: new THREE.Color('#3f7f45'), town: new THREE.Color('#a9c97a'), mud: new THREE.Color('#6b8a5a') };
   const tmp = new THREE.Color();
   for (let i = 0; i < tp.count; i++) {
@@ -586,28 +586,54 @@ export function buildWorld(scene, quality = 1) {
     const n = fbm(x / 9, z / 9, 3), n2 = fbm(x / 40 + 3, z / 40, 2);
     tmp.copy(C.g1).lerp(C.g2, Math.max(0, n * 1.4 + .3)).lerp(C.g3, Math.max(0, n2));
     const dd = Math.hypot(x + 95, z); if (dd < 55) tmp.lerp(C.dark, sstep(55, 30, dd) * .7);
-    const pd = pathDist(x, z); const pk = sstep(3.2 + n * 1.2, 1.6, pd); tmp.lerp(C.dirt, pk).lerp(C.dirt2, pk * Math.max(0, n2) * .6);
+    const pd = pathDist(x, z); const pk = sstep(3.2 + n * 1.2, 1.6, pd); // the dirt itself is drawn in the shader, with a ragged grassy edge
     for (const t of Object.values(TOWNS)) { const d = Math.hypot(x - t.x, z - t.z); if (d < t.r) tmp.lerp(C.town, sstep(t.r, t.r - 8, d) * .25); }
     const ld = Math.hypot(x - LAKE.x, z - LAKE.z); if (ld < LAKE.r + 6) tmp.lerp(C.sand, sstep(LAKE.r + 6, LAKE.r + 1, ld)); if (ld < LAKE.r - 2) tmp.lerp(C.mud, .6);
-    if (h > 12) tmp.lerp(C.rock, sstep(12, 22, h) * .8);
-    const rd = Math.hypot(x - 100, z + 150); if (h > 10 && rd < 70) tmp.lerp(C.snow, sstep(10, 15, h + n * 2));
-    if (h > 30) tmp.lerp(C.snow, sstep(30, 38, h + n * 3));
+    let cover = 0;
+    if (h > 12) { tmp.lerp(C.rock, sstep(12, 22, h) * .8); cover = sstep(12, 22, h) * .8; }
+    const rd = Math.hypot(x - 100, z + 150); if (h > 10 && rd < 70) { const k2 = sstep(10, 15, h + n * 2); tmp.lerp(C.snow, k2); cover = Math.max(cover, k2); }
+    if (h > 30) { const k3 = sstep(30, 38, h + n * 3); tmp.lerp(C.snow, k3); cover = Math.max(cover, k3); }
+    tpath[i] = pk * (1 - cover); twet[i] = ld < LAKE.r + 3 ? sstep(LAKE.r + 2.6, LAKE.r - .5, ld) : 0;
     tcol[i * 3] = tmp.r; tcol[i * 3 + 1] = tmp.g; tcol[i * 3 + 2] = tmp.b;
   }
   tg.setAttribute('color', new THREE.BufferAttribute(tcol, 3)); tg.computeVertexNormals();
+  tg.setAttribute('aPath', new THREE.BufferAttribute(tpath, 1)); tg.setAttribute('aWet', new THREE.BufferAttribute(twet, 1));
+  const lin = (c) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
   const terrMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 });
   terrMat.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'varying vec3 vTw; varying vec3 vTn;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vTw = (modelMatrix * vec4(transformed, 1.0)).xyz; vTn = normal;');
-    sh.fragmentShader = `varying vec3 vTw; varying vec3 vTn;
+    sh.vertexShader = 'attribute float aPath; attribute float aWet; varying float vPath; varying float vWet; varying vec3 vTw; varying vec3 vTn;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vTw = (modelMatrix * vec4(transformed, 1.0)).xyz; vTn = normal; vPath = aPath; vWet = aWet;');
+    sh.fragmentShader = `varying vec3 vTw; varying vec3 vTn; varying float vPath; varying float vWet;
       float th(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float tn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(th(i), th(i + vec2(1, 0)), f.x), mix(th(i + vec2(0, 1)), th(i + vec2(1, 1)), f.x), f.y); }
       ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float n1 = tn(vTw.xz * 1.7), n2 = tn(vTw.xz * 6.0), n3 = tn(vTw.xz * .35);
       diffuseColor.rgb *= 0.86 + n1 * .16 + n2 * .08 + (n3 - .5) * .1;
       float slope = 1.0 - clamp(vTn.y, 0.0, 1.0);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.47, .42, .36) * (0.9 + n2 * .2), smoothstep(.35, .6, slope));`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.47, .42, .36) * (0.9 + n2 * .2), smoothstep(.35, .6, slope));
+      // meadow: faint blade streaks and tiny clover flowers
+      float gk = (1.0 - vPath) * (1.0 - vWet) * (1.0 - smoothstep(.25, .4, slope));
+      diffuseColor.rgb *= 1.0 + (tn(vec2(vTw.x * 22.0, vTw.z * 3.0)) - .5) * .09 * gk;
+      float fl = smoothstep(.955, .985, tn(vTw.xz * 13.0 + 7.0));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .9, .72), fl * gk * .55);
+      // paths: a ragged edge where grass grows into the dirt, packed darker border, worn middle, grit and pebbles
+      float rag = tn(vTw.xz * 2.6) * .6 + tn(vTw.xz * 9.0) * .4;
+      float dm = smoothstep(.36, .62, vPath + (rag - .5) * .55);
+      vec3 dirt = mix(${lin(C.dirt)}, ${lin(C.dirt2)}, clamp(tn(vTw.xz * .45) * 1.3 - .2, 0.0, 1.0));
+      dirt *= .84 + tn(vTw.xz * 16.0) * .26;
+      dirt *= 1.0 + smoothstep(.8, 1.0, vPath) * (tn(vTw.xz * .9) - .35) * .16;
+      float pebN = tn(vTw.xz * 10.0 + 3.0); float peb = smoothstep(.8, .88, pebN);
+      dirt = mix(dirt, vec3(.55, .51, .45) * (.8 + tn(vTw.xz * 40.0) * .4), peb * .85);
+      dirt *= 1.0 - max(0.0, smoothstep(.74, .8, pebN) - peb) * .25;
+      float border = dm * (1.0 - smoothstep(.55, .95, vPath + (rag - .5) * .3));
+      dirt *= 1.0 - border * .16;
+      diffuseColor.rgb = mix(diffuseColor.rgb, dirt, dm);
+      diffuseColor.rgb *= 1.0 - (smoothstep(.2, .45, vPath + (rag - .5) * .55) - dm) * .12;
+      // wet sand and mud right at the lake's edge
+      diffuseColor.rgb *= 1.0 - vWet * (.32 + tn(vTw.xz * 5.0) * .1);`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, .38, vWet);`);
   };
-  terrMat.customProgramCacheKey = () => 'terrain2';
+  terrMat.customProgramCacheKey = () => 'terrain3';
   const terrain = new THREE.Mesh(tg, terrMat); terrain.receiveShadow = true; scene.add(terrain); W.terrain = terrain;
 
   // lake water
@@ -695,6 +721,16 @@ export function buildWorld(scene, quality = 1) {
     mItems.push({ x, z, y: h - .02, s: .8 + mr() * .8, ry: mr() * 6.28 });
     if (mr() < .22) fItems.push({ x: x + .3, z: z + .2, y: h + .25 + mr() * .1, s: .8 + mr() * .5, ry: mr() * 6, c: new THREE.Color(['#ff8ab8', '#ffe066', '#ffffff', '#b58aff', '#ff9a5a'][Math.floor(mr() * 5)]) });
   }
+  // grass that leans over both edges of every trail outside the towns
+  { const er = rng(77), step = quality > 0 ? .55 : .85;
+    for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
+      const [ax, az] = path[i], [bx, bz] = path[i + 1]; const len = Math.hypot(bx - ax, bz - az); const nx = -(bz - az) / len, nz = (bx - ax) / len;
+      for (let d = 0; d < len; d += step) { const t = d / len, x0 = ax + (bx - ax) * t, z0 = az + (bz - az) * t;
+        let inTown = false; for (const tw of Object.values(TOWNS)) if (Math.hypot(x0 - tw.x, z0 - tw.z) < tw.r - 2) inTown = true; if (inTown) continue;
+        for (const side of [-1, 1]) { const off = side * (2.1 + er() * .9), x = x0 + nx * off + (er() - .5) * .3, z = z0 + nz * off + (er() - .5) * .3; const h = height(x, z);
+          if (h > 12 || patchAt(x, z) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1) continue;
+          mItems.push({ x, z, y: h - .03, s: .7 + er() * .7, ry: er() * 6.28, rz: side * (.15 + er() * .2) });
+          if (er() < .08) fItems.push({ x: x + nx * side * .2, z: z + nz * side * .2, y: h + .2 + er() * .08, s: .7 + er() * .4, ry: er() * 6, c: new THREE.Color(['#ffe066', '#ffffff', '#b58aff'][Math.floor(er() * 3)]) }); } } } }
   instChunks(scene, meadow, windMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .9 }), .6, false), mItems, { receive: true });
   const flowerG = mergeGeometries([colorGeo(strip(lumpy(new THREE.IcosahedronGeometry(.11, 0), .1, 3, 1, .5, 1)), '#ffffff'), colorGeo(strip(new THREE.IcosahedronGeometry(.045, 0).translate(0, .05, 0)), '#ffd84a')]);
   instChunks(scene, flowerG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 }), fItems.concat(patchFlowers), {});
@@ -759,6 +795,10 @@ export function buildWorld(scene, quality = 1) {
       if (pathDist(x, z) < 3 || patchAt(x, z)) continue;
       mush.push({ x, z, y: height(x, z), s: .6 + sr() * .8, ry: sr() * 6, c: new THREE.Color(['#e07a3a', '#c9a06a', '#d94a3a', '#f0d6a8'][Math.floor(sr() * 4)]) });
     }
+    // smooth pebbles and a few half-sunk boulders along the lake shore
+    for (let i = 0; i < (quality > 0 ? 420 : 220); i++) { const a = sr() * 6.283, r = LAKE.r - .8 + sr() * 3.2, x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r;
+      if (pathDist(x, z) < 2) continue; const big = sr() < .1;
+      pebbles.push({ x, z, y: height(x, z) - (big ? .12 : .02), s: big ? .35 + sr() * .3 : .07 + sr() * .13, sy: big ? .25 + sr() * .15 : undefined, ry: sr() * 6, c: new THREE.Color().setHSL(.09, .06 + sr() * .05, .42 + sr() * .25) }); }
     const stoneMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 });
     instChunks(scene, stoneG, stoneMat, stones, { receive: true });
     instChunks(scene, pebG, stoneMat, pebbles, { receive: true, cast: true });
