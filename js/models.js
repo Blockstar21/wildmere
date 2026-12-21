@@ -136,8 +136,8 @@ B.fox = (c, R) => {
   const tail = new THREE.Group(); tail.position.set(0, .7, -.5); body.add(tail); R.tail = tail;
   chain(c.a, [[0, 0, 0], [0, .15, -.25], [0, .5, -.35], [0, .78, -.22]], .12, .17, tail, { grad: [.6, c.c, { emissive: '#ff6a1a', ei: 1.2 }] });
   const flame = new THREE.Group(); flame.position.set(0, .98, -.18); tail.add(flame); R.flame = flame;
-  blob('#ffcf3a', .13, .24, .13, 0, .05, 0, flame, { emissive: '#ffb21a', ei: 2, noShadow: true });
-  blob('#fff3a0', .07, .14, .07, 0, .08, .03, flame, { emissive: '#ffffff', ei: 1.5, noShadow: true });
+  blob(c.flame || '#ffcf3a', .13, .24, .13, 0, .05, 0, flame, { emissive: c.flameE || '#ffb21a', ei: 2, noShadow: true });
+  blob(c.flameCore || '#fff3a0', .07, .14, .07, 0, .08, .03, flame, { emissive: '#ffffff', ei: 1.5, noShadow: true });
   R.height = 1.45;
 };
 B.otter = (c, R) => {

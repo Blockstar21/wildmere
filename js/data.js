@@ -109,6 +109,9 @@ export const SPECIES = {
   shadewisp: {name:'Shadewisp', types:['Shade'], shape:'wisp',   base:[40,58,40,60], catch:90, xp:66, cry:[220,3.5],
               col:{a:'#6b4fc9', b:'#d9ccff', c:'#ff7ad9'}, learn:[[1,'spook'],[5,'gloom'],[12,'nightveil']],
               note:'Drifts through dark woods carrying a tiny cold light.'},
+  gloamkit:  {name:'Gloamkit',  types:['Shade'], shape:'fox',    base:[46,56,42,66], catch:70, xp:72, cry:[380,2.2],
+              col:{a:'#3a2f5a', b:'#cbbcf2', c:'#7affe0', flame:'#7affe0', flameE:'#2ad8c0', flameCore:'#e8fff8'}, learn:[[1,'nip'],[1,'spook'],[5,'growl'],[9,'gloom'],[14,'nightveil']],
+              note:'Only comes out after dark. Its tail tip glows to light the way home.'},
   glimfly:   {name:'Glimfly',   types:['Volt'],  shape:'moth',   base:[42,44,40,58], catch:160, xp:48, cry:[1700,2.8],
               col:{a:'#d9c7ff', b:'#fff2a8', c:'#6d5a9e'}, learn:[[1,'zap'],[4,'dustflutter'],[9,'gust']],
               note:'Its wing-dust glitters gold under lantern light.'},
@@ -123,11 +126,11 @@ export const STARTERS = ['emberkit','driblet','sproutle'];
 
 // encounter tables per grass zone: [species, minLvl, maxLvl, weight]
 export const ZONES = {
-  trail1:  {name:'Mossy Trail', table:[['fluffin',2,4,40],['chirplet',2,4,35],['mossnail',3,4,20],['voltmote',3,4,5]]},
-  trail2:  {name:'Mossy Trail', table:[['fluffin',3,5,25],['chirplet',3,5,25],['pebbuck',4,6,25],['voltmote',4,5,15],['mossnail',4,5,10]]},
-  glassmere:{name:'Glassmere Shore', table:[['puddlop',3,6,45],['chirplet',3,5,20],['driblet',4,6,8],['glimfly',4,6,27]]},
-  duskwood:{name:'Duskwood', table:[['mossnail',4,6,30],['glimfly',4,7,30],['shadewisp',5,7,20],['sproutle',5,6,6],['fluffin',4,6,14]]},
-  rimecrest:{name:'Rimecrest Slope', table:[['frostling',6,9,40],['pebbuck',6,8,30],['granitusk',7,9,10],['emberkit',6,7,6],['chirplet',6,8,14]]},
+  trail1:  {name:'Mossy Trail', table:[['fluffin',2,4,40],['chirplet',2,4,35,'day'],['mossnail',3,4,20],['voltmote',3,4,5],['glimfly',3,5,22,'night'],['gloamkit',3,5,12,'night']]},
+  trail2:  {name:'Mossy Trail', table:[['fluffin',3,5,25],['chirplet',3,5,25,'day'],['pebbuck',4,6,25],['voltmote',4,5,15],['mossnail',4,5,10],['gloamkit',4,6,15,'night'],['shadewisp',4,6,10,'night']]},
+  glassmere:{name:'Glassmere Shore', table:[['puddlop',3,6,45],['chirplet',3,5,20,'day'],['driblet',4,6,8],['glimfly',4,6,27],['puddlop',4,7,20,'night']]},
+  duskwood:{name:'Duskwood', table:[['mossnail',4,6,30],['glimfly',4,7,30],['shadewisp',5,7,20],['sproutle',5,6,6],['fluffin',4,6,14,'day'],['shadewisp',6,8,20,'night'],['gloamkit',6,8,14,'night']]},
+  rimecrest:{name:'Rimecrest Slope', table:[['frostling',6,9,40],['pebbuck',6,8,30],['granitusk',7,9,10],['emberkit',6,7,6],['chirplet',6,8,14,'day'],['gloamkit',7,9,10,'night']]},
 };
 
 export const ITEMS = {

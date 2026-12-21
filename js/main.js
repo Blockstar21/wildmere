@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 34;
+export const UPDATE = 35;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -69,7 +69,7 @@ const npcDefs = [
   { id: 'mom', look: 'mom', x: -12.5, z: 136.5, ry: Math.PI * .8, talk: (s) => s.flags.starter ? ['Your partner looks so happy! Do not forget to rest at the spring.', 'Come home safe, okay?'] : ['Dr. Hazel was looking for you!', 'Her field lab is the round building with the glass dome, east of the spring.'] },
   { id: 'hazel', look: 'hazel', x: 10.2, z: 115.6, ry: -Math.PI / 2, talk: null },
   { id: 'kid', look: 'kid', x: -2, z: 128, ry: 0, wander: 4, talk: () => ['I saw a wild Fluffin bounce right out of the tall grass!', 'You have to walk through the grass to find them.'] },
-  { id: 'elder', look: 'elder', x: 10, z: 140, ry: Math.PI, talk: () => ['The springs of Wildmere have always kept rangers and creatures healthy.', 'Lately some have gone quiet. Strange times.'] },
+  { id: 'elder', look: 'elder', x: 10, z: 140, ry: Math.PI, talk: (s) => ['The springs of Wildmere have always kept rangers and creatures healthy.', 'Lately some have gone quiet. Strange times.', 'And keep an eye on the grass after dark. Some creatures, like the little Gloamkit, only come out at night.'] },
   { id: 'c_elder', look: 'elder', x: -16, z: -104, ry: 0, talk: (s) => s.flags.crest1 ? ['The Cobble Crest! Bram does not hand those out lightly.', 'Your next Warden is Maren, on the dock at Glassmere. Her creatures love the water, so Volt and Leaf moves help.'] : ['Warden Bram uses Stone creatures. Tide and Leaf moves crack stone easily.'] },
   { id: 'c_kid', look: 'kid', x: 6, z: -122, ry: 0, wander: 5, talk: () => ['Up the east road is Rimecrest. It snows up there all year!', 'The creatures there are really strong.'] },
   { id: 'trader', look: 'trader', x: 12, z: -112.6, ry: 0, talk: null, shop: true },
@@ -610,8 +610,10 @@ function syncNpcTrainerFlags() { const s = S(); for (const n of npcs) if (n.trai
 let stepAcc = 0, gateMsgAt = -1e9, gateArmed = true; const gateSpot = V();
 async function wildEncounter(patch) {
   const s = S(); const zone = ZONES[patch[3]]; busy = true;
-  const tot = zone.table.reduce((a, r) => a + r[3], 0); let roll = Math.random() * tot; let row = zone.table[0];
-  for (const r of zone.table) { roll -= r[3]; if (roll <= 0) { row = r; break; } }
+  // some creatures only come out by day, others only after dark
+  const night = DAY.t > .7; const rows = zone.table.filter(r => !r[4] || (r[4] === 'night') === night);
+  const tot = rows.reduce((a, r) => a + r[3], 0); let roll = Math.random() * tot; let row = rows[0];
+  for (const r of rows) { roll -= r[3]; if (roll <= 0) { row = r; break; } }
   const lvl = row[1] + Math.floor(Math.random() * (row[2] - row[1] + 1));
   const foe = makeMon(row[0], lvl);
   // rustle ahead, then pop out
