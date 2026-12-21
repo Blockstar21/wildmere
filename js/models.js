@@ -400,6 +400,27 @@ export function buildCreature(spId) {
     const sm = new THREE.Mesh(new THREE.TorusGeometry(face[3], .012, 6, 18, Math.PI), M('#3a1e1e')); sm.rotation.z = Math.PI; sm.position.set(face[0], face[1], face[2]); R.head.add(sm); R.mouth = sm;
     if (!['jelly', 'wisp', 'turtle'].includes(sp.shape)) for (const sx of [-1, 1]) blob('#ff8fa8', .06, .035, .015, sx * (face[3] + .1), face[1] + .06, face[2] - .03, R.head, { opacity: .5, noShadow: true });
   }
+  // fur detail on the furry ones: cheek fluff, a tuft on the crown, a soft ruff under the chin, whiskers
+  const FURRY = { fox: 1, otter: 1, fawn: 1, bunny: 1, ferret: 1, boar: 1 };
+  if (FURRY[sp.shape] && R.head) {
+    root.updateMatrixWorld(true);
+    const hb = new THREE.Box3(); for (const ch of R.head.children) if (ch.isMesh) hb.expandByObject(ch); const hmin = R.head.worldToLocal(hb.min.clone()), hmax = R.head.worldToLocal(hb.max.clone());
+    const hs = Math.max(.12, (hmax.x - hmin.x) / 2), hy = (hmin.y + hmax.y) / 2, hz = (hmin.z + hmax.z) / 2;
+    const furA = new THREE.Color(sp.col.a).lerp(new THREE.Color('#ffffff'), .08).getStyle(), furB = sp.col.b;
+    const tuft = (col, r, h, x, y, z, rx, rz, parent) => { const t = cone(col, r, h, x, y, z, parent, { rough: .9 }); t.rotation.set(rx, 0, rz); t.castShadow = false; return t; };
+    for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) tuft(k === 1 ? furB : furA, hs * .14, hs * .42, sx * hs * (.9 - k * .04), hy - hs * (.12 + k * .14), hz + hs * (.12 - k * .08), .2 + k * .2, sx * -(1.9 + k * .25), R.head);
+    for (let k = -1; k <= 1; k++) tuft(furA, hs * .12, hs * .4, k * hs * .14, hmax.y - hs * .1, hz - hs * .1, -.5, k * -.35, R.head);
+    if (sp.shape !== 'bunny') { const neckY = R.head.position.y + hmin.y + hs * .1, neckZ = R.head.position.z + hz * .6;
+      for (let k = 0; k < 7; k++) { const a = (k - 3) * .28; tuft(furB, hs * .15, hs * .55, Math.sin(a) * hs * .75, neckY, neckZ + Math.cos(a) * hs * .35 + hs * .28, Math.PI - .85, -a * .8, R.body); } }
+    if (sp.shape !== 'fawn' && sp.shape !== 'boar') {
+      const wc = new THREE.Color(sp.col.a).getHSL({}).l < .45 ? '#f2ece0' : '#3a2a24', wm = M(wc, { rough: .5 });
+      const tip = new THREE.Vector3(0, hy - hs * .2, hmax.z - hs * .12);
+      for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
+        const a = V3w(sx * hs * .14, tip.y - k * hs * .05, tip.z), b = V3w(sx * hs * .7, tip.y - k * hs * .09 + hs * .02, tip.z - hs * .12), e = V3w(sx * hs * 1.05, tip.y - k * hs * .2 - hs * .04, tip.z - hs * .2);
+        const wh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, b, e), 8, .0045, 4), wm); wh.castShadow = false; R.head.add(wh);
+      }
+    }
+  }
   // little brows that only show for battle expressions (fierce when attacking, worried when hit)
   R.brows = [];
   const browCol = new THREE.Color(sp.col.a).multiplyScalar(.42).getStyle();
@@ -522,6 +543,7 @@ function mergeStatic(root, skip) {
   }
 }
 let SOLE_G = null;
+const V3w = (x, y, z) => new THREE.Vector3(x, y, z);
 export function buildPerson(look) {
   const L = typeof look === 'string' ? LOOKS[look] : look;
   MID = true;
