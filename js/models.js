@@ -19,21 +19,29 @@ export function M(color, o = {}) {
 }
 
 // soft fresnel rim light so rounded creatures and people read clearly against grass
-export function addRim(mat, strength = .32, color = '1.0, 0.94, 0.82') {
+export function addRim(mat, strength = .32, color = '1.0, 0.94, 0.82', fur = 0) {
   if (mat.userData.rim) return mat;
   mat.userData.rim = true;
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+    if (fur > 0) sh.vertexShader = 'varying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position;');
+    sh.fragmentShader = (fur > 0 ? `varying vec3 vOP;
+      float fh3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float fn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(fh3(i), fh3(i + vec3(1,0,0)), f.x), mix(fh3(i + vec3(0,1,0)), fh3(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(fh3(i + vec3(0,0,1)), fh3(i + vec3(1,0,1)), f.x), mix(fh3(i + vec3(0,1,1)), fh3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      ` : '') + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
       float wUp = inverseTransformDirection(normal, viewMatrix).y;
       diffuseColor.rgb *= mix(0.66, 1.04, smoothstep(-0.75, 0.45, wUp));
+      ${fur > 0 ? `float fz = fn3(vOP * vec3(26.0, 9.0, 26.0)) * 0.6 + fn3(vOP * 60.0) * 0.4;
+      diffuseColor.rgb *= 1.0 - ${fur.toFixed(2)} + fz * ${(fur * 2).toFixed(2)};` : ''}
       #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
       float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
       totalEmissiveRadiance += vec3(${color}) * rimF * ${strength.toFixed(2)};
       #include <lights_fragment_begin>`);
   };
-  mat.customProgramCacheKey = () => 'rim2' + strength;
+  mat.customProgramCacheKey = () => 'rim3' + strength + '_' + fur;
   return mat;
 }
 let shadowTex = null;
@@ -94,6 +102,7 @@ function legs4(parent, col, paw, w, z, y, r, len, out) {
     const g = new THREE.Group(); g.position.set(sx * w, y, sz * z); parent.add(g);
     cap(col, r, len, 0, -len / 2, 0, g);
     blob(paw, r * 1.25, r * .8, r * 1.5, 0, -len - r * .55, r * .3, g);
+    for (let k = -1; k <= 1; k++) blob(paw, r * .42, r * .38, r * .46, k * r * .62, -len - r * .72, r * 1.55, g, { lo: true, noShadow: true });
     L.push(g);
   }
   return L;
@@ -381,7 +390,8 @@ export function buildCreature(spId) {
     if (!['jelly', 'wisp', 'turtle'].includes(sp.shape)) for (const sx of [-1, 1]) blob('#ff8fa8', .06, .035, .015, sx * (face[3] + .1), face[1] + .06, face[2] - .03, R.head, { opacity: .5, noShadow: true });
   }
   // give each creature its own materials so flashes and fades affect only it
-  root.traverse(o => { if (o.isMesh) { own(o); if (!o.material.transparent) addRim(o.material); } });
+  const furAmt = { jelly: .03, wisp: .03, turtle: .1, snail: .07, frog: .06, bird: .09, moth: .08 }[sp.shape] ?? .12;
+  root.traverse(o => { if (o.isMesh) { own(o); const m = o.material; if (!m.transparent) addRim(m, .32, '1.0, 0.94, 0.82', (m.roughness < .3 || m.emissiveIntensity > .9 && m.emissive.getHex()) ? 0 : furAmt); } });
   const sh = contactShadow(R.fly ? .45 : .62, R.fly ? .22 : .38); root.add(sh); R.shadow = sh;
   root.userData.rig = R;
   return R;
@@ -407,7 +417,12 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
     b.rotation.x = 0;
   }
   if (state === 'happy') { b.position.y = Math.abs(Math.sin(t * 9)) * .3; }
-  if (R.head) { R.head.rotation.y = Math.sin(t * .7) * .15; R.head.rotation.x = Math.sin(t * 1.3) * .05; }
+  if (R.head) {
+    R.lookT = (R.lookT ?? 3) - dt; if (R.lookT < 0) { R.lookT = 2.5 + Math.random() * 4; R.lookTo = moving ? 0 : (Math.random() - .5) * 1.1; R.tiltTo = (Math.random() - .5) * .35; }
+    R.lookY = (R.lookY || 0) + ((R.lookTo || 0) - (R.lookY || 0)) * Math.min(1, dt * 3); R.tilt = (R.tilt || 0) + ((R.tiltTo || 0) - (R.tilt || 0)) * Math.min(1, dt * 3);
+    R.head.rotation.y = R.lookY + Math.sin(t * .7) * .08; R.head.rotation.x = Math.sin(t * 1.3) * .05; R.head.rotation.z = R.tilt * (moving ? .3 : 1);
+  }
+  if (!R.slide) { const br = 1 + Math.sin(t * 2.4) * .018; b.scale.set(1 / Math.sqrt(br), br, 1 / Math.sqrt(br)); }
   R.legs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(t * k + (i % 2 === (i < 2 ? 0 : 1) ? 0 : Math.PI)) * .6 : 0; });
   R.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 2.3 + i) * .08 + (Math.sin(t * .37 + i * 3) > .95 ? .3 : 0); });
   if (R.tail) { R.tail.rotation.y = Math.sin(t * (moving ? 9 : 2.6)) * .35; R.tail.rotation.x = Math.sin(t * 1.7) * .08; }
