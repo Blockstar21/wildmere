@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 19;
+export const UPDATE = 20;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -794,10 +794,15 @@ function updateWorld(dt) {
       const behind = P.heading + Math.PI; let d = behind - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       if (Math.abs(d) < 2.4) camYaw += d * dt * .9;
     }
-    const cd = camDist;
+    // speed feel: the camera eases back a little and looks a step ahead when you move, more when running
+    const spF = Math.min(1, actualSpeed / 7.8);
+    P.camSp = (P.camSp || 0) + (spF - (P.camSp || 0)) * Math.min(1, dt * 3);
+    const cd = camDist + P.camSp * 1.1;
+    const ahead = P.camSp * 1.3, bob = Math.sin(P.camBobT = (P.camBobT || 0) + actualSpeed * dt * 1.9) * .035 * P.camSp;
     camWant.pos.set(P.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * cd, P.pos.y + 1.4 + Math.sin(camPitch) * cd, P.pos.z + Math.cos(camYaw) * Math.cos(camPitch) * cd);
     const gh = height(camWant.pos.x, camWant.pos.z) + .8; if (camWant.pos.y < gh) camWant.pos.y = gh;
-    camWant.look.set(P.pos.x, P.pos.y + 1.35, P.pos.z);
+    camWant.look.set(P.pos.x + Math.sin(P.heading) * ahead, P.pos.y + 1.35 + bob, P.pos.z + Math.cos(P.heading) * ahead);
+    camWant.pos.y += bob * .5;
   }
 }
 
@@ -871,6 +876,9 @@ renderer.setAnimationLoop(() => {
     const k = mode === 'battle' ? Math.min(1, dt * 3.2) : Math.min(1, dt * 9);
     camCur.pos.lerp(camWant.pos, k); camCur.look.lerp(camWant.look, k);
     camera.position.copy(camCur.pos); camera.lookAt(camCur.look);
+    // field of view widens a touch when running, and settles back for battles and menus
+    const fovWant = mode === 'world' ? 58 + 7 * Math.max(0, (P.camSp || 0) - .55) / .45 : 58;
+    if (Math.abs(camera.fov - fovWant) > .01) { camera.fov += (fovWant - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   } else if (mode === 'battle' && stage.active) {
     const p = stage.origin.clone().addScaledVector(stage.f, -1.6).addScaledVector(stage.s, -1.2);
     rig.position.lerp(p, Math.min(1, dt * 4));
