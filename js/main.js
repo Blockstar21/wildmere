@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 33;
+export const UPDATE = 34;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -879,7 +879,9 @@ function updateNpcs(dt) {
       }
       n.pos.y = height(n.pos.x, n.pos.z); n.rig.root.position.copy(n.pos);
     }
-    if (!far) animatePerson(n.rig, ndt, sp);
+    let lookAt = null;
+    if (dP < 6 && sp === 0) { const yaw = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z) - n.rig.root.rotation.y; lookAt = Math.atan2(Math.sin(yaw), Math.cos(yaw)); if (Math.abs(lookAt) > 1.6) lookAt = null; }
+    if (!far) animatePerson(n.rig, ndt, sp, { lookAt });
   }
   for (const a of ambient) {
     const dA = Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z); const farA = dA > 70; if (a.c.root.visible === farA) a.c.root.visible = !farA;

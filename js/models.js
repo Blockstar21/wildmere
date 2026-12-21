@@ -656,10 +656,30 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.arms[0].rotation.x = -sw * armAmp; P.arms[1].rotation.x = sw * armAmp;
   P.arms[0].rotation.z = -.08 - (1 - a) * .02; P.arms[1].rotation.z = .08 + (1 - a) * .02;
   P.arms.forEach(arm => arm.userData.elbow.rotation.x = -.25 - a * .5);
-  P.hips.position.y = .92 + Math.abs(Math.cos(w)) * .05 * a + Math.sin(P.t * 2) * .006 * (1 - a);
+  // standing still: breathing, a slow shift of weight from foot to foot, relaxed arm sway
+  const idle = 1 - a, t = P.t, ph = P.phase ?? (P.phase = Math.random() * 6.28);
+  const shift = Math.sin(t * .45 + ph);
+  P.hips.position.y = .92 + Math.abs(Math.cos(w)) * .05 * a + Math.sin(t * 1.7) * .005 * idle - Math.abs(shift) * .008 * idle;
+  P.hips.position.x = shift * .018 * idle;
+  P.hips.rotation.z = -shift * .025 * idle;
   P.hips.rotation.x = speed > .7 ? .12 : 0;
   P.hips.rotation.y = sw * .08 * a;
-  P.head.rotation.y = -sw * .06 * a + (extra.look || 0);
+  if (idle > .01) {
+    P.legs[shift > 0 ? 1 : 0].userData.knee.rotation.x += Math.abs(shift) * .16 * idle;
+    P.arms[0].rotation.x += Math.sin(t * 1.1 + ph) * .035 * idle; P.arms[1].rotation.x += Math.sin(t * 1.1 + ph + 1.3) * .035 * idle;
+    P.arms[0].rotation.z -= (Math.sin(t * 1.7) * .5 + .5) * .02 * idle; P.arms[1].rotation.z += (Math.sin(t * 1.7) * .5 + .5) * .02 * idle;
+  }
+  if (P.torso) P.torso.scale.y = 1 + Math.sin(t * 1.7) * .014 * (idle + a * .3 + (P.puff || 0));
+  P.puff = Math.max(0, (P.puff || 0) - dt * .12) + (speed > .8 ? dt * .25 : 0); if (P.puff > 1) P.puff = 1;
+  // where the head looks: a person nearby if given, otherwise a glance around now and then
+  P.lookT = (P.lookT ?? 2) - dt;
+  if (P.lookT < 0) { P.lookT = 2.5 + Math.random() * 4; P.lookTo = Math.random() < .45 ? 0 : (Math.random() - .5) * 1.2; P.tiltTo = (Math.random() - .5) * .2; }
+  const want = extra.lookAt != null ? Math.max(-1.1, Math.min(1.1, extra.lookAt)) : (P.lookTo || 0) * idle;
+  P.lookY = (P.lookY || 0) + (want - (P.lookY || 0)) * Math.min(1, dt * 4);
+  P.tilt = (P.tilt || 0) + (((extra.lookAt != null ? 0 : P.tiltTo) || 0) * idle - (P.tilt || 0)) * Math.min(1, dt * 3);
+  P.head.rotation.y = -sw * .06 * a + (extra.look || 0) + P.lookY;
+  P.head.rotation.z = P.tilt;
+  P.head.rotation.x = extra.lookAt != null ? -.05 : Math.sin(t * .6 + ph) * .03 * idle;
   if (extra.throw != null) { const k = extra.throw; P.arms[1].rotation.x = -2.6 + k * 3.2; P.arms[1].rotation.z = .2; }
   if (extra.wave) { P.arms[1].rotation.z = 2.6 + Math.sin(P.t * 8) * .3; P.arms[1].rotation.x = 0; }
   P.blinkT -= dt; let open = 1;
