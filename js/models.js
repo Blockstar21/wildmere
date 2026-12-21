@@ -400,6 +400,14 @@ export function buildCreature(spId) {
     const sm = new THREE.Mesh(new THREE.TorusGeometry(face[3], .012, 6, 18, Math.PI), M('#3a1e1e')); sm.rotation.z = Math.PI; sm.position.set(face[0], face[1], face[2]); R.head.add(sm); R.mouth = sm;
     if (!['jelly', 'wisp', 'turtle'].includes(sp.shape)) for (const sx of [-1, 1]) blob('#ff8fa8', .06, .035, .015, sx * (face[3] + .1), face[1] + .06, face[2] - .03, R.head, { opacity: .5, noShadow: true });
   }
+  // little brows that only show for battle expressions (fierce when attacking, worried when hit)
+  R.brows = [];
+  const browCol = new THREE.Color(sp.col.a).multiplyScalar(.42).getStyle();
+  for (const e of R.eyes) {
+    const er = e.children[0] ? e.children[0].scale.x : .08; const side = Math.sign(e.position.x) || 1;
+    const bg = new THREE.Group(); bg.position.set(e.position.x, e.position.y + er * 1.3, e.position.z + er * .35); bg.rotation.y = e.rotation.y; e.parent.add(bg);
+    blob(browCol, er * .85, er * .2, er * .22, 0, 0, 0, bg, { noShadow: true, lo: true }); bg.visible = false; bg.userData.side = side; R.brows.push(bg);
+  }
   // give each creature its own materials so flashes and fades affect only it
   const furAmt = { jelly: .03, wisp: .03, turtle: .1, snail: .07, frog: .06, bird: .09, moth: .08 }[sp.shape] ?? .12;
   root.traverse(o => { if (o.isMesh) { own(o); const m = o.material; if (!m.transparent) addRim(m, .32, '1.0, 0.94, 0.82', (m.roughness < .3 || m.emissiveIntensity > .9 && m.emissive.getHex()) ? 0 : furAmt); } });
@@ -450,8 +458,15 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   R.blinkT -= dt;
   let open = 1;
   if (R.blinkT < 0) { open = Math.max(.08, Math.abs(R.blinkT + .08) / .08); if (R.blinkT < -.16) R.blinkT = 2 + Math.random() * 4; }
-  R.eyes.forEach(e => { e.scale.y = open; });
-  if (R.mouth) R.mouth.scale.y = state === 'happy' ? 2.2 : 1 + Math.max(0, Math.sin(t * 1.3)) * .25;
+  // battle expressions: fierce, hurt, happy
+  if (R.moodT > 0) { R.moodT -= dt; if (R.moodT <= 0) R.mood = null; }
+  const md = R.mood, mk = Math.min(1, (R.moodT || 0) * 4);
+  let ey = open, ex = 1;
+  if (md === 'hurt') { ey = .12; ex = 1.15; } else if (md === 'fierce') ey = Math.min(open, .6); else if (state === 'happy') ey = Math.min(open, .3);
+  R.eyes.forEach(e => { e.scale.y = ey; e.scale.x = ex; });
+  if (R.brows) R.brows.forEach(bw => { const on = md === 'fierce' || md === 'hurt'; bw.visible = on; if (on) { bw.rotation.z = bw.userData.side * (md === 'fierce' ? -.5 : .45); bw.scale.setScalar(.6 + .4 * mk); } });
+  if (R.head && md === 'hurt') R.head.rotation.x -= .3 * mk;
+  if (R.mouth) { R.mouth.scale.y = md === 'hurt' ? 2.6 : md === 'fierce' ? .55 : state === 'happy' ? 2.2 : 1 + Math.max(0, Math.sin(t * 1.3)) * .25; R.mouth.scale.x = md === 'hurt' ? .75 : md === 'fierce' ? 1.2 : 1; }
 }
 
 export function setFlash(R, amount, color = '#ffffff') {

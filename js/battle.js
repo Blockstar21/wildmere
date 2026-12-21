@@ -136,6 +136,7 @@ export class Stage {
   async attack(side, moveId, res) {
     const A = this[side], T = this[side === 'ally' ? 'foe' : 'ally']; if (!A || !T) return;
     const mv = MOVES[moveId]; const ar = A.rig.root;
+    A.rig.mood = 'fierce'; A.rig.moodT = 1.2;
     const home = A.spot.clone(); const dir = T.spot.clone().sub(A.spot); dir.y = 0;
     this.view = 'wide';
     const tgt = T.spot.clone().add(V(0, T.rig.height * .5, 0));
@@ -170,6 +171,7 @@ export class Stage {
     } else {
       this.fx.burst(tgt, mv.fx, res.mult > 1 ? 30 : 18, res.mult > 1 ? 1.3 : 1);
       this.fx.burst(tgt, 'hit', 8, .6);
+      T.rig.mood = 'hurt'; T.rig.moodT = res.mult > 1 || res.crit ? 1.1 : .8;
       this.signature(mv.fx, T);
       this.ring(tgt, (FX[mv.fx] || FX.hit)[0], res.mult > 1 ? 3.2 : 2.2, .4, false);
       if (res.dmg) this.number(tgt.clone().add(V(0, T.rig.height * .6, 0)), '-' + res.dmg, res.mult > 1 ? '#ffd25a' : res.mult < 1 ? '#c9d6e2' : '#ffffff');
@@ -248,6 +250,7 @@ export class Stage {
   async faint(side) {
     const s = this[side]; if (!s) return; s.frozen = true;
     this.G.audio.faint();
+    s.rig.eyes.forEach(e => { e.scale.set(1.1, .08, 1); }); if (s.rig.brows) s.rig.brows.forEach(b => { b.visible = false; });
     const r = s.rig.root; const y0 = r.position.y;
     await this.tween(.8, k => { r.position.y = y0 - k * .5; r.scale.setScalar(1 - k * .5); r.rotation.z = k * .6; setOpacity(s.rig, 1 - k); });
     this.remove(side);
@@ -535,7 +538,7 @@ export async function runBattle(G, opts) {
     await ui.say(`You defeated ${opts.trainer.name}!`);
     await ui.say(opts.trainer.lose, { who: opts.trainer.name });
     st.coins += opts.trainer.reward; await ui.say(`You received ${opts.trainer.reward} coins.`);
-  } else if (result === 'win') { audio.music('victory'); }
+  } else if (result === 'win') { audio.music('victory'); if (stage.ally && stage.wait && team[ai] && team[ai].hp > 0) { stage.ally.happy = true; await stage.wait(1.2); stage.ally.happy = false; } }
   if (result === 'lose') {
     ui.hud(null);
     await ui.say(['You have no creatures left who can battle!', 'You hurried back to the last Rest Spring to recover...']);
