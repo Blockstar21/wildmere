@@ -234,29 +234,114 @@ function signTexture(lines) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+
+// ---------- building surfaces: plaster, stone and shingles (drawn once, tinted per house)
+let _bTex = null;
+function buildingTex() {
+  if (_bTex) return _bTex;
+  const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); if (g) draw(g, w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const r = rng(9137);
+  const plaster = mk(256, 256, (g, w, h) => {
+    g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { const v = 200 + Math.floor(r() * 55); g.fillStyle = `rgba(${v},${v},${v - 6},${.08 + r() * .12})`; g.beginPath(); g.arc(r() * w, r() * h, 2 + r() * 10, 0, 7); g.fill(); }
+    for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(150,140,125,${.05 + r() * .06})`; g.beginPath(); g.arc(r() * w, r() * h, 1 + r() * 2, 0, 7); g.fill(); }
+  });
+  const stone = mk(256, 256, (g, w, h) => {
+    g.fillStyle = '#7a756c'; g.fillRect(0, 0, w, h);
+    let y = 0; while (y < h) { const rh = 28 + r() * 22; let x = -r() * 30; while (x < w) { const sw = 34 + r() * 40; const v = 150 + Math.floor(r() * 70);
+      g.fillStyle = `rgb(${v},${v - 4},${v - 12})`; g.beginPath(); const x0 = x + 3, y0 = y + 3, x1 = x + sw - 3, y1 = Math.min(y + rh - 3, h); const rr = 9;
+      g.moveTo(x0 + rr, y0); g.lineTo(x1 - rr, y0); g.quadraticCurveTo(x1, y0, x1, y0 + rr); g.lineTo(x1, y1 - rr); g.quadraticCurveTo(x1, y1, x1 - rr, y1); g.lineTo(x0 + rr, y1); g.quadraticCurveTo(x0, y1, x0, y1 - rr); g.lineTo(x0, y0 + rr); g.quadraticCurveTo(x0, y0, x0 + rr, y0); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x0 + 4, y0 + 2, sw - 14, 3); x += sw; } y += rh; }
+  });
+  const shingle = mk(256, 64, (g, w, h) => {
+    g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, w, h);
+    const n = 8, sw = w / n;
+    for (let i = 0; i < n; i++) { const v = 175 + Math.floor(r() * 80); const x = i * sw;
+      const gr = g.createLinearGradient ? g.createLinearGradient(0, 0, 0, h) : null;
+      if (gr && gr.addColorStop) { gr.addColorStop(0, `rgb(${v * .62 | 0},${v * .62 | 0},${v * .62 | 0})`); gr.addColorStop(1, `rgb(${v},${v},${v})`); g.fillStyle = gr; } else g.fillStyle = `rgb(${v},${v},${v})`;
+      g.beginPath(); g.moveTo(x + 2, 0); g.lineTo(x + sw - 2, 0); g.lineTo(x + sw - 2, h - sw / 2); g.arc(x + sw / 2, h - sw / 2 - 2, sw / 2 - 2, 0, Math.PI, false); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 6, h * .35, 2, h * .4);
+    }
+  });
+  return (_bTex = { plaster, stone, shingle });
+}
+// world-projected UVs so textures keep their size on any box
+function boxUV(geo, scale) {
+  const p = geo.attributes.position, n = geo.attributes.normal; const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    let u, v; if (ax >= ay && ax >= az) { u = p.getZ(i); v = p.getY(i); } else if (ay >= az) { u = p.getX(i); v = p.getZ(i); } else { u = p.getX(i); v = p.getY(i); }
+    uv[i * 2] = u / scale; uv[i * 2 + 1] = v / scale;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return geo;
+}
+const _bMats = new Map();
+function surfMat(kind, color, rough = .9, bump = .03) {
+  const key = kind + color; if (_bMats.has(key)) return _bMats.get(key);
+  const t = buildingTex()[kind]; const m = new THREE.MeshStandardMaterial({ color, map: t, bumpMap: t, bumpScale: bump, roughness: rough });
+  _bMats.set(key, m); return m;
+}
+// a beam between two points, as a rounded capsule (for merging)
+function beam(a, b, r) {
+  const d = new THREE.Vector3().subVectors(b, a); const L = d.length();
+  const g = new THREE.CapsuleGeometry(r, Math.max(.01, L - r * 2), 3, 8);
+  g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1)));
+  return g.toNonIndexed();
+}
+
 // ---------- buildings -------------------------------------------------------------
 function house(scene, cx, cz, w, d, wall, roof, faceNorth, colliders, opts = {}) {
   const g = new THREE.Group(); g.position.set(cx, height(cx, cz) - .05, cz); if (!faceNorth) g.rotation.y = Math.PI; scene.add(g);
   const H = opts.h || 3.4;
   const base = new THREE.Mesh(new RoundedBoxGeometry(w + .4, .6, d + .4, 3, .15), M('#9a9288', { rough: .9 })); base.position.y = .3; base.receiveShadow = true; base.castShadow = true; g.add(base);
-  const walls = new THREE.Mesh(new RoundedBoxGeometry(w, H, d, 4, .22), M(wall, { rough: .85 })); walls.position.y = .5 + H / 2; walls.castShadow = walls.receiveShadow = true; g.add(walls);
+  const wallGeo = boxUV(new RoundedBoxGeometry(w, H, d, 4, .22), 2.2); const walls = new THREE.Mesh(wallGeo, surfMat('plaster', wall, .92, .025)); walls.position.y = .5 + H / 2; walls.castShadow = walls.receiveShadow = true; g.add(walls);
+  // fieldstone skirt along the bottom of the walls
+  const skirt = new THREE.Mesh(boxUV(new RoundedBoxGeometry(w + .14, .85, d + .14, 3, .1), 1.6), surfMat('stone', '#c8c0b2', .95, .06)); skirt.position.y = .5 + .42; skirt.castShadow = skirt.receiveShadow = true; g.add(skirt);
+  // half-timber frame: eave beam, sill beam, and posts with braces on the side walls
+  const tb = [], wt = .5 + H - .18, ws = .5 + .95, V = (x, y, z) => new THREE.Vector3(x, y, z);
+  for (const sz of [-1, 1]) { const z = sz * (d / 2 + .06); tb.push(beam(V(-w / 2, wt, z), V(w / 2, wt, z), .1)); if (sz > 0) tb.push(beam(V(-w / 2, ws, z), V(w / 2, ws, z), .08)); else tb.push(beam(V(-w / 2, ws, z), V(-.9, ws, z), .08), beam(V(.9, ws, z), V(w / 2, ws, z), .08)); }
+  for (const sx of [-1, 1]) { const x = sx * (w / 2 + .06);
+    tb.push(beam(V(x, wt, -d / 2), V(x, wt, d / 2), .1), beam(V(x, ws, -d / 2), V(x, ws, d / 2), .08));
+    for (const f of [-1 / 6, 1 / 6]) tb.push(beam(V(x, ws, f * d), V(x, wt, f * d), .08));
+    tb.push(beam(V(x, ws, -d / 2 + .2), V(x, wt, -d / 6), .07), beam(V(x, ws, d / 2 - .2), V(x, wt, d / 6), .07));
+  }
   // timber corners
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const b = new THREE.Mesh(new RoundedBoxGeometry(.32, H + .1, .32, 2, .08), M('#6b4a32')); b.position.set(sx * w / 2, .5 + H / 2, sz * d / 2); b.castShadow = true; g.add(b); }
   // roof
   const shape = new THREE.Shape(); const ow = w / 2 + .7, rh = opts.rh || 2.3;
-  shape.moveTo(-ow, 0); shape.lineTo(0, rh); shape.lineTo(ow, 0); shape.lineTo(-ow, 0);
-  const rg = new THREE.ExtrudeGeometry(shape, { depth: d + 1.2, bevelEnabled: true, bevelThickness: .12, bevelSize: .12, bevelSegments: 3, curveSegments: 4 });
+  // roof shell (hollow so the plaster gables show), with a fascia board along the edges
+  const th = .22, k = th / Math.cos(Math.atan2(rh, ow));
+  shape.moveTo(-ow, 0); shape.lineTo(0, rh); shape.lineTo(ow, 0); shape.lineTo(ow - k * 1.6, 0); shape.lineTo(0, rh - k); shape.lineTo(-ow + k * 1.6, 0); shape.lineTo(-ow, 0);
+  const rg = new THREE.ExtrudeGeometry(shape, { depth: d + 1.2, bevelEnabled: true, bevelThickness: .08, bevelSize: .06, bevelSegments: 2, curveSegments: 4 });
   rg.translate(0, 0, -(d + 1.2) / 2);
-  const roofM = new THREE.Mesh(rg, M(roof, { rough: .7 })); roofM.position.y = .5 + H - .05; roofM.castShadow = true; g.add(roofM);
-  for (let i = 0; i < 5; i++) {
-    for (const s of [-1, 1]) {
-      const rr = new THREE.Mesh(new THREE.CapsuleGeometry(.06, d + .9, 4, 8), M(new THREE.Color(roof).multiplyScalar(.8).getStyle()));
-      rr.rotation.x = Math.PI / 2; const t = (i + .5) / 5; rr.position.set(s * ow * (1 - t), .5 + H + rh * t + .08, 0); g.add(rr);
-    }
+  const roofM = new THREE.Mesh(rg, M(new THREE.Color(roof).multiplyScalar(.55).getStyle(), { rough: .8 })); roofM.position.y = .5 + H - .05; roofM.castShadow = true; g.add(roofM);
+  // plaster gables with a king post and two struts
+  const gh = rh * (w / 2) / ow, gs = new THREE.Shape(); gs.moveTo(-w / 2, 0); gs.lineTo(0, gh); gs.lineTo(w / 2, 0); gs.lineTo(-w / 2, 0);
+  const gg = new THREE.ExtrudeGeometry(gs, { depth: d - .1, bevelEnabled: false }); gg.translate(0, 0, -(d - .1) / 2);
+  const gable = new THREE.Mesh(boxUV(gg, 2.2), surfMat('plaster', wall, .92, .025)); gable.position.y = .5 + H - .06; gable.castShadow = true; g.add(gable);
+  for (const sz of [-1, 1]) { const z = sz * (d / 2 + .02), y0 = .5 + H - .06;
+    tb.push(beam(V(0, y0, z), V(0, y0 + gh - .2, z), .08), beam(V(-w / 2 + .5, y0 + .05, z), V(-.05, y0 + gh * .62, z), .07), beam(V(w / 2 - .5, y0 + .05, z), V(.05, y0 + gh * .62, z), .07)); }
+  const timber = new THREE.Mesh(mergeGeometries(tb.map(t => { t.deleteAttribute('uv'); return t; })), M('#5e4130', { rough: .85 })); timber.castShadow = true; g.add(timber);
+  // shingle courses, each laid a little proud of the one below so the edges catch the light
+  const ang = Math.atan2(rh, ow), L = Math.hypot(ow, rh) + .25, N = Math.max(6, Math.round(L / .55)), cw = L / N * 1.45, len = d + 1.4;
+  const sh = [];
+  for (const s2 of [-1, 1]) for (let i = 0; i < N; i++) {
+    const sg = new RoundedBoxGeometry(len, .07, cw, 2, .03);
+    const p = sg.attributes.position, uv = sg.attributes.uv;
+    for (let j = 0; j < p.count; j++) uv.setXY(j, (p.getX(j) + len / 2) / 2.2, s2 > 0 ? .5 - p.getZ(j) / cw : p.getZ(j) / cw + .5);
+    sg.rotateY(Math.PI / 2); sg.rotateZ(-s2 * ang);
+    const t = (i + .5) / N, nx = -s2 * Math.sin(ang), ny = Math.cos(ang), off = .17 + i * .012;
+    sg.translate(s2 * (ow + .12) * (1 - t) + nx * off, (rh + .1) * t - .1 + ny * off, 0);
+    sh.push(sg);
   }
-  const ridge = new THREE.Mesh(new THREE.CapsuleGeometry(.16, d + .9, 4, 10), M(new THREE.Color(roof).multiplyScalar(.7).getStyle())); ridge.rotation.x = Math.PI / 2; ridge.position.y = .5 + H + rh + .05; g.add(ridge);
+  const shingles = new THREE.Mesh(mergeGeometries(sh), surfMat('shingle', roof, .78, .05)); shingles.position.y = .5 + H - .05; shingles.castShadow = true; shingles.receiveShadow = true; g.add(shingles);
+  const ridge = new THREE.Mesh(new THREE.CapsuleGeometry(.16, d + .9, 4, 10), M(new THREE.Color(roof).multiplyScalar(.7).getStyle())); ridge.rotation.x = Math.PI / 2; ridge.position.y = .5 + H + rh + .2; ridge.castShadow = true; g.add(ridge);
   // chimney
-  const ch = new THREE.Mesh(new RoundedBoxGeometry(.8, 1.8, .8, 2, .12), M('#a0706a', { rough: .9 })); ch.position.set(w * .25, .5 + H + rh * .7, -d * .2); ch.castShadow = true; g.add(ch);
+  const chy = .5 + H + rh * .7, chx = w * .25;
+  const ch = new THREE.Mesh(boxUV(new RoundedBoxGeometry(.85, 2, .85, 2, .08), 1.2), surfMat('stone', '#d2b8a8', .95, .06)); ch.position.set(chx, chy, -d * .2); ch.castShadow = true; g.add(ch);
+  const crown = new THREE.Mesh(new RoundedBoxGeometry(1.05, .18, 1.05, 2, .06), M('#8a8278', { rough: .9 })); crown.position.set(chx, chy + 1.05, -d * .2); crown.castShadow = true; g.add(crown);
+  for (const ox of [-.18, .18]) { const pot = new THREE.Mesh(new THREE.CylinderGeometry(.13, .16, .38, 14, 1, true), M('#b86a4a', { rough: .8, side: THREE.DoubleSide })); pot.position.set(chx + ox, chy + 1.33, -d * .2); pot.castShadow = true; g.add(pot);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(.13, .03, 6, 16), M('#a85a3a')); lip.rotation.x = Math.PI / 2; lip.position.set(chx + ox, chy + 1.52, -d * .2); g.add(lip); }
   // door (front = -z when facing north)
   const ds = new THREE.Shape(); ds.moveTo(-.65, 0); ds.lineTo(-.65, 1.6); ds.absarc(0, 1.6, .65, Math.PI, 0, true); ds.lineTo(.65, 0); ds.lineTo(-.65, 0);
   const door = new THREE.Mesh(new THREE.ExtrudeGeometry(ds, { depth: .12, bevelEnabled: true, bevelThickness: .04, bevelSize: .04, bevelSegments: 2 }), M(opts.door || '#7a4a2a'));
