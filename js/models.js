@@ -383,6 +383,12 @@ export function buildCreature(spId) {
   const body = new THREE.Group(); root.add(body);
   const R = { root, body, eyes: [], ears: [], legs: [], wings: [], height: 1.4, sp: spId, t: Math.random() * 10, blinkT: 2 + Math.random() * 3 };
   (B[sp.shape] || B.bunny)(sp.col, R);
+  // grown forms: bigger, with a soft crest of tufts on the head
+  if (sp.size) {
+    const sizer = new THREE.Group(); root.remove(body); sizer.add(body); root.add(sizer); sizer.scale.setScalar(sp.size); R.height *= sp.size; R.sizer = sizer;
+    if (R.head) { root.updateMatrixWorld(true); const hb = new THREE.Box3().setFromObject(R.head); const top = R.head.worldToLocal(new THREE.Vector3((hb.min.x + hb.max.x) / 2, hb.max.y, (hb.min.z + hb.max.z) / 2));
+      for (let i = 0; i < 3; i++) { const t = blob(i === 1 ? sp.col.c : sp.col.a, .07 - i * .012, .16 - i * .03, .07 - i * .012, 0, top.y + .06 - i * .03, top.z - .05 - i * .09, R.head); t.rotation.x = -.5 - i * .25; } }
+  }
   // a little smile and blush on the friendlier faces
   const face = { fox: [.0, -.13, .3, .07], otter: [0, -.17, .33, .06], fawn: [0, -.12, .34, .05], bunny: [0, -.12, .29, .05], ferret: [0, -.1, .3, .05], turtle: [0, -.1, .24, .05], jelly: [0, -.12, .07, .06], wisp: [0, -.1, .02, .06], moth: [0, -.06, .17, .04] }[sp.shape];
   if (face && R.head) {
@@ -393,6 +399,7 @@ export function buildCreature(spId) {
   const furAmt = { jelly: .03, wisp: .03, turtle: .1, snail: .07, frog: .06, bird: .09, moth: .08 }[sp.shape] ?? .12;
   root.traverse(o => { if (o.isMesh) { own(o); const m = o.material; if (!m.transparent) addRim(m, .32, '1.0, 0.94, 0.82', (m.roughness < .3 || m.emissiveIntensity > .9 && m.emissive.getHex()) ? 0 : furAmt); } });
   const sh = contactShadow(R.fly ? .45 : .62, R.fly ? .22 : .38); root.add(sh); R.shadow = sh;
+  if (sp.size) sh.scale.multiplyScalar(sp.size);
   root.userData.rig = R;
   return R;
 }

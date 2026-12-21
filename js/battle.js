@@ -117,6 +117,16 @@ export class Stage {
     setFlash(slot.rig, 0);
     this.G.audio.cry(mon.sp);
   }
+  async grow(side, mon) {
+    const s = this[side]; if (!s) return;
+    this.view = side;
+    for (let i = 0; i < 5; i++) await this.tween(.3 - i * .04, k => setFlash(s.rig, 3.5 * Math.sin(k * Math.PI), '#ffffff'));
+    this.screenFlash('rgba(255,255,255,.9)'); this.fx.burst(s.spot.clone().add(V(0, .8, 0)), 'buff', 40, 1.4);
+    const spot = s.spot; this.remove(side);
+    const slot = this.place(side, mon); const r = slot.rig.root; setFlash(slot.rig, 3, '#ffffff');
+    await this.tween(.7, k => { r.scale.setScalar(.6 + .4 * ease(k)); setFlash(slot.rig, 3 * (1 - k), '#ffffff'); });
+    setFlash(slot.rig, 0); this.ring(spot.clone().add(V(0, .1, 0)), '#ffe08a', 3, .6); this.G.audio.cry(mon.sp);
+  }
   async recall(side) {
     const s = this[side]; if (!s) return;
     setFlash(s.rig, 2, '#bffff0'); this.G.audio.pop();
@@ -391,6 +401,7 @@ export async function runBattle(G, opts) {
     await stage.sendOut('ally', team[ai], opts.origin.clone().add(V(0, 1.4, 0))); refresh();
     await say(`Go, ${nameOf(team[ai])}!`, .7);
   };
+  const growQ = [];
   const awardXp = async () => {
     const foe = foes[fi]; const total = xpReward(foe, kind === 'trainer');
     const alive = team.filter(m => participants.has(m.uid) && m.hp > 0);
@@ -403,6 +414,7 @@ export async function runBattle(G, opts) {
         if (ev.type === 'level') { audio.levelUp(); if (m === team[ai]) { if (stage.ally) stage.ally.happy = true; disp.ally = m.hp; refresh(); } await ui.say(`${nameOf(m)} grew to level ${ev.lvl}!`); if (stage.ally) stage.ally.happy = false; }
         if (ev.type === 'learn') await learnMove(m, ev.move);
       }
+      const gr = SPECIES[m.sp].grows; if (gr && m.lvl >= gr[0] && evs.some(e => e.type === 'level') && !growQ.includes(m)) growQ.push(m);
     }
     participants.clear(); if (team[ai]) participants.add(team[ai].uid);
   };
@@ -527,6 +539,19 @@ export async function runBattle(G, opts) {
   if (result === 'lose') {
     ui.hud(null);
     await ui.say(['You have no creatures left who can battle!', 'You hurried back to the last Rest Spring to recover...']);
+  }
+  // creatures that reached their growing level can grow now (the player can say not yet; it asks again next level)
+  if (result !== 'lose') for (const m of growQ) {
+    const gr = SPECIES[m.sp].grows; if (!gr || !team.includes(m)) continue;
+    const oldName = nameOf(m), to = gr[1];
+    await ui.say(`What's this? ${oldName} is starting to grow!`);
+    const c = await ui.choose(`Let ${oldName} grow?`, [{ label: 'Let it grow' }, { label: 'Not yet' }], { cancel: true });
+    if (c !== 0) { await ui.say(`${oldName} stayed just as it is. It can grow after its next level.`); continue; }
+    const before = stats(m).maxhp; m.sp = to; m.hp = Math.max(0, Math.min(stats(m).maxhp, m.hp + stats(m).maxhp - before));
+    if (!st.dex.seen.includes(to)) st.dex.seen.push(to); if (!st.dex.caught.includes(to)) st.dex.caught.push(to);
+    if (stage.grow && stage.ally && team[ai] === m) await stage.grow('ally', m);
+    audio.levelUp(); await ui.say(`${oldName} grew into ${SPECIES[to].name}!`);
+    for (const [l, mv] of SPECIES[to].learn) if (l === m.lvl && !m.moves.includes(mv)) await learnMove(m, mv);
   }
   team.forEach(m => { delete m.st; }); foes.forEach(m => { delete m.st; }); (st.box || []).forEach(m => { delete m.st; });
   ui.hud(null); stage.end();
