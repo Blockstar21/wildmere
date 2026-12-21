@@ -692,32 +692,48 @@ export function buildWorld(scene, quality = 1) {
 
   // lake water
   const waterU = { uTime: windU.uTime };
-  const wm = new THREE.MeshStandardMaterial({ color: '#3fa6d8', roughness: .06, metalness: .1, transparent: true, opacity: .88 });
+  W.waterRip = [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, -99));
+  const wm = new THREE.MeshStandardMaterial({ color: '#3fa6d8', roughness: .06, metalness: .1, transparent: true, opacity: .9 });
   const LX = LAKE.x.toFixed(1), LZ = LAKE.z.toFixed(1), LR = LAKE.r.toFixed(1);
   wm.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = waterU.uTime;
+    sh.uniforms.uTime = waterU.uTime; sh.uniforms.uRip = { value: W.waterRip };
+    sh.uniforms.uSkyTop = skyMat.uniforms.top; sh.uniforms.uSkyMid = skyMat.uniforms.mid; sh.uniforms.uSun = skyMat.uniforms.sun;
     sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWp = (modelMatrix * vec4(transformed,1.)).xyz;');
-    sh.fragmentShader = 'uniform float uTime; varying vec3 vWp;\n' + sh.fragmentShader
+    sh.fragmentShader = `uniform float uTime; uniform vec3 uRip[4]; uniform vec3 uSkyTop; uniform vec3 uSkyMid; uniform vec3 uSun; varying vec3 vWp;
+      float wh2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float wn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh2(i), wh2(i + vec2(1, 0)), f.x), mix(wh2(i + vec2(0, 1)), wh2(i + vec2(1, 1)), f.x), f.y); }
+      float wsurf(vec2 q) { return wn(q * .55 + vec2(uTime * .13, uTime * .07)) + .5 * wn(q * 1.4 - vec2(uTime * .2, -uTime * .12)) + .25 * wn(q * 3.3 + vec2(-uTime * .34, uTime * .25)); }
+      ` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
       float dl0 = length(vWp.xz - vec2(${LX}, ${LZ}));
-      diffuseColor.rgb = mix(vec3(.07, .30, .52), vec3(.25, .72, .78), smoothstep(${LR} - 14.0, ${LR} + 1.0, dl0));`)
+      diffuseColor.rgb = mix(vec3(.05, .26, .48), vec3(.25, .72, .78), smoothstep(${LR} - 14.0, ${LR} + 1.0, dl0));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      vec2 q = vWp.xz;
-      float w1 = sin(q.x * .8 + uTime * 1.3) * cos(q.y * .7 - uTime * 1.1);
-      float w2 = sin(q.x * 2.1 - q.y * 1.7 + uTime * 2.4);
-      float w3 = sin(q.x * 4.3 + q.y * 3.1 - uTime * 3.1) * .5;
-      normal = normalize(normal + vec3(w1 * .08 + w2 * .04 + w3 * .03, 0., w2 * .06 - w3 * .02));`)
+      vec2 q = vWp.xz; float wq0 = wsurf(q);
+      vec2 grad = vec2(wsurf(q + vec2(.3, 0.)) - wq0, wsurf(q + vec2(0., .3)) - wq0) / .3;
+      // rings from fish jumping
+      for (int i = 0; i < 4; i++) { vec2 d = q - uRip[i].xy; float r = length(d); float age = uTime - uRip[i].z;
+        if (age > 0.0 && age < 4.5) { float fr = age * 1.7; float k = sin((r - fr) * 8.0) * exp(-abs(r - fr) * 1.5) * exp(-age * .8) * (1.0 - exp(-r * 3.0)); grad += d / max(r, .001) * k * 1.4; } }
+      vec3 nW = normalize(vec3(-grad.x * .32, 1.0, -grad.y * .32));
+      normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);`)
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-      float dl = length(vWp.xz - vec2(${LX}, ${LZ}));
-      float foam = smoothstep(${LR} - 1.0, ${LR} + 2.0, dl + sin(uTime*1.5 + atan(vWp.z-${LZ}, vWp.x-${LX})*9.)*.6);
-      float fres = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.72, .86, .98), fres * .55);
-      float glint = pow(max(0.0, sin(vWp.x * 3.7 + uTime * 2.3) * sin(vWp.z * 3.1 - uTime * 1.9) * sin((vWp.x + vWp.z) * 1.3 + uTime)), 24.0);
-      gl_FragColor.rgb += vec3(1.0, .96, .85) * glint * 1.4;
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.92,.98,1.), foam*.6);
-      gl_FragColor.a = mix(gl_FragColor.a, 1.0, fres * .3);`);
+      float dl = length(vWp.xz - vec2(${LX}, ${LZ})); float ang = atan(vWp.z - ${LZ}, vWp.x - ${LX});
+      // shallow water near the shore shows a sandy green and is clearer
+      float shallow = smoothstep(${LR} - 6.0, ${LR} + 1.5, dl);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.5, .74, .64), shallow * .35);
+      // sky reflection that follows the time of day, and a sharp sun glint
+      vec3 Vv = normalize(vViewPosition); vec3 Rv = reflect(-Vv, normal); vec3 Rw = normalize((vec4(Rv, 0.0) * viewMatrix).xyz);
+      float fres = pow(1.0 - clamp(dot(normal, Vv), 0.0, 1.0), 3.0) * .85 + .05;
+      vec3 skyC = mix(uSkyMid, uSkyTop, smoothstep(0.0, .7, Rw.y));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, skyC, fres * .8);
+      float sunUp = smoothstep(-.05, .15, uSun.y);
+      gl_FragColor.rgb += vec3(1.0, .93, .8) * (pow(max(dot(Rw, normalize(uSun)), 0.0), 420.0) * 3.2 + pow(max(dot(Rw, normalize(uSun)), 0.0), 40.0) * .18) * sunUp;
+      // lapping foam line along the shore, broken up and moving
+      float lap = sin(uTime * 1.3 + ang * 9.0) * .45 + sin(uTime * .7 - ang * 23.0) * .25 + (wn(vWp.xz * 1.8 + uTime * .3) - .5) * .9;
+      float foam = smoothstep(${LR} - .6, ${LR} + 1.6, dl + lap) * (.65 + wn(vWp.xz * 6.0 - uTime * .5) * .5);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.93, .98, 1.0), clamp(foam, 0.0, 1.0) * .7);
+      gl_FragColor.a = mix(gl_FragColor.a * mix(1.0, .72, shallow), 1.0, fres * .35 + foam * .3);`);
   };
-  wm.customProgramCacheKey = () => 'lake2';
+  wm.customProgramCacheKey = () => 'lake3';
   const water = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r + 6, 80), wm); water.rotation.x = -Math.PI / 2; water.position.set(LAKE.x, -.35, LAKE.z); water.receiveShadow = true; scene.add(water); W.water = water;
   // lily pads
   const lr = rng(5);

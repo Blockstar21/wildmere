@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 32;
+export const UPDATE = 33;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -674,6 +674,34 @@ function musicFor() { const a = areaName(P.pos.x, P.pos.z); return (a === 'Fernh
 
 // ---------- little effects under your feet --------------------------------------------------------------
 let footSide = 1;
+// ---------- fish that leap out of Glassmere now and then ------------------------------------------------------
+const fish = (() => {
+  const g = new THREE.Group(); const body = new THREE.Mesh(new THREE.SphereGeometry(.2, 18, 12), M('#9ec8d8', { metal: .4, rough: .25 })); body.scale.set(.55, .7, 1.6); g.add(body);
+  const back = new THREE.Mesh(new THREE.SphereGeometry(.2, 14, 10), M('#3f7a9a', { metal: .3, rough: .3 })); back.scale.set(.45, .4, 1.4); back.position.y = .06; g.add(back);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(.13, .22, 12), M('#6fa8c0', { rough: .4 })); tail.scale.set(.25, 1, 1); tail.rotation.x = -Math.PI / 2; tail.position.z = -.38; g.add(tail);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.025, 8, 6), M('#101418')); e.position.set(s * .08, .04, .24); g.add(e); }
+  g.visible = false; scene.add(g); return { g, t: 0, nextT: 4, slot: 0, from: V(), to: V() };
+})();
+function updateFish(dt) {
+  const d = Math.hypot(P.pos.x - LAKE.x, P.pos.z - LAKE.z);
+  if (fish.t > 0) {
+    fish.t += dt; const k = Math.min(1, fish.t / .75);
+    fish.g.position.lerpVectors(fish.from, fish.to, k); fish.g.position.y = -.35 + Math.sin(k * Math.PI) * 1.1;
+    fish.g.rotation.x = -Math.cos(k * Math.PI) * 1.1; fish.g.children[2].rotation.y = Math.sin(fish.t * 30) * .4;
+    if (k >= 1) { fish.t = 0; fish.g.visible = false; splash(fish.to); }
+    return;
+  }
+  fish.nextT -= dt; if (fish.nextT > 0 || d > 75 || mode !== 'world') return;
+  fish.nextT = 3 + Math.random() * 5;
+  const a = Math.random() * Math.PI * 2, r = 4 + Math.random() * (LAKE.r - 9), dir = Math.random() * Math.PI * 2;
+  fish.from.set(LAKE.x + Math.cos(a) * r, -.35, LAKE.z + Math.sin(a) * r); fish.to.copy(fish.from).add(V(Math.sin(dir) * 1.8, 0, Math.cos(dir) * 1.8));
+  fish.g.rotation.set(0, dir, 0); fish.g.visible = true; fish.t = .001; splash(fish.from);
+}
+function splash(p) {
+  if (world.waterRip) { const rp = world.waterRip[fish.slot = (fish.slot + 1) % 4]; rp.set(p.x, p.z, windU.uTime.value); }
+  if (Math.hypot(P.pos.x - p.x, P.pos.z - p.z) > 45) return;
+  for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, sp = .6 + Math.random() * 1.4; stage.fx.spawn({ pos: V(p.x, -.3, p.z), vel: V(Math.cos(a) * sp, 2 + Math.random() * 2.2, Math.sin(a) * sp), life: .7, size: .05 + Math.random() * .05, color: '#e8f6ff', grav: -9 }); }
+}
 function footFx(pos, heading, run, patch) {
   footSide = -footSide;
   const foot = pos.clone().add(V(Math.cos(heading) * .15 * footSide, .05, -Math.sin(heading) * .15 * footSide));
@@ -901,6 +929,7 @@ renderer.setAnimationLoop(() => {
     if (!stage.vrFaced) { stage.vrFaced = true; rig.rotation.y = Math.atan2(-stage.f.x, -stage.f.z); }
   }
   stage.update(dt);
+  updateFish(dt);
   updateFollower(dt); updateNpcs(dt);
   // VR panel placement
   if (ui.vr) { const need = ui.active() || !!ui.hudData; if (need && !ui._wasShown) ui.placePanel(camera); ui._wasShown = need; }
