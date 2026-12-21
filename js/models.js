@@ -493,6 +493,18 @@ export function buildPerson(look) {
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(.16, .17, .02, 24), M(L.hat)); brim.scale.set(1, 1, 1.1); brim.position.set(0, .18, .16); head.add(brim);
     const band = new THREE.Mesh(new THREE.TorusGeometry(.215, .018, 8, 32), M(L.hatBand || L.shirt)); band.rotation.x = Math.PI / 2; band.position.y = .19; head.add(band);
   }
+  // finer details: collar, buttons, belt, straps, cheeks, bangs
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(.12, .035, 10, 24), M(L.coat ? '#f6f4ee' : L.shirt2)); collar.rotation.x = Math.PI / 2; collar.position.y = .655; collar.scale.set(1, .8, 1); hips.add(collar);
+  if (!L.coat) for (let i = 0; i < 3; i++) blob(L.shirt2, .018, .018, .012, 0, .2 + i * .12, .17 + (i === 2 ? -.005 : 0), hips, { noShadow: true });
+  else { for (const sx of [-1, 1]) { const lp = blob('#e8e4da', .05, .16, .02, sx * .07, .5, .19, hips, { noShadow: true }); lp.rotation.z = sx * .35; } }
+  if (!L.skirt) {
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(.215, .028, 8, 30), M('#3a2a20')); belt.rotation.x = Math.PI / 2; belt.scale.set(1, .74, 1); belt.position.y = .05; hips.add(belt);
+    blob('#e8c45a', .04, .03, .015, 0, .05, .165, hips, { metal: .6, rough: .3, noShadow: true });
+  }
+  if (L.bag) for (const sx of [-1, 1]) { const st = cap(L.bag, .022, .34, sx * .13, .44, .15, hips); st.rotation.x = .18; }
+  for (const sx of [-1, 1]) blob('#ff8f8f', .035, .02, .01, sx * .11, .065, .185, head, { opacity: .45, noShadow: true });
+  if (!L.spiky && !L.hood) for (let i = 0; i < 4; i++) { const b = blob(L.hair, .055, .085, .035, -.1 + i * .065, .23, .15 - Math.abs(i - 1.5) * .02, head, { rough: .8, noShadow: true }); b.rotation.z = (i - 1.5) * .35; b.rotation.x = -.5; }
+  if (!L.hat && !L.hood) for (const sx of [-1, 1]) blob(L.hair, .045, .09, .05, sx * .19, .08, .02, head, { rough: .8, noShadow: true });
   // arms
   P.arms = [];
   for (const s of [-1, 1]) {
@@ -502,6 +514,8 @@ export function buildPerson(look) {
     const el = new THREE.Group(); el.position.y = -.27; sh.add(el);
     cap(L.skin, .055, .18, 0, -.11, 0, el);
     blob(L.skin, .06, .065, .05, 0, -.25, .01, el);
+    const th = blob(L.skin, .022, .04, .022, -s * .045, -.23, .04, el, { noShadow: true }); th.rotation.z = s * .5;
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(.06, .018, 8, 18), M(L.coat ? '#f6f4ee' : L.shirt2)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.19; el.add(cuff);
     sh.userData.elbow = el; P.arms.push(sh);
   }
   P.legs = [];
@@ -511,6 +525,8 @@ export function buildPerson(look) {
     const kn = new THREE.Group(); kn.position.y = -.42; hp.add(kn);
     cap(L.skirt ? L.skin : L.pants, .07, .3, 0, -.18, 0, kn);
     blob(L.shoes, .085, .065, .14, 0, -.4, .04, kn);
+    blob('#2a221c', .09, .022, .15, 0, -.455, .04, kn, { noShadow: true });
+    blob('#f4f1ea', .035, .015, .04, 0, -.345, .1, kn, { noShadow: true });
     hp.userData.knee = kn; P.legs.push(hp);
   }
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial) o.material = rimShared(o.material); } });

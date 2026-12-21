@@ -160,6 +160,10 @@ export class Stage {
     } else {
       this.fx.burst(tgt, mv.fx, res.mult > 1 ? 30 : 18, res.mult > 1 ? 1.3 : 1);
       this.fx.burst(tgt, 'hit', 8, .6);
+      this.signature(mv.fx, T);
+      this.ring(tgt, (FX[mv.fx] || FX.hit)[0], res.mult > 1 ? 3.2 : 2.2, .4, false);
+      if (res.dmg) this.number(tgt.clone().add(V(0, T.rig.height * .6, 0)), '-' + res.dmg, res.mult > 1 ? '#ffd25a' : res.mult < 1 ? '#c9d6e2' : '#ffffff');
+      if (res.mult > 1 || res.crit) this.screenFlash((FX[mv.fx] || FX.hit)[0]);
       this.G.audio.hit(res.mult);
       this.shake = res.mult > 1 || res.crit ? 1 : .5;
       const tr = T.rig.root; const tHome = T.spot.clone();
@@ -179,6 +183,58 @@ export class Stage {
     this.G.scene.add(line);
     this.tween(.35, k => { line.material.opacity = 1 - k; }).then(() => { this.G.scene.remove(line); line.geometry.dispose(); });
   }
+  // ---- bigger effects
+  ring(pos, color, size = 2.2, dur = .45, flat = true) {
+    const m = new THREE.Mesh(new THREE.TorusGeometry(.5, .06, 8, 40), new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    m.position.copy(pos); if (flat) m.rotation.x = Math.PI / 2; else m.lookAt(this.G.camera.getWorldPosition(V()));
+    this.G.scene.add(m);
+    this.tween(dur, k => { m.scale.setScalar(.2 + k * size); m.material.opacity = 1 - k; }).then(() => { this.G.scene.remove(m); m.geometry.dispose(); m.material.dispose(); });
+  }
+  glow(pos, color, size = 2.5, dur = .35) {
+    if (!this.glowTex) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); if (g && g.createRadialGradient) { const gr = g.createRadialGradient(64, 64, 2, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); } this.glowTex = new THREE.CanvasTexture(c); }
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    sp.position.copy(pos); this.G.scene.add(sp);
+    this.tween(dur, k => { sp.scale.setScalar(size * (.5 + k)); sp.material.opacity = 1 - k; }).then(() => { this.G.scene.remove(sp); sp.material.dispose(); });
+  }
+  number(pos, text, color = '#ffffff') {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+    if (g && g.fillText) { g.font = 'bold 84px Fredoka, Nunito, sans-serif'; g.textAlign = 'center'; g.lineWidth = 12; g.strokeStyle = 'rgba(20,30,40,.85)'; g.strokeText(text, 128, 92); g.fillStyle = color; g.fillText(text, 128, 92); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); sp.renderOrder = 997;
+    sp.position.copy(pos); sp.scale.set(1.2, .6, 1); this.G.scene.add(sp);
+    const y0 = pos.y;
+    this.tween(1.1, k => { sp.position.y = y0 + k * 1.1; sp.material.opacity = k < .7 ? 1 : 1 - (k - .7) / .3; const sc = 1 + Math.sin(Math.min(1, k * 4) * Math.PI) * .25; sp.scale.set(1.2 * sc, .6 * sc, 1); }).then(() => { this.G.scene.remove(sp); t.dispose(); sp.material.dispose(); });
+  }
+  signature(kind, T) {
+    const base = T.spot.clone(), h = T.rig.height, mid = base.clone().add(V(0, h * .5, 0));
+    const [c1, c2] = FX[kind] || FX.hit;
+    if (kind === 'ember') {
+      this.tween(.6, k => { for (let i = 0; i < 3; i++) { const a = k * 14 + i * 2.1, r = .9 * (1 - k * .5); this.fx.spawn({ pos: base.clone().add(V(Math.cos(a) * r, k * h * 1.2, Math.sin(a) * r)), vel: V(0, 1.5, 0), life: .45, size: .16, color: i % 2 ? c1 : c2, grav: 1 }); } });
+      this.glow(mid, '#ff9a3a', 3.4, .5);
+    } else if (kind === 'water') {
+      this.tween(.55, k => { for (let i = 0; i < 2; i++) { const a = -k * 12 + i * Math.PI, r = 1 - k * .6; this.fx.spawn({ pos: base.clone().add(V(Math.cos(a) * r, .2 + k * h, Math.sin(a) * r)), vel: V(0, -1, 0), life: .5, size: .13, color: i ? c1 : c2, grav: -6 }); } });
+      this.ring(base.clone().add(V(0, .08, 0)), '#bfe8ff', 3, .6);
+    } else if (kind === 'leaf') {
+      this.tween(.7, k => { const a = k * 16, r = 1.1 - k * .4; this.fx.spawn({ pos: base.clone().add(V(Math.cos(a) * r, k * h * 1.3, Math.sin(a) * r)), vel: V(-Math.sin(a), .5, Math.cos(a)).multiplyScalar(1.5), life: .6, size: .13, color: c1, leaf: true, solid: true, spin: 9 }); });
+    } else if (kind === 'volt') {
+      for (let i = 0; i < 3; i++) setTimeout(() => this.bolt(mid.clone().add(V((Math.random() - .5) * 1.2, 5, (Math.random() - .5) * 1.2)), mid.clone().add(V(0, -.3, 0))), i * 90);
+      this.glow(mid, '#fff6a0', 4, .4);
+      this.ring(base.clone().add(V(0, .08, 0)), '#ffe23f', 2.6, .5);
+    } else if (kind === 'rock') {
+      for (let i = 0; i < 6; i++) this.fx.spawn({ pos: mid.clone().add(V((Math.random() - .5) * 1.4, 3 + Math.random() * 1.5, (Math.random() - .5) * 1.4)), vel: V(0, -4, 0), life: .7, size: .14 + Math.random() * .14, color: '#9a8a70', solid: true, grav: -18 });
+      this.ring(base.clone().add(V(0, .08, 0)), '#d8c8a0', 2.4, .5);
+    } else if (kind === 'wind') {
+      for (let i = 0; i < 3; i++) setTimeout(() => this.ring(mid.clone().add(V(0, (i - 1) * .35, 0)), '#e8fbff', 1.8, .45), i * 70);
+    } else if (kind === 'frost') {
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; this.fx.spawn({ pos: mid.clone(), vel: V(Math.cos(a) * 3, (Math.random() - .3) * 2, Math.sin(a) * 3), life: .5, size: .1, color: i % 2 ? '#ffffff' : '#bfeaff', grav: -2 }); }
+      this.glow(mid, '#cfefff', 3, .45);
+    } else if (kind === 'shade') {
+      this.tween(.5, k => { for (let i = 0; i < 2; i++) { const a = Math.random() * 6.28, r = 1.5 * (1 - k); this.fx.spawn({ pos: mid.clone().add(V(Math.cos(a) * r, (Math.random() - .5) * r, Math.sin(a) * r)), life: .25, size: .12, color: i ? c1 : c2 }); } });
+      this.glow(mid, '#b07aff', 3.2, .55);
+    } else this.glow(mid, '#ffffff', 2.4, .3);
+  }
+  screenFlash(color) { const f = document.getElementById('flash'); if (!f) return; f.style.background = color; f.classList.remove('hit'); void f.offsetWidth; f.classList.add('hit'); }
+
   async faint(side) {
     const s = this[side]; if (!s) return; s.frozen = true;
     this.G.audio.faint();

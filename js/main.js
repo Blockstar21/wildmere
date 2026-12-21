@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SPECIES, MOVES, ITEMS, TRAINERS, STORY, STARTERS, ZONES, TYPE_COLORS } from './data.js';
 import { buildWorld, resolveCollision, addPerson, TOWNS, PATCHES, windU, height } from './world.js';
-import { buildCreature, animateCreature, buildPerson, animatePerson, buildPod, setFlash } from './models.js';
+import { buildCreature, animateCreature, buildPerson, animatePerson, buildPod, setFlash, M } from './models.js';
 import { makeMon, stats, nameOf, healAll } from './mon.js';
 import { Stage, runBattle } from './battle.js';
 import { UI } from './ui.js';
@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 5;
+export const UPDATE = 14;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -38,13 +38,14 @@ const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, .1, 440
 const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
-const hemi = new THREE.HemisphereLight('#cfe8ff', '#5a7a3a', 1.05); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff1d8', 2.4); sun.castShadow = true;
+const hemi = new THREE.HemisphereLight('#d6ecff', '#6a7a3a', 1.1); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#ffe9c8', 2.6); sun.castShadow = true;
 sun.shadow.mapSize.set(quality ? 2048 : 1024, quality ? 2048 : 1024);
 const SC = 38; Object.assign(sun.shadow.camera, { left: -SC, right: SC, top: SC, bottom: -SC, near: 1, far: 220 });
 sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
 scene.add(sun); scene.add(sun.target);
 const SUN_DIR = V(.5, .6, .3).normalize();
+const LIGHT_DIR = SUN_DIR.clone();
 
 // ---------- systems ---------------------------------------------------------------------------
 $('loadmsg').textContent = 'Growing the tall grass...';
@@ -91,6 +92,95 @@ const ambient = [['fluffin', -4, 130, 5], ['chirplet', 14, 128, 4], ['pebbuck', 
   const c = buildCreature(sp); c.root.scale.setScalar(.75); c.root.position.set(x, height(x, z), z); scene.add(c.root);
   return { c, home: V(x, 0, z), r, pos: V(x, 0, z), target: null, wait: Math.random() * 2, heading: 0 };
 });
+
+// falling leaves that drift down near trees around you
+const leafSys = (() => {
+  const N = 90; const g = new THREE.PlaneGeometry(.16, .1); g.translate(0, 0, 0);
+  const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .8 });
+  const im = new THREE.InstancedMesh(g, mat, N); im.frustumCulled = false; scene.add(im);
+  const cols = ['#e8922f', '#d9642a', '#f2cf5a', '#c9452a', '#7fbf4a'].map(c => new THREE.Color(c));
+  const L = []; for (let i = 0; i < N; i++) { L.push({ p: V(0, -99, 0), v: V(), r: Math.random() * 6, spin: 1 + Math.random() * 3, life: 0 }); im.setColorAt(i, cols[i % cols.length]); }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = V(1, 1, 1);
+  let near = [], scanT = 0;
+  return (dt, center) => {
+    scanT -= dt;
+    if (scanT < 0) { scanT = 1; near = (world.treeSpots || []).filter(t => Math.abs(t[0] - center.x) < 30 && Math.abs(t[1] - center.z) < 30); }
+    L.forEach((l, i) => {
+      l.life -= dt;
+      if (l.life <= 0 || l.p.y < height(l.p.x, l.p.z)) {
+        if (near.length && Math.random() < .5) { const t = near[Math.floor(Math.random() * near.length)]; l.p.set(t[0] + (Math.random() - .5) * 3, height(t[0], t[1]) + 3 + Math.random() * 2 * t[2], t[1] + (Math.random() - .5) * 3); l.life = 6 + Math.random() * 6; }
+        else { l.p.y = -99; l.life = Math.random() * 3; }
+        l.v.set(.4 + Math.random() * .3, -.45 - Math.random() * .3, .25);
+      }
+      if (l.p.y > -50) { l.r += l.spin * dt; l.p.addScaledVector(l.v, dt); l.p.x += Math.sin(l.r * 1.3) * dt * .6; }
+      e.set(l.r, l.r * .7, Math.sin(l.r) * .8); q.setFromEuler(e); m4.compose(l.p, q, one); im.setMatrixAt(i, m4);
+    });
+    im.instanceMatrix.needsUpdate = true;
+  };
+})();
+
+// ---------- time of day: morning, golden afternoon, sunset, starry night ----------------------------
+const DAY = { t: .12, len: 1440 }; // one full day = 24 real minutes
+const starGroup = (() => {
+  const n = 1100, pos = new Float32Array(n * 3); const r = 370;
+  for (let i = 0; i < n; i++) { const u = Math.random(), th = Math.random() * Math.PI * 2, y = .05 + u * .95, rr = Math.sqrt(1 - y * y); pos[i * 3] = Math.cos(th) * rr * r; pos[i * 3 + 1] = y * r; pos[i * 3 + 2] = Math.sin(th) * rr * r; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  pts.renderOrder = -2; scene.add(pts); return pts;
+})();
+const fireflies = (() => {
+  const N = 70; const im = new THREE.InstancedMesh(new THREE.SphereGeometry(.06, 8, 6), new THREE.MeshBasicMaterial({ color: '#e8ff8a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }), N);
+  im.frustumCulled = false; scene.add(im);
+  const F = []; for (let i = 0; i < N; i++) F.push({ base: V(), ph: Math.random() * 6.28, sp: .5 + Math.random(), life: 0 });
+  const m4 = new THREE.Matrix4(), p = V(), q = new THREE.Quaternion(), sc = V(1, 1, 1);
+  return (dt, center, night) => {
+    im.material.opacity = night * .95; im.visible = night > .02;
+    if (!im.visible) return;
+    F.forEach((f, i) => {
+      f.life -= dt;
+      if (f.life <= 0) { const a = Math.random() * 6.28, r = 3 + Math.random() * 22; f.base.set(center.x + Math.cos(a) * r, 0, center.z + Math.sin(a) * r); f.base.y = height(f.base.x, f.base.z) + .4 + Math.random() * 1.6; f.life = 4 + Math.random() * 6; }
+      f.ph += dt * f.sp;
+      p.set(f.base.x + Math.sin(f.ph * 1.3) * .8, f.base.y + Math.sin(f.ph * 2.1) * .3, f.base.z + Math.cos(f.ph) * .8);
+      const blink = .4 + .6 * Math.max(0, Math.sin(f.ph * 3 + i));
+      sc.setScalar(blink); m4.compose(p, q, sc); im.setMatrixAt(i, m4);
+    });
+    im.instanceMatrix.needsUpdate = true;
+  };
+})();
+const nightMats = { win: M('#ffe7a8', { emissive: '#ffcf6a', ei: .35, rough: .2 }), lamp: M('#fff1c0', { emissive: '#ffd27a', ei: 1.3 }) };
+const C = (h) => new THREE.Color(h);
+const SKY = {
+  day: [C('#2f7fd8'), C('#a8d8ff'), C('#ffe2b8')], dusk: [C('#3a4a8f'), C('#f2a37a'), C('#ffb46a')], night: [C('#050a1e'), C('#101c44'), C('#24305c')],
+};
+const tc = [V(), V(), V()].map(() => new THREE.Color());
+function applyTime(t) {
+  // sun is up for 70% of the day, night is the last 30%
+  const a = t < .7 ? (t / .7) * Math.PI : Math.PI + ((t - .7) / .3) * Math.PI;
+  const sunDir = V(Math.cos(a) * .82, Math.sin(a), .38).normalize();
+  const elev = sunDir.y;
+  const day = THREE.MathUtils.smoothstep(elev, -.12, .28);
+  const dusk = Math.exp(-Math.pow(elev / .2, 2));
+  const night = 1 - THREE.MathUtils.smoothstep(elev, -.22, .02);
+  for (let i = 0; i < 3; i++) { tc[i].copy(SKY.night[i]).lerp(SKY.day[i], day).lerp(SKY.dusk[i], dusk * .85); }
+  const u = world.sky.material.uniforms; u.top.value.copy(tc[0]); u.mid.value.copy(tc[1]); u.bot.value.copy(tc[2]); u.sun.value.copy(sunDir);
+  scene.fog.color.copy(tc[1]).lerp(tc[2], .45);
+  LIGHT_DIR.copy(elev > -.05 ? sunDir : sunDir.clone().negate());
+  if (LIGHT_DIR.y < .15) LIGHT_DIR.y = .15; LIGHT_DIR.normalize();
+  SUN_DIR.copy(sunDir);
+  sun.color.copy(C('#ffe9c8')).lerp(C('#ff9a5a'), dusk * .8); if (elev < -.05) sun.color.set('#9fb8ff');
+  sun.intensity = elev > -.05 ? 2.6 * Math.max(.18, day) : .55;
+  hemi.color.copy(C('#20305a')).lerp(C('#d6ecff'), day); hemi.groundColor.copy(C('#1a2420')).lerp(C('#6a7a3a'), day);
+  hemi.intensity = .55 + .55 * day;
+  starGroup.material.opacity = night * .95;
+  world.horizon.children.forEach(m => m.material.color.copy(C('#2a3458')).lerp(C('#ffffff'), day).lerp(C('#e0a890'), dusk * .5));
+  world.sunSprite.material.opacity = Math.max(0, Math.min(1, (elev + .08) * 5));
+  world.sunSprite.material.color.copy(C('#ffffff')).lerp(C('#ffb070'), dusk);
+  world.cloudMats[0].emissive.copy(C('#ffffff')).lerp(C('#ffc0a0'), dusk).multiplyScalar(.25 + .75 * day);
+  world.cloudMats[1].emissive.copy(C('#c8d2e0')).lerp(C('#c07a8a'), dusk).multiplyScalar(.2 + .8 * day);
+  nightMats.win.emissiveIntensity = .35 + night * 1.6; nightMats.lamp.emissiveIntensity = 1.3 + night * 2.2;
+  renderer.toneMappingExposure = 1.05 + night * .25;
+  return night;
+}
 
 // ---------- state -----------------------------------------------------------------------------------
 function newState(name) {
@@ -191,6 +281,7 @@ async function startGame(n, data, name) {
   const s = S();
   s.flags = s.flags || {}; s.beaten = s.beaten || []; s.crests = s.crests || []; s.box = s.box || []; s.bag = Object.assign({ pod: 0, salve: 0, tonic: 0 }, s.bag);
   P.pos.set(s.pos.x, 0, s.pos.z); P.heading = s.heading || Math.PI; camYaw = P.heading + Math.PI;
+  DAY.t = typeof s.time === 'number' ? s.time : .12;
   show('slots', false); show('hud', true); document.body.classList.add('playing');
   mode = 'world'; setFollower(); refreshHud(); updateNpcVisibility();
   camCur.pos.set(P.pos.x, 30, P.pos.z + 30);
@@ -448,7 +539,7 @@ async function wildEncounter(patch) {
   const ahead = P.pos.clone().add(V(Math.sin(P.heading) * 3.5, 0, Math.cos(P.heading) * 3.5));
   windU.uRustle.value.set(ahead.x, 0, ahead.z, 1); audio.rustle();
   await sleep(500); audio.encounter();
-  $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
+  $('flash').style.background = '#fff'; $('flash').classList.remove('go', 'hit'); void $('flash').offsetWidth; $('flash').classList.add('go');
   await sleep(350); windU.uRustle.value.w = 0;
   mode = 'battle'; hideFollower(true);
   const dir = V(Math.sin(P.heading), 0, Math.cos(P.heading));
@@ -690,11 +781,18 @@ renderer.setAnimationLoop(() => {
   ui.update(dt);
   // springs bubble, clouds drift
   for (const sp of world.springs) { if (sp.quiet) continue; sp.bubbles.forEach((b, i) => { const t = (windU.uTime.value * .6 + i / 8) % 1; b.position.set(Math.cos(i * 2.4) * .9 * (1 - t), .6 + t * 1.6, Math.sin(i * 2.4) * .9 * (1 - t)); b.scale.setScalar(.06 * (1 - t) + .02); }); sp.gem.position.y = 2.7 + Math.sin(windU.uTime.value * 2) * .1; }
+  if (mode === 'title') DAY.t = .56; else if (S()) { DAY.t = (DAY.t + dt / DAY.len) % 1; S().time = DAY.t; }
+  const nightK = applyTime(DAY.t);
+  fireflies(dt, mode === 'title' ? V(0, 0, 120) : P.pos, nightK);
+  leafSys(dt, mode === 'title' ? V(0, 0, 120) : P.pos);
+  if (world.circle) { const tt = windU.uTime.value; world.circle.ringMat.emissiveIntensity = .4 + Math.sin(tt * 1.6) * .3; world.circle.runeMat.emissiveIntensity = 1.1 + Math.sin(tt * 2.2) * .5; world.circle.crest.rotation.y = tt * .6; }
   world.clouds.forEach((c, i) => { c.position.x += dt * (1.2 + i % 3 * .4); if (c.position.x > 320) c.position.x = -320; });
   // sun shadows follow the action
   const focus = mode === 'battle' && stage.active ? stage.allySpot : (mode === 'title' ? V(0, 0, 120) : P.pos);
-  sun.position.copy(focus).addScaledVector(SUN_DIR, 120); sun.target.position.copy(focus);
-  world.sky.position.copy(camera.getWorldPosition(tmpV));
+  sun.position.copy(focus).addScaledVector(LIGHT_DIR, 120); sun.target.position.copy(focus);
+  camera.getWorldPosition(tmpV); world.sky.position.copy(tmpV);
+  world.horizon.position.set(tmpV.x, 0, tmpV.z);
+  world.sunSprite.position.copy(tmpV).addScaledVector(SUN_DIR, 360); starGroup.position.copy(tmpV);
   renderer.render(scene, camera);
 });
 
