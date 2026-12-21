@@ -25,12 +25,15 @@ export function addRim(mat, strength = .32, color = '1.0, 0.94, 0.82') {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     if (prev) prev(sh, r);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', `
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      float wUp = inverseTransformDirection(normal, viewMatrix).y;
+      diffuseColor.rgb *= mix(0.66, 1.04, smoothstep(-0.75, 0.45, wUp));
+      #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
       float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
       totalEmissiveRadiance += vec3(${color}) * rimF * ${strength.toFixed(2)};
       #include <lights_fragment_begin>`);
   };
-  mat.customProgramCacheKey = () => 'rim' + strength;
+  mat.customProgramCacheKey = () => 'rim2' + strength;
   return mat;
 }
 let shadowTex = null;
@@ -371,6 +374,12 @@ export function buildCreature(spId) {
   const body = new THREE.Group(); root.add(body);
   const R = { root, body, eyes: [], ears: [], legs: [], wings: [], height: 1.4, sp: spId, t: Math.random() * 10, blinkT: 2 + Math.random() * 3 };
   (B[sp.shape] || B.bunny)(sp.col, R);
+  // a little smile and blush on the friendlier faces
+  const face = { fox: [.0, -.13, .3, .07], otter: [0, -.17, .33, .06], fawn: [0, -.12, .34, .05], bunny: [0, -.12, .29, .05], ferret: [0, -.1, .3, .05], turtle: [0, -.1, .24, .05], jelly: [0, -.12, .07, .06], wisp: [0, -.1, .02, .06], moth: [0, -.06, .17, .04] }[sp.shape];
+  if (face && R.head) {
+    const sm = new THREE.Mesh(new THREE.TorusGeometry(face[3], .012, 6, 18, Math.PI), M('#3a1e1e')); sm.rotation.z = Math.PI; sm.position.set(face[0], face[1], face[2]); R.head.add(sm); R.mouth = sm;
+    if (!['jelly', 'wisp', 'turtle'].includes(sp.shape)) for (const sx of [-1, 1]) blob('#ff8fa8', .06, .035, .015, sx * (face[3] + .1), face[1] + .06, face[2] - .03, R.head, { opacity: .5, noShadow: true });
+  }
   // give each creature its own materials so flashes and fades affect only it
   root.traverse(o => { if (o.isMesh) { own(o); if (!o.material.transparent) addRim(o.material); } });
   const sh = contactShadow(R.fly ? .45 : .62, R.fly ? .22 : .38); root.add(sh); R.shadow = sh;
@@ -415,6 +424,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   let open = 1;
   if (R.blinkT < 0) { open = Math.max(.08, Math.abs(R.blinkT + .08) / .08); if (R.blinkT < -.16) R.blinkT = 2 + Math.random() * 4; }
   R.eyes.forEach(e => { e.scale.y = open; });
+  if (R.mouth) R.mouth.scale.y = state === 'happy' ? 2.2 : 1 + Math.max(0, Math.sin(t * 1.3)) * .25;
 }
 
 export function setFlash(R, amount, color = '#ffffff') {

@@ -22,9 +22,9 @@ class Particles {
   }
   mat(c) { if (!this.mats.has(c)) this.mats.set(c, new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); return this.mats.get(c); }
   spawn(o) {
-    const m = new THREE.Mesh(o.leaf ? this.leafGeo : this.geo, o.solid ? M(o.color) : this.mat(o.color).clone());
+    const m = new THREE.Mesh(o.leaf ? this.leafGeo : this.geo, o.solid ? M(o.color) : o.soft ? new THREE.MeshBasicMaterial({ color: o.color, transparent: true, depthWrite: false, opacity: o.alpha ?? .5 }) : this.mat(o.color).clone());
     m.position.copy(o.pos); m.scale.setScalar(o.size || .08); this.scene.add(m);
-    this.list.push({ m, v: o.vel ? o.vel.clone() : V(), life: o.life || .6, age: 0, g: o.grav ?? 0, drag: o.drag ?? 1, size: o.size || .08, spin: o.spin || 0, grow: o.grow || 0, solid: o.solid });
+    this.list.push({ m, v: o.vel ? o.vel.clone() : V(), life: o.life || .6, age: 0, g: o.grav ?? 0, drag: o.drag ?? 1, size: o.size || .08, spin: o.spin || 0, grow: o.grow || 0, solid: o.solid, a0: o.soft ? (o.alpha ?? .5) : 1 });
   }
   burst(pos, kind, n = 18, spread = 1) {
     const [a, b] = FX[kind] || FX.hit;
@@ -46,9 +46,9 @@ class Particles {
       const p = this.list[i]; p.age += dt;
       if (p.age >= p.life) { this.scene.remove(p.m); if (!p.solid) p.m.material.dispose(); this.list.splice(i, 1); continue; }
       p.v.y += p.g * dt; p.v.multiplyScalar(Math.pow(p.drag, dt * 60)); p.m.position.addScaledVector(p.v, dt);
-      const k = p.age / p.life; const s = p.size * (1 + p.grow * k) * (p.solid ? 1 : (1 - k * .7));
+      const k = p.age / p.life; const s = p.size * (1 + p.grow * k) * (p.solid || p.grow ? 1 : (1 - k * .7));
       p.m.scale.setScalar(s); if (p.spin) { p.m.rotation.x += p.spin * dt; p.m.rotation.y += p.spin * .7 * dt; }
-      if (!p.solid) p.m.material.opacity = 1 - k;
+      if (!p.solid) p.m.material.opacity = p.a0 * (1 - k);
     }
   }
 }

@@ -1,7 +1,7 @@
 // Wildmere — main game: setup, exploring, story, menus, VR.
 import * as THREE from 'three';
 import { SPECIES, MOVES, ITEMS, TRAINERS, STORY, STARTERS, ZONES, TYPE_COLORS } from './data.js';
-import { buildWorld, resolveCollision, addPerson, TOWNS, PATCHES, windU, height } from './world.js';
+import { buildWorld, resolveCollision, addPerson, TOWNS, PATCHES, windU, height, pathDist, LAKE } from './world.js';
 import { buildCreature, animateCreature, buildPerson, animatePerson, buildPod, setFlash, M } from './models.js';
 import { makeMon, stats, nameOf, healAll } from './mon.js';
 import { Stage, runBattle } from './battle.js';
@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 14;
+export const UPDATE = 16;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -592,6 +592,23 @@ if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSuppo
 // ---------- music by area -------------------------------------------------------------------------------------------------
 function musicFor() { const a = areaName(P.pos.x, P.pos.z); return (a === 'Fernhollow' || a === 'Cobblereach') ? 'town' : 'route'; }
 
+// ---------- little effects under your feet --------------------------------------------------------------
+let footSide = 1;
+function footFx(pos, heading, run, patch) {
+  footSide = -footSide;
+  const foot = pos.clone().add(V(Math.cos(heading) * .15 * footSide, .05, -Math.sin(heading) * .15 * footSide));
+  const back = V(-Math.sin(heading), 0, -Math.cos(heading));
+  const lakeD = Math.hypot(pos.x - LAKE.x, pos.z - LAKE.z);
+  if (patch) {
+    for (let i = 0; i < (run ? 4 : 2); i++) stage.fx.spawn({ pos: foot.clone().add(V(0, .5 + Math.random() * .4, 0)), vel: V((Math.random() - .5) * 1.5, 1.2 + Math.random(), (Math.random() - .5) * 1.5).addScaledVector(back, .8), life: .7, size: .09, color: Math.random() < .5 ? '#7cc456' : '#a6e06a', leaf: true, solid: true, spin: 8, grav: -4 });
+  } else if (lakeD < LAKE.r + 2.5) {
+    for (let i = 0; i < 6; i++) stage.fx.spawn({ pos: foot.clone(), vel: V((Math.random() - .5) * 1.6, 1.5 + Math.random() * 1.5, (Math.random() - .5) * 1.6), life: .45, size: .05, color: '#d8f4ff', grav: -9 });
+  } else if (run || pathDist(pos.x, pos.z) < 3) {
+    const n = run ? 3 : 1;
+    for (let i = 0; i < n; i++) stage.fx.spawn({ pos: foot.clone().add(V((Math.random() - .5) * .3, .1, (Math.random() - .5) * .3)), vel: back.clone().multiplyScalar(.6 + Math.random() * .6).add(V(0, .35, 0)), life: .8, size: .16, grow: 2.2, soft: true, alpha: run ? .38 : .22, color: '#d9c4a0', drag: .96 });
+  }
+}
+
 // ---------- main loop ----------------------------------------------------------------------------------------------------------
 const clock = new THREE.Clock();
 let lastArea = '', hudT = 0, stepT = 0, titleT = 0, spotCheckT = 0;
@@ -654,7 +671,7 @@ function updateWorld(dt) {
   animatePerson(player, dt, Math.min(1, actualSpeed / 7.8));
   windU.uPlayer.value.copy(P.pos);
   // footsteps
-  stepT += moved; if (stepT > (run ? 1.6 : 1.1)) { stepT = 0; audio.step(!!patch); }
+  stepT += moved; if (stepT > (run ? 1.6 : 1.1)) { stepT = 0; audio.step(!!patch); footFx(P.pos, P.heading, run, patch); }
   // encounters
   if (patch && moved > .001 && s.flags.starter && !busy && s.team.some(m => m.hp > 0)) {
     stepAcc += moved;
@@ -710,6 +727,7 @@ function updateFollower(dt) {
     const v = Math.min(d * 3.2, 9); follower.pos.addScaledVector(dir, v * dt);
     const th = Math.atan2(dir.x, dir.z); let dh = th - follower.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); follower.heading += dh * Math.min(1, dt * 10);
     state = 'walk'; sp = v / 9;
+    follower.stepT = (follower.stepT || 0) + v * dt; if (follower.stepT > 1.4) { follower.stepT = 0; if (v > 5) stage.fx.spawn({ pos: follower.pos.clone().add(V(0, .1, 0)), vel: V(0, .3, 0), life: .7, size: .14, grow: 2, soft: true, alpha: .25, color: '#d9c4a0' }); }
   } else { let dh = P.heading - follower.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); follower.heading += dh * dt * 3; }
   if (d > 14) follower.pos.copy(behind);
   follower.pos.y = height(follower.pos.x, follower.pos.z);
