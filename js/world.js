@@ -392,17 +392,42 @@ function house(scene, cx, cz, w, d, wall, roof, faceNorth, colliders, opts = {})
 function lab(scene, cx, cz, colliders) {
   const g = new THREE.Group(); g.position.set(cx, height(cx, cz), cz); scene.add(g);
   const base = new THREE.Mesh(new THREE.CylinderGeometry(7.4, 7.8, .6, 48), M('#b8b2a8', { rough: .9 })); base.position.y = .3; base.receiveShadow = true; g.add(base);
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 6.6, 3.6, 48), M('#f2efe8', { rough: .7 })); wall.position.y = 2.4; wall.castShadow = wall.receiveShadow = true; g.add(wall);
+  const wall = new THREE.Mesh(boxUV(new THREE.CylinderGeometry(6.4, 6.6, 3.6, 64), 2.2), surfMat('plaster', '#f6f3ec', .85, .025)); wall.position.y = 2.4; wall.castShadow = wall.receiveShadow = true; g.add(wall);
+  const lskirt = new THREE.Mesh(boxUV(new THREE.CylinderGeometry(6.72, 6.82, .95, 64), 1.6), surfMat('stone', '#c8c0b2', .95, .06)); lskirt.position.y = 1.05; lskirt.castShadow = lskirt.receiveShadow = true; g.add(lskirt);
+  // rounded pilasters and glowing porthole windows around the wall (west side left open for the door)
+  const pil = [], frames = [], glass = [];
+  for (let i = 0; i < 16; i++) { const a = (i + .5) / 16 * Math.PI * 2; if (Math.abs(Math.cos(a) + 1) < .12) continue;
+    const pc = new THREE.CapsuleGeometry(.2, 2.6, 4, 10); pc.translate(Math.cos(a) * 6.62, 2.45, Math.sin(a) * 6.62); pil.push(pc.toNonIndexed());
+    const pcap = new THREE.SphereGeometry(.3, 12, 8); pcap.scale(1, .5, 1); pcap.translate(Math.cos(a) * 6.62, 3.95, Math.sin(a) * 6.62); pil.push(pcap.toNonIndexed()); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8; if (Math.abs(Math.cos(a) + 1) < .3) continue;
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a + Math.PI / 2);
+    const fr = new THREE.TorusGeometry(.5, .1, 8, 28); fr.applyQuaternion(q); fr.translate(Math.cos(a) * 6.62, 2.6, Math.sin(a) * 6.62); frames.push(fr.toNonIndexed());
+    for (const k of [0, 1]) { const bar = new THREE.CapsuleGeometry(.035, .9, 2, 6); if (k) bar.rotateZ(Math.PI / 2); bar.applyQuaternion(q); bar.translate(Math.cos(a) * 6.66, 2.6, Math.sin(a) * 6.66); frames.push(bar.toNonIndexed()); }
+    const gl = new THREE.CircleGeometry(.5, 24); gl.applyQuaternion(q); gl.translate(Math.cos(a) * 6.6, 2.6, Math.sin(a) * 6.6); glass.push(gl.toNonIndexed()); }
+  const pilM = new THREE.Mesh(mergeGeometries(pil.map(x => { x.deleteAttribute('uv'); return x; })), M('#e6dfd0', { rough: .7 })); pilM.castShadow = true; g.add(pilM);
+  g.add(new THREE.Mesh(mergeGeometries(frames.map(x => { x.deleteAttribute('uv'); return x; })), M('#2f8f6b', { rough: .5, metal: .2 })));
+  g.add(new THREE.Mesh(mergeGeometries(glass.map(x => { x.deleteAttribute('uv'); return x; })), M('#bfeaff', { emissive: '#ffd98a', ei: .45, rough: .1, metal: .1 })));
   const band = new THREE.Mesh(new THREE.TorusGeometry(6.55, .18, 10, 64), M('#2f8f6b')); band.rotation.x = Math.PI / 2; band.position.y = 3.6; g.add(band);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(6.2, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2), M('#a8e8f0', { opacity: .55, rough: .05, metal: .2 })); dome.position.y = 4.2; g.add(dome);
   for (let i = 0; i < 8; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(6.22, .06, 6, 64, Math.PI), M('#e8e4da', { metal: .4 })); r.rotation.y = i / 8 * Math.PI; r.position.y = 4.2; g.add(r); }
-  const plant = blob('#4fae4f', 2, 1.6, 2, 0, 5.2, 0, g); plant.castShadow = false;
+  // a little indoor tree under the glass dome
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.22, .4, 3, 12), M('#6b4a32', { rough: .9 })); trunk.position.y = 5.5; g.add(trunk);
+  for (const [bx, by, bz, r2, c] of [[0, 7.4, 0, 1.6, '#4fae4f'], [1.2, 6.9, .5, 1.1, '#5fbf55'], [-1.1, 7, -.4, 1.15, '#3f9a46'], [.3, 6.8, -1.2, 1, '#62b85a'], [-.4, 6.7, 1.2, 1, '#48a84a'], [0, 8.4, .2, 1, '#6cc860']]) { const f = blob(c, r2, r2 * .85, r2, bx, by, bz, g); f.castShadow = false; }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; blob(['#ff8aa8', '#ffd25a', '#ffffff'][i % 3], .14, .14, .14, Math.cos(a) * 1.5, 7.2 + (i % 2) * .5, Math.sin(a) * 1.5, g, { lo: true }); }
   const ant = new THREE.Mesh(new THREE.CylinderGeometry(.06, .08, 3, 8), M('#cfcfcf', { metal: .7, rough: .3 })); ant.position.set(2.5, 9.5, 0); g.add(ant);
   blob('#ff5a5a', .18, .18, .18, 2.5, 11, 0, g, { emissive: '#ff3a3a', ei: 1.5 });
   // door on west side
   const dg = new THREE.Group(); dg.position.set(-6.45, .6, 0); dg.rotation.y = -Math.PI / 2; g.add(dg);
   const ds = new THREE.Shape(); ds.moveTo(-.8, 0); ds.lineTo(-.8, 1.8); ds.absarc(0, 1.8, .8, Math.PI, 0, true); ds.lineTo(.8, 0);
   dg.add(new THREE.Mesh(new THREE.ExtrudeGeometry(ds, { depth: .15, bevelEnabled: false }), M('#5aa8c8', { rough: .3 })));
+  // arched stone door frame, glass panes and steps
+  const af = new THREE.Shape(); af.moveTo(-1.15, 0); af.lineTo(-1.15, 1.8); af.absarc(0, 1.8, 1.15, Math.PI, 0, true); af.lineTo(1.15, 0); af.lineTo(.8, 0); af.lineTo(.8, 1.8); af.absarc(0, 1.8, .8, 0, Math.PI, false); af.lineTo(-.8, 0); af.lineTo(-1.15, 0);
+  const afm = new THREE.Mesh(new THREE.ExtrudeGeometry(af, { depth: .3, bevelEnabled: true, bevelThickness: .05, bevelSize: .05, bevelSegments: 2, curveSegments: 16 }), M('#d8d0c0', { rough: .9 })); afm.position.z = -.08; afm.castShadow = true; dg.add(afm);
+  const dw = new THREE.Mesh(new THREE.CircleGeometry(.55, 24), M('#d8f4ff', { emissive: '#ffd98a', ei: .35, rough: .1 })); dw.position.set(0, 1.9, .17); dg.add(dw);
+  const dbar = new THREE.Mesh(new THREE.CapsuleGeometry(.03, 1, 2, 6), M('#2f8f6b')); dbar.position.set(0, 1.9, .19); dg.add(dbar);
+  blob('#ffd25a', .07, .07, .07, .55, 1.1, .2, dg, { metal: .6, rough: .3 });
+  for (let i = 0; i < 2; i++) { const st = new THREE.Mesh(new RoundedBoxGeometry(2.6 - i * .4, .2, .8, 2, .07), M('#b0a89a', { rough: .9 })); st.position.set(0, -.5 + i * .2 + .1, 1.45 - i * .4); st.receiveShadow = true; dg.add(st); }
+  for (const sx of [-1.6, 1.6]) { const pot = new THREE.Mesh(new THREE.CylinderGeometry(.32, .24, .55, 18), M('#b86a4a', { rough: .8 })); pot.position.set(sx, .28, .6); pot.castShadow = true; dg.add(pot); blob('#3f8f3a', .42, .5, .42, sx, .78, .6, dg); blob('#ff8aa8', .1, .1, .1, sx + .2, 1.03, .8, dg, { lo: true }); }
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, .8), new THREE.MeshStandardMaterial({ map: signTexture(['ROOK FIELD LAB']), roughness: .8 }));
   sign.position.set(-6.75, 3.1, 0); sign.rotation.y = -Math.PI / 2; g.add(sign);
   colliders.push({ x: cx, z: cz, r: 7.2 });
@@ -444,14 +469,34 @@ function stoneCircle(scene, cx, cz, colliders) {
 
 function stall(scene, x, z, colliders) {
   const g = new THREE.Group(); g.position.set(x, height(x, z), z); g.rotation.y = Math.PI; scene.add(g);
-  const counter = new THREE.Mesh(new RoundedBoxGeometry(3.6, 1.1, 1.2, 3, .12), M('#8a5a3a')); counter.position.y = .55; counter.castShadow = true; g.add(counter);
+  const counter = new THREE.Mesh(new RoundedBoxGeometry(3.5, 1.05, 1.1, 3, .12), M('#6e4a30', { rough: .9 })); counter.position.y = .53; counter.castShadow = true; g.add(counter);
+  const ctop = new THREE.Mesh(new RoundedBoxGeometry(3.9, .14, 1.35, 3, .06), M('#b88a5a', { rough: .75 })); ctop.position.y = 1.1; ctop.castShadow = true; ctop.receiveShadow = true; g.add(ctop);
+  // planked front and back: rounded slats in slightly different woods
+  const slats = [[], []], sr = rng(4411);
+  for (const sz of [-1, 1]) for (let i = 0; i < 9; i++) { const sl = new RoundedBoxGeometry(.37, .98, .07, 2, .03); sl.translate(-1.68 + i * .42, .52, sz * .58); slats[(i + (sz > 0 ? 1 : 0)) % 2].push(sl); }
+  for (const [k, col] of [[0, '#94643e'], [1, '#a5744a']]) { const sm = new THREE.Mesh(mergeGeometries(slats[k]), M(col, { rough: .85 })); sm.castShadow = true; g.add(sm); }
+  for (const yy of [.25, .85]) for (const sz of [-1, 1]) { const rail = new THREE.Mesh(new THREE.CapsuleGeometry(.045, 3.4, 3, 8), M('#5e4130')); rail.rotation.z = Math.PI / 2; rail.position.set(0, yy, sz * .63); g.add(rail); }
   for (const sx of [-1.7, 1.7]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, 3, 10), M('#6b4a32')); p.position.set(sx, 1.5, .5); g.add(p); }
   const aw = new THREE.PlaneGeometry(4.2, 1.8, 20, 6); const ap = aw.attributes.position; const cols = [];
   for (let i = 0; i < ap.count; i++) { const u = ap.getX(i); ap.setZ(i, Math.sin((ap.getY(i) + .9) * 1.6) * .3); const stripe = Math.floor((u + 2.1) / .42) % 2; const c = new THREE.Color(stripe ? '#ffffff' : '#d9653a'); cols.push(c.r, c.g, c.b); }
   aw.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); aw.computeVertexNormals();
   const awn = new THREE.Mesh(aw, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .8 })); awn.rotation.x = -1.1; awn.position.set(0, 2.8, .1); awn.castShadow = true; g.add(awn);
+  // scalloped valance along the low edge of the awning
+  awn.updateMatrix(); const e0 = new THREE.Vector3(0, -.9, 0).applyMatrix4(awn.matrix), e1 = new THREE.Vector3(0, .9, Math.sin(2.88) * .3).applyMatrix4(awn.matrix); const lowE = e0.y < e1.y ? e0 : e1;
+  for (let i = 0; i < 10; i++) { const sc = new THREE.Mesh(new THREE.CircleGeometry(.21, 14, Math.PI, Math.PI), M(i % 2 ? '#ffffff' : '#d9653a', { side: THREE.DoubleSide, rough: .8 })); sc.position.set(-1.89 + i * .42, lowE.y + .01, lowE.z); g.add(sc); }
+  const hook = new THREE.Mesh(new THREE.TorusGeometry(.12, .02, 6, 14, Math.PI), M('#3a3a40', { metal: .6 })); hook.position.set(1.7, 2.45, .5); g.add(hook);
+  blob('#fff1c0', .12, .16, .12, 1.7, 2.15, .5, g, { emissive: '#ffd27a', ei: 1.3 });
+  const lcap = new THREE.Mesh(new THREE.ConeGeometry(.17, .14, 12), M('#3a3a40', { metal: .6 })); lcap.position.set(1.7, 2.37, .5); g.add(lcap);
   for (let i = 0; i < 3; i++) { const p = buildPod(); p.position.set(-1 + i, 1.28, 0); g.add(p); }
-  for (let i = 0; i < 3; i++) { const cr = new THREE.Mesh(new RoundedBoxGeometry(.8, .8, .8, 2, .1), M('#b08050')); cr.position.set(2.5 + (i % 2) * .4, .4 + Math.floor(i / 2) * .8, -.6 + i * .3); cr.castShadow = true; g.add(cr); }
+  // woven baskets of fruit and a little barrel beside the counter
+  const fruitCols = [['#e0453a', '#ff6a4a'], ['#ffb43a', '#ffd25a'], ['#8a5ad0', '#6a3ab0']];
+  for (let b = 0; b < 3; b++) { const bx = 2.45 + (b % 2) * .55, bz = -.7 + b * .55, bs = .95 - b * .1;
+    const bk = new THREE.Mesh(new THREE.CylinderGeometry(.36 * bs, .28 * bs, .45 * bs, 20, 1, true), M('#c89a5a', { rough: 1, side: THREE.DoubleSide })); bk.position.set(bx, .23 * bs, bz); bk.castShadow = true; g.add(bk);
+    for (let k = 0; k < 4; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry((.28 + k * .027) * bs, .025 * bs, 5, 22), M(k % 2 ? '#a87a42' : '#d8aa6a', { rough: 1 })); ring.rotation.x = Math.PI / 2; ring.position.set(bx, (.04 + k * .13) * bs, bz); g.add(ring); }
+    for (let f = 0; f < 6; f++) { const a = f / 6 * Math.PI * 2; blob(fruitCols[b][f % 2], .11, .11, .11, bx + Math.cos(a) * .16 * bs, .45 * bs + (f % 3) * .03, bz + Math.sin(a) * .16 * bs, g, { lo: true }); }
+    blob(fruitCols[b][0], .12, .12, .12, bx, .55 * bs, bz, g, { lo: true }); }
+  const sbar = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, .7, 18), M('#8a5a3a')); sbar.position.set(-2.5, .35, -.4); sbar.castShadow = true; g.add(sbar);
+  for (const yy of [.15, .55]) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(.31, .022, 6, 22), M('#4a4a50', { metal: .5 })); hoop.rotation.x = Math.PI / 2; hoop.position.set(-2.5, yy, -.4); g.add(hoop); }
   colliders.push({ rect: true, x, z, hw: 2.2, hd: 1 });
 }
 
