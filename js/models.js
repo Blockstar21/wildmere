@@ -544,6 +544,32 @@ function mergeStatic(root, skip) {
 }
 let SOLE_G = null;
 const V3w = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// hair: fine strands that follow the head, darker at the roots, with a soft sheen band
+const _hairCache = new Map();
+function hairMat(color) {
+  if (_hairCache.has(color)) return _hairCache.get(color);
+  const m = new THREE.MeshStandardMaterial({ color, roughness: .62, metalness: 0 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vHP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHP = position;');
+    sh.fragmentShader = `varying vec3 vHP;
+      float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float hn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
+      ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      float ha = atan(vHP.z, vHP.x);
+      float strand = hn(vec2(ha * 34.0 + hn(vHP.xy * 6.0) * 3.0, vHP.y * 2.0)) * .6 + hn(vec2(ha * 90.0, vHP.y * 5.0)) * .4;
+      float hUp = inverseTransformDirection(normal, viewMatrix).y;
+      diffuseColor.rgb *= (.74 + strand * .38) * mix(.62, 1.06, smoothstep(-.7, .5, hUp));
+      float sheen = exp(-pow((hUp - .5) / .16, 2.0)) * (.55 + strand * .6);
+      #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
+      totalEmissiveRadiance += diffuseColor.rgb * sheen * .32 + vec3(1.0, .96, .9) * sheen * .05;
+      float hRim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
+      totalEmissiveRadiance += vec3(1.0, 0.94, 0.82) * hRim * .18;
+      #include <lights_fragment_begin>`);
+  };
+  m.customProgramCacheKey = () => 'hair1'; m.userData.hair = true; m.userData.rim = true;
+  _hairCache.set(color, m); return m;
+}
 export function buildPerson(look) {
   const L = typeof look === 'string' ? LOOKS[look] : look;
   MID = true;
@@ -578,7 +604,8 @@ export function buildPerson(look) {
   blob(new THREE.Color(L.skin).lerp(new THREE.Color('#c0605a'), .45).getStyle(), .03, .008, .012, 0, .003, .195, head, { noShadow: true });
   const brow = (s) => { const b = blob(L.hair, .045, .012, .015, s * .075, .19, .185, head); b.rotation.z = s * .1; };
   brow(-1); brow(1);
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(.04, .008, 6, 16, Math.PI), M('#9a4a3a')); mouth.rotation.z = Math.PI; mouth.position.set(0, .015, .19); head.add(mouth);
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(.04, .008, 6, 16, Math.PI), M('#9a4a3a')); mouth.rotation.z = Math.PI; mouth.position.set(0, .015, .19); head.add(mouth); P.mouth = mouth;
+  const mouthIn = blob('#5a2420', .03, .012, .01, 0, .012, .188, head, { noShadow: true, lo: true }); mouthIn.visible = false; P.mouthIn = mouthIn;
   // hair
   const hairCap = new THREE.Mesh(new THREE.SphereGeometry(.215, 22, 12, 0, Math.PI * 2, 0, Math.PI * .55), M(L.hair, { rough: .8 }));
   hairCap.position.set(0, .12, -.012); hairCap.rotation.x = -.25; hairCap.castShadow = true; head.add(hairCap);
@@ -657,9 +684,12 @@ export function buildPerson(look) {
     if (!L.skirt) for (let k = 0; k < 2; k++) { const fo = new THREE.Mesh(new THREE.TorusGeometry(.071 - k * .002, .011, 6, 18), M(new THREE.Color(L.pants).multiplyScalar(.9).getStyle())); fo.rotation.set(Math.PI / 2 + (k ? .25 : -.2), 0, k * .8); fo.position.set(0, -.26 - k * .035, 0); kn.add(fo); }
     hp.userData.knee = kn; P.legs.push(hp);
   }
+  // every piece drawn in the hair colour (but not brows or beard) gets the strand material
+  const hairHex = new THREE.Color(L.hair).getHex();
+  root.traverse(o => { const m = o.material; if (o.isMesh && m && m.isMeshStandardMaterial && !m.transparent && m.roughness === .8 && m.color.getHex() === hairHex) o.material = hairMat(L.hair); });
   const keep = new Set(); for (const v of Object.values(P)) for (const o of [].concat(v)) if (o && o.isObject3D) keep.add(o);
   mergeStatic(root, keep);
-  root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial) o.material = rimShared(o.material); } });
+  root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair) o.material = rimShared(o.material); } });
   root.add(contactShadow(.5 * sc, .34));
   MID = false;
   root.userData.rig = P;
@@ -702,6 +732,11 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.head.rotation.y = -sw * .06 * a + (extra.look || 0) + P.lookY;
   P.head.rotation.z = P.tilt;
   P.head.rotation.x = extra.lookAt != null ? -.05 : Math.sin(t * .6 + ph) * .03 * idle;
+  if (P.mouth) {
+    const talk = extra.talk ? Math.max(0, Math.sin(t * 13) * .6 + Math.sin(t * 7.3) * .5) : 0;
+    P.mouth.scale.set(1 - talk * .15, 1 + talk * 1.4, 1); P.mouthIn.visible = talk > .2; P.mouthIn.scale.set(.03, .012 + talk * .02, .01);
+    if (extra.talk) { const gk = Math.sin(t * 2.2) * .5 + .5; P.arms[1].rotation.x = -.55 - gk * .35; P.arms[1].rotation.z = .25; P.arms[1].userData.elbow.rotation.x = -1.1 - gk * .2; P.head.rotation.x += Math.sin(t * 4.1) * .04; }
+  }
   if (extra.throw != null) { const k = extra.throw; P.arms[1].rotation.x = -2.6 + k * 3.2; P.arms[1].rotation.z = .2; }
   if (extra.wave) { P.arms[1].rotation.z = 2.6 + Math.sin(P.t * 8) * .3; P.arms[1].rotation.x = 0; }
   P.blinkT -= dt; let open = 1;

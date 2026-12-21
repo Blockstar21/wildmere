@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 37;
+export const UPDATE = 38;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -643,7 +643,7 @@ function nearestInteract() {
   return best;
 }
 async function talkTo(n) {
-  const s = S(); busy = true;
+  const s = S(); busy = true; n.talking = true;
   n.rig.root.rotation.y = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z);
   if (n.id === 'hazel') await talkHazel();
   else if (n.shop) await shop();
@@ -653,9 +653,9 @@ async function talkTo(n) {
       await ui.say(after, { who: TRAINERS[n.trainer].name });
     } else if (!s.flags.starter) await ui.say('You should get a partner from Dr. Hazel before battling!', { who: TRAINERS[n.trainer].name });
     else if (TRAINERS[n.trainer].needCrest && s.crests.length < TRAINERS[n.trainer].needCrest) await ui.say(['A Warden only battles rangers who already hold a Crest.', 'Earn the Cobble Crest from Warden Bram in Cobblereach, then come back to the dock.'], { who: TRAINERS[n.trainer].name });
-    else { busy = false; await trainerBattle(n); return; }
+    else { busy = false; n.talking = false; await trainerBattle(n); return; }
   } else await ui.say(n.talk(s), { who: { mom: 'Mom', kid: 'Kid', elder: 'Old Ranger', c_elder: 'Old Ranger', c_kid: 'Kid', lake: 'Picnicker' }[n.id] || '' });
-  busy = false;
+  busy = false; n.talking = false;
 }
 
 // ---------- VR ------------------------------------------------------------------------------------------------------------
@@ -883,7 +883,7 @@ function updateNpcs(dt) {
     }
     let lookAt = null;
     if (dP < 6 && sp === 0) { const yaw = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z) - n.rig.root.rotation.y; lookAt = Math.atan2(Math.sin(yaw), Math.cos(yaw)); if (Math.abs(lookAt) > 1.6) lookAt = null; }
-    if (!far) animatePerson(n.rig, ndt, sp, { lookAt });
+    if (!far) animatePerson(n.rig, ndt, sp, { lookAt, talk: !!n.talking && !!(ui.dialog) });
   }
   for (const a of ambient) {
     const dA = Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z); const farA = dA > 70; if (a.c.root.visible === farA) a.c.root.visible = !farA;
