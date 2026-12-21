@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SPH = new THREE.SphereGeometry(1, 32, 24);
 const SPH_LO = new THREE.SphereGeometry(1, 18, 12);
+const SPH_MID = new THREE.SphereGeometry(1, 22, 14);
+let MID = false; // people are built with lighter shapes: they are small on screen and there are many of them
 const matCache = new Map();
 export function M(color, o = {}) {
   const key = color + JSON.stringify(o);
@@ -62,13 +64,15 @@ function rimShared(mat) { if (!rimCache.has(mat.uuid)) rimCache.set(mat.uuid, ad
 function own(mesh) { mesh.material = mesh.material.clone(); return mesh; }
 
 export function blob(color, sx, sy, sz, x, y, z, parent, o = {}) {
-  const m = new THREE.Mesh(o.lo ? SPH_LO : SPH, M(color, o));
+  const m = new THREE.Mesh(o.lo ? SPH_LO : MID ? SPH_MID : SPH, M(color, o));
   m.scale.set(sx, sy, sz); m.position.set(x, y, z);
   m.castShadow = !o.noShadow; m.receiveShadow = false;
   parent.add(m); return m;
 }
+const _capCache = new Map();
+function capMid(r, len) { const k = r.toFixed(4) + '_' + len.toFixed(4); if (!_capCache.has(k)) _capCache.set(k, new THREE.CapsuleGeometry(r, len, 4, 12)); return _capCache.get(k); }
 function cap(color, r, len, x, y, z, parent, o = {}) {
-  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 8, 18), M(color, o));
+  const m = new THREE.Mesh(MID ? capMid(r, len) : new THREE.CapsuleGeometry(r, len, 8, 18), M(color, o));
   m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
 }
 function cone(color, r, h, x, y, z, parent, o = {}) {
@@ -504,6 +508,7 @@ function mergeStatic(root, skip) {
 let SOLE_G = null;
 export function buildPerson(look) {
   const L = typeof look === 'string' ? LOOKS[look] : look;
+  MID = true;
   const root = new THREE.Group();
   const P = { root, t: Math.random() * 5, blinkT: 2, walk: 0 };
   const sc = L.kid ? .78 : 1;
@@ -537,7 +542,7 @@ export function buildPerson(look) {
   brow(-1); brow(1);
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(.04, .008, 6, 16, Math.PI), M('#9a4a3a')); mouth.rotation.z = Math.PI; mouth.position.set(0, .015, .19); head.add(mouth);
   // hair
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(.215, 28, 18, 0, Math.PI * 2, 0, Math.PI * .55), M(L.hair, { rough: .8 }));
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(.215, 22, 12, 0, Math.PI * 2, 0, Math.PI * .55), M(L.hair, { rough: .8 }));
   hairCap.position.set(0, .12, -.012); hairCap.rotation.x = -.25; hairCap.castShadow = true; head.add(hairCap);
   blob(L.hair, .19, .13, .1, 0, .08, -.12, head, { rough: .8 });
   if (!L.spiky && !L.hood) for (let i = 0; i < 9; i++) {
@@ -618,6 +623,7 @@ export function buildPerson(look) {
   mergeStatic(root, keep);
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial) o.material = rimShared(o.material); } });
   root.add(contactShadow(.5 * sc, .34));
+  MID = false;
   root.userData.rig = P;
   return P;
 }

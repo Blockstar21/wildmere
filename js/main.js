@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 28;
+export const UPDATE = 29;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -826,20 +826,26 @@ function updateFollower(dt) {
 function updateNpcs(dt) {
   for (const n of npcs) {
     if (n.hidden) continue;
+    // far-away people are hidden, and those at middle distance animate a little less often
+    const dP = Math.hypot(n.pos.x - P.pos.x, n.pos.z - P.pos.z); const far = dP > 85; if (n.rig.root.visible === far) n.rig.root.visible = !far;
+    if (far && !n.wander) continue;
+    n.lodT = (n.lodT || 0) + dt; if (dP > 30 && n.lodT < .05) continue; const ndt = n.lodT; n.lodT = 0;
     let sp = 0;
     if (n.wander && !busy) {
-      n.wait -= dt;
+      n.wait -= ndt;
       if (!n.target && n.wait < 0) { const a = Math.random() * 6.28, r = Math.random() * n.wander; n.target = n.home.clone().add(V(Math.cos(a) * r, 0, Math.sin(a) * r)); }
       if (n.target) {
         const dir = n.target.clone().sub(n.pos).setY(0); const d = dir.length();
         if (d < .2) { n.target = null; n.wait = 2 + Math.random() * 4; }
-        else { dir.normalize(); n.pos.addScaledVector(dir, 1.6 * dt); n.rig.root.rotation.y = Math.atan2(dir.x, dir.z); sp = .4; }
+        else { dir.normalize(); n.pos.addScaledVector(dir, 1.6 * ndt); n.rig.root.rotation.y = Math.atan2(dir.x, dir.z); sp = .4; }
       }
       n.pos.y = height(n.pos.x, n.pos.z); n.rig.root.position.copy(n.pos);
     }
-    animatePerson(n.rig, dt, sp);
+    if (!far) animatePerson(n.rig, ndt, sp);
   }
   for (const a of ambient) {
+    const dA = Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z); const farA = dA > 70; if (a.c.root.visible === farA) a.c.root.visible = !farA;
+    if (farA) continue;
     a.wait -= dt; let st = 'idle';
     if (!a.target && a.wait < 0) { const ang = Math.random() * 6.28, r = Math.random() * a.r; a.target = a.home.clone().add(V(Math.cos(ang) * r, 0, Math.sin(ang) * r)); }
     if (a.target) {
