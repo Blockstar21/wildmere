@@ -1,6 +1,7 @@
 // Wildmere — smooth, rounded procedural models for creatures, people and the Lumen Pod.
 import * as THREE from 'three';
 import { SPECIES } from './data.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SPH = new THREE.SphereGeometry(1, 32, 24);
 const SPH_LO = new THREE.SphereGeometry(1, 18, 12);
@@ -483,6 +484,24 @@ export const LOOKS = {
   elder:  { skin: '#e8bfa0', hair: '#f0f0f0', shirt: '#8a7aa8', shirt2: '#e8e0d0', pants: '#5a5a6a', shoes: '#3a2a20', coat: true, bun: true },
 };
 
+
+// fold the many small static parts of each body piece into one mesh per material (far fewer draw calls)
+function mergeStatic(root, skip) {
+  const groups = []; root.traverse(o => { if (!o.isMesh) groups.push(o); });
+  for (const g of groups) {
+    const byMat = new Map();
+    for (const c of g.children) if (c.isMesh && !c.children.length && !skip.has(c) && !c.material.transparent && !c.userData.isShadow) { if (!byMat.has(c.material)) byMat.set(c.material, []); byMat.get(c.material).push(c); }
+    for (const [mat, list] of byMat) {
+      if (list.length < 2) continue;
+      const geos = list.map(c => { c.updateMatrix(); const gg = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone(); gg.applyMatrix4(c.matrix);
+        for (const k of Object.keys(gg.attributes)) if (!['position', 'normal', 'uv'].includes(k)) gg.deleteAttribute(k);
+        if (!gg.attributes.uv) gg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(gg.attributes.position.count * 2), 2)); gg.clearGroups(); return gg; });
+      const merged = mergeGeometries(geos); if (!merged) continue;
+      const m = new THREE.Mesh(merged, mat); m.castShadow = true; list.forEach(c => g.remove(c)); g.add(m);
+    }
+  }
+}
+let SOLE_G = null;
 export function buildPerson(look) {
   const L = typeof look === 'string' ? LOOKS[look] : look;
   const root = new THREE.Group();
@@ -505,6 +524,10 @@ export function buildPerson(look) {
   blob(L.skin, .07, .08, .07, 0, -.1, 0, head);
   blob(L.skin, .2, .22, .2, 0, .1, 0, head);
   blob(L.skin, .04, .05, .03, -.19, .1, 0, head); blob(L.skin, .04, .05, .03, .19, .1, 0, head);
+  const skinDk = new THREE.Color(L.skin).multiplyScalar(.8).getStyle();
+  for (const sx of [-1, 1]) { blob(skinDk, .022, .032, .012, sx * .205, .1, .008, head, { noShadow: true, lo: true }); const rim = new THREE.Mesh(new THREE.TorusGeometry(.036, .009, 6, 16, Math.PI * 1.25), M(L.skin)); rim.position.set(sx * .203, .102, .002); rim.rotation.set(0, sx * Math.PI / 2, -Math.PI * .1); head.add(rim); }
+  for (const sx of [-1, 1]) blob('#6a3a2e', .009, .006, .007, sx * .013, .05, .214, head, { noShadow: true, lo: true });
+  blob(new THREE.Color(L.skin).multiplyScalar(.9).getStyle(), .028, .008, .01, 0, .027, .2, head, { noShadow: true, lo: true });
   blob(L.skin, .035, .03, .03, 0, .07, .2, head);
   P.eyes = [eye(head, -.07, .13, .16, .038, '#3a2a1a', -.2), eye(head, .07, .13, .16, .038, '#3a2a1a', .2)];
   for (const sx of [-1, 1]) { const lid = new THREE.Mesh(new THREE.SphereGeometry(.041, 16, 8, 0, Math.PI * 2, 0, Math.PI * .42), M(L.skin)); lid.position.set(sx * .07, .132, .162); lid.rotation.set(.25, sx * .2, 0); head.add(lid); }
@@ -553,6 +576,7 @@ export function buildPerson(look) {
     const sh = new THREE.Group(); sh.position.set(s * .29, .6, 0); hips.add(sh);
     blob(L.shirt, .09, .08, .09, 0, 0, 0, sh);
     cap(L.coat ? '#f6f4ee' : L.shirt, .065, .2, 0, -.14, 0, sh);
+    for (let k = 0; k < 2; k++) { const sf = new THREE.Mesh(new THREE.TorusGeometry(.066, .011, 6, 18), M(new THREE.Color(L.coat ? '#f6f4ee' : L.shirt).multiplyScalar(.9).getStyle())); sf.rotation.set(Math.PI / 2 + (k ? .3 : -.25), 0, k * 1.1); sf.position.y = -.19 - k * .04; sh.add(sf); }
     const el = new THREE.Group(); el.position.y = -.27; sh.add(el);
     blob(L.coat ? '#f6f4ee' : L.shirt, .066, .066, .066, 0, 0, 0, el, { lo: true });
     cap(L.skin, .055, .18, 0, -.11, 0, el);
@@ -574,11 +598,24 @@ export function buildPerson(look) {
     blob(L.skirt ? L.skin : L.pants, .078, .078, .078, 0, 0, 0, kn, { lo: true });
     const pc = new THREE.Mesh(new THREE.TorusGeometry(.072, .016, 8, 20), M(L.skirt ? L.skin : new THREE.Color(L.pants).multiplyScalar(.85).getStyle())); pc.rotation.x = Math.PI / 2; pc.position.y = -.33; kn.add(pc);
     cap(L.skirt ? L.skin : L.pants, .07, .3, 0, -.18, 0, kn);
-    blob(L.shoes, .085, .065, .14, 0, -.4, .04, kn);
-    blob('#2a221c', .09, .022, .15, 0, -.455, .04, kn, { noShadow: true });
-    blob('#f4f1ea', .035, .015, .04, 0, -.345, .1, kn, { noShadow: true });
+    // shoe: shaped upper, toe cap, heel counter, padded collar, tongue, crossed laces and a real footprint sole
+    const shoeDk = new THREE.Color(L.shoes).multiplyScalar(.72).getStyle(), shoeLt = new THREE.Color(L.shoes).lerp(new THREE.Color('#ffffff'), .18).getStyle();
+    blob(L.shoes, .078, .068, .13, 0, -.395, .05, kn);
+    blob(shoeLt, .07, .05, .065, 0, -.41, .14, kn, { lo: true });
+    blob(shoeDk, .074, .066, .06, 0, -.39, -.045, kn, { lo: true });
+    const collarS = new THREE.Mesh(new THREE.TorusGeometry(.062, .016, 8, 20), M(shoeDk)); collarS.rotation.x = Math.PI / 2 + .15; collarS.position.set(0, -.345, -.005); kn.add(collarS);
+    const tongue = blob(L.shoes, .038, .055, .018, 0, -.35, .075, kn, { noShadow: true, lo: true }); tongue.rotation.x = -.45;
+    for (let k = 0; k < 3; k++) for (const sx of [-1, 1]) { const lc = blob(L.shoes === '#f2f2f2' || L.shoes === '#ffffff' ? '#3a3a40' : '#f4f1ea', .007, .03, .007, 0, -.365 - k * .018, .085 + k * .025, kn, { noShadow: true, lo: true }); lc.rotation.set(-.9, 0, sx * .9); }
+    if (!SOLE_G) { const fp = new THREE.Shape(); for (let i = 0; i <= 40; i++) { const t = i / 40 * Math.PI * 2, c = Math.cos(t); const w = .066 + .016 * c; const x = Math.sin(t) * w, y = .045 + c * .15; if (i === 0) fp.moveTo(x, y); else fp.lineTo(x, y); }
+      SOLE_G = new THREE.ExtrudeGeometry(fp, { depth: .022, bevelEnabled: true, bevelThickness: .008, bevelSize: .008, bevelSegments: 2, curveSegments: 4 }); SOLE_G.rotateX(Math.PI / 2); }
+    const sole = new THREE.Mesh(SOLE_G, M('#2a221c', { rough: .95 })); sole.position.y = -.44; kn.add(sole);
+    const welt = new THREE.Mesh(SOLE_G, M('#f4f1ea', { rough: .8 })); welt.scale.set(1.02, .35, 1.01); welt.position.y = -.432; kn.add(welt);
+    // soft folds where the trousers bunch above the shoe and behind the knee
+    if (!L.skirt) for (let k = 0; k < 2; k++) { const fo = new THREE.Mesh(new THREE.TorusGeometry(.071 - k * .002, .011, 6, 18), M(new THREE.Color(L.pants).multiplyScalar(.9).getStyle())); fo.rotation.set(Math.PI / 2 + (k ? .25 : -.2), 0, k * .8); fo.position.set(0, -.26 - k * .035, 0); kn.add(fo); }
     hp.userData.knee = kn; P.legs.push(hp);
   }
+  const keep = new Set(); for (const v of Object.values(P)) for (const o of [].concat(v)) if (o && o.isObject3D) keep.add(o);
+  mergeStatic(root, keep);
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial) o.material = rimShared(o.material); } });
   root.add(contactShadow(.5 * sc, .34));
   root.userData.rig = P;
