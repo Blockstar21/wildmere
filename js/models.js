@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const SPH = new THREE.SphereGeometry(1, 32, 24);
 const SPH_LO = new THREE.SphereGeometry(1, 18, 12);
 const SPH_MID = new THREE.SphereGeometry(1, 22, 14);
+const SPH_TINY = new THREE.SphereGeometry(1, 8, 6);
 let MID = false; // people are built with lighter shapes: they are small on screen and there are many of them
 const matCache = new Map();
 export function M(color, o = {}) {
@@ -64,7 +65,7 @@ function rimShared(mat) { if (!rimCache.has(mat.uuid)) rimCache.set(mat.uuid, ad
 function own(mesh) { mesh.material = mesh.material.clone(); return mesh; }
 
 export function blob(color, sx, sy, sz, x, y, z, parent, o = {}) {
-  const m = new THREE.Mesh(o.lo ? SPH_LO : MID ? SPH_MID : SPH, M(color, o));
+  const m = new THREE.Mesh(o.tiny ? SPH_TINY : o.lo ? SPH_LO : MID ? SPH_MID : SPH, M(color, o));
   m.scale.set(sx, sy, sz); m.position.set(x, y, z);
   m.castShadow = !o.noShadow; m.receiveShadow = false;
   parent.add(m); return m;
@@ -936,12 +937,20 @@ export function buildPerson(look) {
     blob(L.coat ? coatC : L.shirt, .066, .066, .066, 0, 0, 0, el, { lo: true });
     cap(L.skin, .055, .18, 0, -.11, 0, el);
     blob(L.skin, .055, .06, .036, 0, -.24, .01, el);
+    const nailC = new THREE.Color(L.skin).lerp(new THREE.Color('#ffeee8'), .45).getStyle(), knuckC = new THREE.Color(L.skin).multiplyScalar(.93).getStyle();
+    el.userData.fingers = [];
     for (let f = 0; f < 4; f++) {
       const fg = new THREE.Group(); fg.position.set((f - 1.5) * .024, -.285, .012); fg.rotation.x = .35 + f * .05; el.add(fg);
       cap(L.skin, .0115, .035 - Math.abs(f - 1.5) * .006, 0, -.02, 0, fg);
-      const tip = cap(L.skin, .0105, .02, 0, -.045, .006, fg); tip.rotation.x = .5;
+      const tg = new THREE.Group(); tg.position.set(0, -.038, 0); fg.add(tg); fg.userData.tip = tg;
+      const tip = cap(L.skin, .0105, .02, 0, -.007, .006, tg); tip.rotation.x = .5;
+      blob(nailC, .0075, .0095, .0035, 0, -.012, -.004, tg, { noShadow: true, tiny: true, rough: .25 }); // fingernail
+      blob(knuckC, .011, .008, .007, (f - 1.5) * .024, -.274, -.02, el, { noShadow: true, tiny: true }); // knuckle
+      el.userData.fingers.push(fg);
     }
-    const th = blob(L.skin, .02, .038, .02, -s * .047, -.235, .035, el, { noShadow: true }); th.rotation.z = s * .55;
+    const thg = new THREE.Group(); thg.position.set(-s * .04, -.22, .03); thg.rotation.z = s * .55; el.add(thg); el.userData.thumb = thg;
+    blob(L.skin, .02, .038, .02, 0, -.015, .005, thg, { noShadow: true });
+    blob(nailC, .009, .011, .004, -s * .004, -.045, -.006, thg, { noShadow: true, tiny: true, rough: .25 });
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(.06, .018, 8, 18), M(L.coat ? coatC : L.shirt2)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.19; el.add(cuff);
     sh.userData.elbow = el; P.arms.push(sh);
   }
@@ -1057,6 +1066,16 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   }
   if (extra.throw != null) { const k = extra.throw; P.arms[1].rotation.x = -2.6 + k * 3.2; P.arms[1].rotation.z = .2; }
   if (extra.wave) { P.arms[1].rotation.z = 2.6 + Math.sin(P.t * 8) * .3; P.arms[1].rotation.x = 0; }
+  // hands: relaxed curl, a fist while winding up a throw then fingers flick open, spread for a wave,
+  // an open hand while talking, and the odd small finger movement at rest
+  P.arms.forEach((arm, ai) => { const el = arm.userData.elbow, fs = el.userData.fingers; if (!fs) return;
+    let curl = .38 + Math.sin(t * .9 + ai * 2 + ph) * .04 * idle, spread = 0;
+    if (ai === 1 && extra.throw != null) curl = extra.throw < .55 ? 1.35 : -.05;
+    else if (ai === 1 && extra.wave) { curl = .05; spread = .14; }
+    else if (ai === 1 && extra.talk) { curl = .18 + Math.sin(t * 2.2) * .08; spread = .06; }
+    else if (a > .7) curl = .55;
+    fs.forEach((fg, f) => { const want = curl + f * .05 * (curl > .2 ? 1 : 0); fg.rotation.x += (want - fg.rotation.x) * Math.min(1, dt * 12); fg.rotation.z = (f - 1.5) * spread; fg.userData.tip.rotation.x = Math.max(0, fg.rotation.x) * .9; });
+    if (el.userData.thumb) el.userData.thumb.rotation.x = curl > 1 ? .7 : 0; });
   P.blinkT -= dt; let open = 1;
   if (P.blinkT < 0) { open = .1; if (P.blinkT < -.12) P.blinkT = 2 + Math.random() * 4; }
   // facial expression: eases in and out so faces never snap
