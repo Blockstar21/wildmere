@@ -884,18 +884,18 @@ export function setOpacity(R, a) {
 // ---------- people ------------------------------------------------------------
 export const LOOKS = {
   player: { skin: '#f1c7a5', eyes: '#5a3a22', hair: '#4a2d1c', shirt: '#2f8f6b', shirt2: '#f4efe4', pants: '#34445e', shoes: '#c94a3a', hat: '#e8eef2', hatBand: '#2f8f6b', bag: '#d9a441' },
-  hazel:  { skin: '#e8b996', labDetails: true, eyes: '#5d7a48', hair: '#b6b0a8', shirt: '#f4f4ef', shirt2: '#6aa3c8', pants: '#5b4b3c', shoes: '#3a2a20', coat: true, glasses: true, bun: true },
+  hazel:  { age: true, skin: '#e8b996', labDetails: true, eyes: '#5d7a48', hair: '#b6b0a8', shirt: '#f4f4ef', shirt2: '#6aa3c8', pants: '#5b4b3c', shoes: '#3a2a20', coat: true, glasses: true, bun: true },
   rival:  { skin: '#c98c64', eyes: '#3e5f8f', hair: '#1f1a2a', shirt: '#2a2a33', jacket: '#c2413c', shirt2: '#1f1a2a', pants: '#2a2a33', shoes: '#f2f2f2', spiky: true, bag: '#1f1a2a' },
   camper: { skin: '#f0c19c', freckles: true, eyes: '#6a5a2a', hair: '#c47a2c', shirt: '#e0a43a', shirt2: '#5b7a3a', pants: '#5b7a3a', shoes: '#6b4a2a', hat: '#5b7a3a', hatBand: '#e0a43a', bag: '#8b5a2b' },
   picnic: { skin: '#d9a07a', eyes: '#4a6a3a', hair: '#7a3a2a', shirt: '#f28fb0', shirt2: '#ffffff', pants: '#f7e8c8', shoes: '#c94a6a', bun: true, skirt: true },
   hiker:  { skin: '#e2b08c', eyes: '#3a4a6a', hair: '#3a2a1a', shirt: '#8a5a3a', shirt2: '#d9c9a8', pants: '#5a5a48', shoes: '#4a3020', hat: '#a0522d', hatBand: '#3a2a1a', bag: '#5a7a3a', beard: true },
   grunt:  { skin: '#e9c3a6', eyes: '#5a4a6a', hair: '#20202a', shirt: '#2b2a3a', shirt2: '#c9b26a', pants: '#2b2a3a', shoes: '#15151c', hood: '#3b3956', mask: true, gloves: '#1c1b26' },
-  warden: { skin: '#a8714f', eyes: '#4a6a7a', hair: '#e8e2d6', shirt: '#7a6a52', shirt2: '#c9a66b', pants: '#4b4237', shoes: '#2a221c', coat: '#6b5a44', beard: true, wardenGear: { cape: '#4a3a2c', trim: '#d9b25a', emblem: 'stone' } },
+  warden: { age: true, skin: '#a8714f', eyes: '#4a6a7a', hair: '#e8e2d6', shirt: '#7a6a52', shirt2: '#c9a66b', pants: '#4b4237', shoes: '#2a221c', coat: '#6b5a44', beard: true, wardenGear: { cape: '#4a3a2c', trim: '#d9b25a', emblem: 'stone' } },
   mom:    { skin: '#f1c7a5', eyes: '#5a3a22', hair: '#6a3a24', shirt: '#7fb3d5', shirt2: '#ffffff', pants: '#4a5a7a', shoes: '#6a4a3a', bun: true, skirt: true },
   trader: { skin: '#c9946a', eyes: '#3a2a1a', hair: '#2a1c14', shirt: '#d9653a', shirt2: '#f4d38a', pants: '#3a3a4a', shoes: '#2a221c', hat: '#f4d38a', hatBand: '#d9653a' },
   kid:    { skin: '#f0c9a8', freckles: true, eyes: '#4a7aa8', hair: '#e0b04a', shirt: '#5aa0e0', shirt2: '#ffffff', pants: '#e07a5a', shoes: '#ffffff', kid: true },
   maren:  { skin: '#d9a07a', eyes: '#2a7a8a', hair: '#1f3a4a', shirt: '#2a6a9a', shirt2: '#e8f4ff', pants: '#26384a', shoes: '#1f2a33', coat: '#3a7aa8', bun: true, wardenGear: { cape: '#1d4466', trim: '#eaf4fb', emblem: 'ripple' } },
-  elder:  { skin: '#e8bfa0', eyes: '#6a7a8a', hair: '#f0f0f0', shirt: '#8a7aa8', shirt2: '#e8e0d0', pants: '#5a5a6a', shoes: '#3a2a20', coat: true, bun: true },
+  elder:  { age: true, skin: '#e8bfa0', eyes: '#6a7a8a', hair: '#f0f0f0', shirt: '#8a7aa8', shirt2: '#e8e0d0', pants: '#5a5a6a', shoes: '#3a2a20', coat: true, bun: true },
 };
 
 
@@ -1101,7 +1101,28 @@ export function buildPerson(look) {
   const hem = new THREE.Mesh(new THREE.TorusGeometry(.225, .024, 8, 30), M(new THREE.Color(L.shirt).multiplyScalar(.9).getStyle())); hem.rotation.x = Math.PI / 2; hem.scale.set(1, .74, 1); hem.position.y = .1; if (!L.coat) hips.add(hem);
   if (L.spiky) for (let i = 0; i < 7; i++) { const s = cone(L.hair, .06, .18, (i - 3) * .05, .3, -.02 - Math.abs(i - 3) * .02, head, { rough: .8 }); s.rotation.x = -.5; s.rotation.z = (i - 3) * .2; }
   if (L.bun) { const bn = new THREE.Group(); bn.position.set(0, .22, -.1); head.add(bn); P.bunG = bn; blob(L.hair, .09, .09, .09, 0, .04, -.03, bn, { rough: .8 }); }
-  if (L.beard) blob(L.hair, .15, .1, .1, 0, -.02, .12, head, { rough: .9 });
+  if (L.beard) {
+    // a full beard following the jaw and chin, a moustache and sideburns, all with hair strands
+    const bm = M(L.hair, { rough: .8, side: THREE.DoubleSide });
+    const shape = (g) => { const pp = g.attributes.position; for (let i = 0; i < pp.count; i++) { let x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i); if (y < -.45) { const k = (-.45 - y); y -= k * .45; z += k * .25 * Math.max(0, z); } pp.setXYZ(i, x, y, z); } g.computeVertexNormals(); return g; };
+    const parts = [shape(new THREE.SphereGeometry(1, 14, 8, Math.PI / 2 - .42, .84, 1.95, .75))];
+    for (const [ps, pl] of [[Math.PI / 2 + .3, 1.25], [Math.PI / 2 - 1.55, 1.25]]) parts.push(shape(new THREE.SphereGeometry(1, 12, 8, ps, pl, 1.5, 1.15)));
+    for (const g of parts) { const bd = new THREE.Mesh(g, bm); bd.scale.set(.218, .245, .222); bd.position.set(0, .1, .002); bd.castShadow = true; head.add(bd); }
+    for (const sx of [-1, 1]) {
+      const mo = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(sx * .006, .043, .205), V3w(sx * .04, .045, .2), V3w(sx * .068, .006, .178)), 8, .013, 6), bm); head.add(mo);
+      const sb = blob(L.hair, .03, .07, .035, sx * .188, .12, .03, head, { rough: .8, noShadow: true }); sb.rotation.z = sx * .1;
+    }
+  }
+  if (L.age) {
+    // lines of age: forehead creases, crow's feet at the eyes and soft smile lines
+    const wm = M(new THREE.Color(L.skin).multiplyScalar(.84).getStyle(), { rough: .7 });
+    for (let k = 0; k < 2; k++) { const y = .195 + k * .018, dy = (y - .1) / .22, zc = .2 * Math.sqrt(1 - dy * dy) + .003, ze = .2 * Math.sqrt(Math.max(0, 1 - .1225 - dy * dy)) + .003;
+      const fl = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(-.07, y, ze), V3w(0, y + .006, zc + .004), V3w(.07, y, ze)), 10, .0026, 3), wm); fl.castShadow = false; head.add(fl); }
+    for (const sx of [-1, 1]) {
+      for (let k = -1; k <= 1; k++) { const cf = cap(new THREE.Color(L.skin).multiplyScalar(.84).getStyle(), .0025, .022, sx * .118, .132 + k * .011, .155, head, { rough: .7 }); cf.rotation.set(0, sx * .9, Math.PI / 2 + sx * k * .45); cf.castShadow = false; }
+      const sl = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(sx * .042, .075, .196), V3w(sx * .068, .045, .19), V3w(sx * .07, .012, .182)), 6, .003, 3), wm); head.add(sl);
+    }
+  }
   if (L.glasses) { for (const s of [-1, 1]) { const g = new THREE.Mesh(new THREE.TorusGeometry(.045, .008, 6, 20), M('#3a3a3a', { metal: .5 })); g.position.set(s * .07, .13, .2); head.add(g); } }
   if (L.mask) {
     // Hush half mask: shaped over nose and mouth, with two round filters and vent slits
