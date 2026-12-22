@@ -155,12 +155,24 @@ B.otter = (c, R) => {
   }
   R.eyes = [eye(head, -.15, .07, .27, .08, '#123a5c', -.3), eye(head, .15, .07, .27, .08, '#123a5c', .3)];
   R.ears = [blob(c.c, .08, .07, .05, -.29, .18, 0, head), blob(c.c, .08, .07, .05, .29, .18, 0, head)];
+  for (const s of [-1, 1]) blob('#0c1218', .014, .01, .008, s * .03, -.02, .455, head, { tiny: true, noShadow: true }); // nostrils
   R.arms = [];
-  for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * .36, .72, .2); body.add(a); blob(c.a, .1, .2, .1, 0, -.12, .05, a); R.arms.push(a); }
+  for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * .36, .72, .2); body.add(a); blob(c.a, .1, .2, .1, 0, -.12, .05, a);
+    webFoot(a, c.c, new THREE.Color(c.c).lerp(new THREE.Color(c.b), .4).getStyle(), 0, -.3, .06, s, .1, 4); R.arms.push(a); }
   R.legs = [];
-  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .22, .18, .1); body.add(l); blob(c.c, .14, .09, .22, 0, -.06, .06, l); R.legs.push(l); }
+  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .22, .18, .1); body.add(l); blob(c.a, .12, .1, .14, 0, .02, 0, l);
+    webFoot(l, c.c, new THREE.Color(c.c).lerp(new THREE.Color(c.b), .4).getStyle(), 0, -.14, .02, s, .2, 5); R.legs.push(l); }
+  // thick tapering rudder tail, a little flatter than it is wide, with darker rings
   const tail = new THREE.Group(); tail.position.set(0, .3, -.4); body.add(tail); R.tail = tail;
-  chain(c.a, [[0, 0, 0], [0, -.1, -.3], [0, -.12, -.55]], .16, .06, tail);
+  const tc = new THREE.CatmullRomCurve3([V3w(0, 0, 0), V3w(0, -.1, -.28), V3w(0, -.13, -.58), V3w(0, -.1, -.78)]);
+  const NS = 36, NR = 14, fr = tc.computeFrenetFrames(NS, false), tpos = [], tcol = [], tidx = [], ta = new THREE.Color(c.a), tdk = ta.clone().multiplyScalar(.78);
+  for (let i = 0; i <= NS; i++) { const u = i / NS, p = tc.getPointAt(u), r = .17 * Math.pow(1 - u, .7) + .012, ring = Math.sin(u * 30) > .55 && u > .2;
+    for (let j = 0; j <= NR; j++) { const ph = j / NR * Math.PI * 2, q = p.clone().addScaledVector(fr.normals[i], Math.cos(ph) * r * .72).addScaledVector(fr.binormals[i], Math.sin(ph) * r * 1.15);
+      tpos.push(q.x, q.y, q.z); const cc = ring ? tdk : ta; tcol.push(cc.r, cc.g, cc.b); } }
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NR; j++) { const p0 = i * (NR + 1) + j, p1 = p0 + NR + 1; tidx.push(p0, p1, p0 + 1, p1, p1 + 1, p0 + 1); }
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tpos, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(tcol, 3)); tg.setIndex(tidx); tg.computeVertexNormals();
+  const tm = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 })); tm.castShadow = true; tail.add(tm);
+  R.sleek = [c.a, c.b];
   blob('#bfe8ff', .12, .1, .12, 0, 1.5, .05, body, { opacity: .55, rough: .05, noShadow: true });
   R.height = 1.5;
 };
@@ -704,6 +716,25 @@ export function buildCreature(spId) {
       { float jf = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.2); totalEmissiveRadiance += vec3(${cg.r.toFixed(3)}, ${cg.g.toFixed(3)}, ${cg.b.toFixed(3)}) * jf * 1.4; diffuseColor.a = mix(diffuseColor.a * 0.7, 1.0, jf); }
       #include <lights_fragment_begin>`); };
     m.customProgramCacheKey = () => 'jelly1'; });
+  // sleek wet fur: fur lies in streaks along the body, a glossy sheen and tiny water droplets that glint
+  if (R.sleek) { const hs = R.sleek.map(h => new THREE.Color(h).getHex());
+    root.traverse(o => { if (!o.isMesh || o.userData.isShadow) return; const m = o.material; if (!m.color || !hs.includes(m.color.getHex()) || m.transparent) return;
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r);
+        shd.vertexShader = 'varying vec3 vSL;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSL = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));');
+        shd.fragmentShader = `varying vec3 vSL;
+        float sl3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float sn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(sl3(i), sl3(i + vec3(1,0,0)), f.x), mix(sl3(i + vec3(0,1,0)), sl3(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(sl3(i + vec3(0,0,1)), sl3(i + vec3(1,0,1)), f.x), mix(sl3(i + vec3(0,1,1)), sl3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        ` + shd.fragmentShader.replace('#include <lights_physical_fragment>', `
+        { float st = sn3(vSL * vec3(70.0, 9.0, 70.0)); diffuseColor.rgb *= 0.86 + 0.24 * st; roughnessFactor = 0.3 + 0.2 * st; }
+        #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
+        { vec3 q = vSL * 26.0; vec3 id = floor(q); float h = sl3(id); vec3 f = fract(q) - 0.5;
+          float drop = (h > 0.9 ? 1.0 : 0.0) * smoothstep(0.22, 0.05, length(f)) * smoothstep(0.0, 0.5, inverseTransformDirection(normal, viewMatrix).y + 0.3);
+          totalEmissiveRadiance += vec3(0.85, 0.95, 1.0) * drop * 0.9; }
+        #include <lights_fragment_begin>`); };
+      const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_sleek1'; }); }
   // pebbly scales on scaly skin: small cells with darker seams and a slight tint change per scale
   if (R.scaly) { const sc = new THREE.Color(R.scaly).getHex(), skin = new THREE.Color(R.scaly).multiplyScalar(.88).getHex();
     root.traverse(o => { if (!o.isMesh || o.userData.isShadow) return; const m = o.material; if (!m.color || (m.color.getHex() !== sc && m.color.getHex() !== skin)) return;
