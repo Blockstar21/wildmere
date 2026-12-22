@@ -939,6 +939,29 @@ export function buildCreature(spId) {
           totalEmissiveRadiance += vec3(0.85, 0.95, 1.0) * pow(max(dot(normal, hv), 0.0), 40.0) * 0.35 * smoothstep(-0.2, 0.6, wv); }
         #include <lights_fragment_begin>`); };
       const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_wet1'; }); }
+  // eyes: a streaked iris with a dark outer ring and a lighter ring round the pupil, a pupil shaped to the
+  // animal (slits for the foxes, a wide bar for the boar), a clear wet dome over the front and a soft lid crease
+  const PUPIL = { fox: 'slit', turtle: 'slit', boar: 'bar' }[sp.shape];
+  const creaseC = new THREE.Color(sp.col.a).multiplyScalar(.62);
+  R.eyes.forEach(e => {
+    const sc = e.children[0], ir = e.children[1], pu = e.children[2]; if (!sc || !ir || !pu) return; const r = sc.scale.x;
+    const im = new THREE.MeshStandardMaterial({ color: ir.material.color.clone(), roughness: .12, emissive: ir.material.emissive ? ir.material.emissive.clone() : new THREE.Color(0), emissiveIntensity: ir.material.emissiveIntensity || 0 });
+    im.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying vec3 vCI;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCI = position;');
+      sh.fragmentShader = 'varying vec3 vCI;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { float ang = atan(vCI.y, vCI.x), rr = length(vCI.xy);
+        float streak = 0.5 + 0.25 * sin(ang * 19.0 + 1.9 * sin(ang * 5.0)) + 0.25 * sin(ang * 37.0 + 2.1 * sin(ang * 3.0));
+        float limbal = smoothstep(0.7, 0.97, rr), collar = exp(-pow((rr - 0.48) / 0.11, 2.0)), lid = smoothstep(0.1, 0.9, vCI.y);
+        diffuseColor.rgb *= (0.74 + 0.46 * streak) * (1.0 - 0.62 * limbal) * (1.0 - 0.28 * lid);
+        diffuseColor.rgb += diffuseColor.rgb * collar * 0.55 + vec3(0.05, 0.045, 0.03) * collar; }
+      #include <lights_physical_fragment>`); };
+    im.customProgramCacheKey = () => 'ciris1'; ir.material = im;
+    if (PUPIL === 'slit') { pu.scale.x *= .34; pu.scale.y *= 1.3; } else if (PUPIL === 'bar') { pu.scale.x *= 1.45; pu.scale.y *= .42; }
+    const cornea = new THREE.Mesh(SPH_LO, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .03, metalness: 0, transparent: true, opacity: .16, depthWrite: false }));
+    cornea.scale.set(ir.scale.x * 1.06, ir.scale.y * 1.06, ir.scale.z * 1.25); cornea.position.copy(ir.position).add(new THREE.Vector3(0, 0, r * .05)); cornea.castShadow = false; cornea.renderOrder = 2; e.add(cornea);
+    const crease = new THREE.Mesh(new THREE.TorusGeometry(r * .96, r * .085, 5, 18, Math.PI * .9), new THREE.MeshStandardMaterial({ color: creaseC, roughness: .8 }));
+    crease.rotation.z = Math.PI * .05; crease.position.set(0, r * .04, r * .3); crease.scale.z = .5; crease.castShadow = false; e.add(crease);
+  });
   // shade body: slow swirling dark bands inside and a pale glow at the edges
   if (R.shadeT) { root.traverse(o => { if (!o.isMesh || !o.userData.shade) return; const m = o.material, cb = new THREE.Color(sp.col.b);
       const prev = m.onBeforeCompile;
