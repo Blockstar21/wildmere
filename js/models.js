@@ -1185,12 +1185,25 @@ export function buildPerson(look) {
   }
   for (const sx of [-1, 1]) { const lid = new THREE.Mesh(new THREE.SphereGeometry(.041, 16, 8, 0, Math.PI * 2, 0, Math.PI * .42), M(L.skin)); lid.position.set(sx * .07, .132, .162); lid.rotation.set(.25, sx * .2, 0); head.add(lid); }
   const bridge = blob(L.skin, .022, .045, .026, 0, .1, .19, head, { noShadow: true }); bridge.rotation.x = -.25;
-  blob(new THREE.Color(L.skin).lerp(new THREE.Color('#c0605a'), .45).getStyle(), .03, .008, .012, 0, .003, .195, head, { noShadow: true });
+  // lips: a shaped upper lip with a soft bow, a fuller lower lip, the groove above and a rounded chin
+  const lipC = new THREE.Color(L.skin).lerp(new THREE.Color(L.lips || '#b85a56'), .5).getStyle(), lipM = { noShadow: true, lo: true, rough: .45 };
+  blob(lipC, .033, .0075, .011, 0, .019, .191, head, lipM);
+  for (const sx of [-1, 1]) { const bw = blob(lipC, .014, .0065, .009, sx * .011, .0225, .1925, head, lipM); bw.rotation.z = sx * -.35; }
+  P.lipLow = blob(new THREE.Color(lipC).lerp(new THREE.Color('#ffffff'), .04).getStyle(), .029, .0095, .012, 0, .0035, .1915, head, lipM);
+  blob(new THREE.Color(L.skin).multiplyScalar(.93).getStyle(), .006, .014, .006, 0, .044, .1985, head, { noShadow: true, lo: true });
+  P.chin = blob(L.skin, .04, .026, .028, 0, -.035, .168, head, { noShadow: true, lo: true });
+  P.corners = [-1, 1].map(sx => blob(new THREE.Color(L.skin).lerp(new THREE.Color('#5a2a24'), .45).getStyle(), .0045, .0045, .004, sx * .036, .013, .186, head, { noShadow: true, tiny: true }));
   // brows and cheeks move for expressions (happy, surprised, fierce, sad)
   P.brows = [-1, 1].map(s => { const bg = new THREE.Group(); bg.position.set(s * .075, .19, .185); bg.userData.s = s; head.add(bg); const b = blob(L.hair, .045, .012, .015, 0, 0, 0, bg); b.rotation.z = s * .1; return bg; });
   P.cheeks = [-1, 1].map(s => blob(new THREE.Color(L.skin).multiplyScalar(.98).getStyle(), .042, .022, .02, s * .075, .082, .172, head, { noShadow: true, lo: true }));
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(.04, .008, 6, 16, Math.PI), M('#9a4a3a')); mouth.rotation.z = Math.PI; mouth.position.set(0, .015, .19); head.add(mouth); P.mouth = mouth;
-  const mouthIn = blob('#5a2420', .03, .012, .01, 0, .012, .188, head, { noShadow: true, lo: true }); mouthIn.visible = false; P.mouthIn = mouthIn;
+  // the line where the lips meet: a gentle curve that deepens into a smile
+  const mg = new THREE.TorusGeometry(.036, .0045, 6, 18, Math.PI); mg.scale(1, .3, 1);
+  const mouth = new THREE.Mesh(mg, M('#5e2a26')); mouth.rotation.z = Math.PI; mouth.position.set(0, .0135, .1935); head.add(mouth); P.mouth = mouth;
+  const mouthIn = blob('#4a1c1a', .03, .012, .01, 0, .011, .186, head, { noShadow: true, lo: true }); mouthIn.visible = false; P.mouthIn = mouthIn;
+  // teeth and tongue, seen when talking, smiling wide or gasping
+  P.teeth = new THREE.Mesh(new THREE.CylinderGeometry(.026, .026, .009, 18, 1, true, -Math.PI * .45, Math.PI * .9), M('#f2ece0', { rough: .3 })); P.teeth.position.set(0, .016, .166); P.teeth.visible = false; head.add(P.teeth);
+  P.teethLow = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .006, 16, 1, true, -Math.PI * .4, Math.PI * .8), M('#e9e2d4', { rough: .35 })); P.teethLow.position.set(0, .004, .166); P.teethLow.visible = false; head.add(P.teethLow);
+  P.tongue = blob('#c4615e', .02, .007, .016, 0, .004, .176, head, { noShadow: true, lo: true, rough: .5 }); P.tongue.visible = false;
   // hair
   const hairCap = new THREE.Mesh(new THREE.SphereGeometry(.215, 22, 12, 0, Math.PI * 2, 0, Math.PI * .55), M(L.hair, { rough: .8 }));
   hairCap.position.set(0, .12, -.012); hairCap.rotation.x = -.25; hairCap.castShadow = true; head.add(hairCap);
@@ -1508,10 +1521,23 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   if (P.cheeks) P.cheeks.forEach(c => { c.position.y = .082 + cheek * xk * .018; c.scale.set(.042 * (1 + cheek * xk * .25), .022 * (1 + cheek * xk * .5), .02 + cheek * xk * .008); });
   if (P.mouth && xe && xe !== 'chat') {
     const fk = frown ? xk : 0;
-    P.mouth.rotation.z = Math.PI * (1 - (fk > .5 ? 1 : 0)); P.mouth.position.y = fk > .5 ? -.02 : .015;
+    P.mouth.rotation.z = Math.PI * (1 - (fk > .5 ? 1 : 0)); P.mouth.position.y = fk > .5 ? .006 : .0135;
     P.mouth.scale.x *= lerp(mouthX); P.mouth.scale.y *= lerp(mouthY);
     if (oh * xk > .3) { P.mouthIn.visible = true; P.mouthIn.scale.set(.016 + .006 * xk, .02 * xk + .006, .01); P.mouth.scale.y = Math.max(P.mouth.scale.y, 2.2 * xk); }
-  } else if (P.mouth) { P.mouth.rotation.z = Math.PI; P.mouth.position.y = .015; }
+  } else if (P.mouth) { P.mouth.rotation.z = Math.PI; P.mouth.position.y = .0135; }
+  // lips part with the mouth: the lower lip and chin drop, teeth and tongue show inside;
+  // a wide smile shows the top teeth, and the corners lift for smiles and sag when sad
+  if (P.lipLow) {
+    const open = P.mouthIn.visible ? Math.max(0, (P.mouthIn.scale.y - .012) / .02) : 0;
+    const grin = xe === 'happy' ? xk : 0;
+    P.lipLow.position.y = .0035 - open * .012 - grin * .003; P.chin.position.y = -.035 - open * .007;
+    const showT = open > .15 || grin > .5;
+    P.teeth.visible = showT; P.teethLow.visible = open > .35; P.tongue.visible = open > .3;
+    if (showT) { P.teeth.position.y = .016 - grin * .002; P.teethLow.position.y = .004 - open * .01; P.tongue.position.y = .003 - open * .008; }
+    if (grin > .5 && !P.mouthIn.visible) { P.mouthIn.visible = true; P.mouthIn.scale.set(.032 * (1 + grin * .2), .009, .01); P.mouthIn.position.y = .009; } else P.mouthIn.position.y = .011;
+    const cy = .013 + (grin * .009) - ((xe === 'sad' ? xk : 0) * .01) - (xe === 'fierce' ? xk * .004 : 0);
+    P.corners.forEach((c, i) => { c.position.y = cy; c.position.x = (i ? 1 : -1) * (.036 * (1 + grin * .22)); });
+  }
 }
 
 // ---------- Lumen Pod -----------------------------------------------------------
