@@ -10,7 +10,7 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 39;
+export const UPDATE = 40;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -556,6 +556,7 @@ async function trainerBattle(n) {
   // spot! bubble then walk over
   bubble.visible = true; bubble.position.copy(n.rig.root.position).add(V(0, 2.4, 0)); audio.encounter();
   n.rig.root.rotation.y = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z);
+  n.rig.expr = (T.team === 'rival' || /^grunt/.test(n.trainer)) ? 'fierce' : 'surprised'; n.rig.exprT = 2.2;
   await sleep(700); bubble.visible = false;
   const dir = P.pos.clone().sub(n.pos).setY(0); const dist = dir.length(); dir.normalize();
   const stop = n.pos.clone().addScaledVector(dir, Math.max(0, dist - 7.6));
@@ -571,6 +572,9 @@ async function trainerBattle(n) {
 function hideFollower(h) { if (follower) follower.rig.root.visible = !h; }
 async function afterBattle(r, n) {
   const s = S(); mode = 'world'; hideFollower(false);
+  // faces after the battle: the winner smiles, the loser looks down
+  if (r === 'win' || r === 'caught') { player.expr = 'happy'; player.exprT = 3; if (n) { n.rig.expr = 'sad'; n.rig.exprT = 4; } }
+  else if (r === 'lose' && n) { n.rig.expr = 'happy'; n.rig.exprT = 3; }
   if (r === 'lose') {
     healAll(s.team); s.coins = Math.floor(s.coins * .85);
     P.pos.set(s.respawn.x, 0, s.respawn.z); P.heading = Math.PI; camYaw = 0;
@@ -619,7 +623,7 @@ async function wildEncounter(patch) {
   // rustle ahead, then pop out
   const ahead = P.pos.clone().add(V(Math.sin(P.heading) * 3.5, 0, Math.cos(P.heading) * 3.5));
   windU.uRustle.value.set(ahead.x, 0, ahead.z, 1); audio.rustle();
-  await sleep(500); audio.encounter();
+  await sleep(500); audio.encounter(); player.expr = 'surprised'; player.exprT = 1.4;
   $('flash').style.background = '#fff'; $('flash').classList.remove('go', 'hit'); void $('flash').offsetWidth; $('flash').classList.add('go');
   await sleep(350); windU.uRustle.value.w = 0;
   mode = 'battle'; hideFollower(true);

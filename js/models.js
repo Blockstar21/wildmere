@@ -650,8 +650,9 @@ export function buildPerson(look) {
   for (const sx of [-1, 1]) { const lid = new THREE.Mesh(new THREE.SphereGeometry(.041, 16, 8, 0, Math.PI * 2, 0, Math.PI * .42), M(L.skin)); lid.position.set(sx * .07, .132, .162); lid.rotation.set(.25, sx * .2, 0); head.add(lid); }
   const bridge = blob(L.skin, .022, .045, .026, 0, .1, .19, head, { noShadow: true }); bridge.rotation.x = -.25;
   blob(new THREE.Color(L.skin).lerp(new THREE.Color('#c0605a'), .45).getStyle(), .03, .008, .012, 0, .003, .195, head, { noShadow: true });
-  const brow = (s) => { const b = blob(L.hair, .045, .012, .015, s * .075, .19, .185, head); b.rotation.z = s * .1; };
-  brow(-1); brow(1);
+  // brows and cheeks move for expressions (happy, surprised, fierce, sad)
+  P.brows = [-1, 1].map(s => { const bg = new THREE.Group(); bg.position.set(s * .075, .19, .185); bg.userData.s = s; head.add(bg); const b = blob(L.hair, .045, .012, .015, 0, 0, 0, bg); b.rotation.z = s * .1; return bg; });
+  P.cheeks = [-1, 1].map(s => blob(new THREE.Color(L.skin).multiplyScalar(.98).getStyle(), .042, .022, .02, s * .075, .082, .172, head, { noShadow: true, lo: true }));
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(.04, .008, 6, 16, Math.PI), M('#9a4a3a')); mouth.rotation.z = Math.PI; mouth.position.set(0, .015, .19); head.add(mouth); P.mouth = mouth;
   const mouthIn = blob('#5a2420', .03, .012, .01, 0, .012, .188, head, { noShadow: true, lo: true }); mouthIn.visible = false; P.mouthIn = mouthIn;
   // hair
@@ -789,7 +790,28 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   if (extra.wave) { P.arms[1].rotation.z = 2.6 + Math.sin(P.t * 8) * .3; P.arms[1].rotation.x = 0; }
   P.blinkT -= dt; let open = 1;
   if (P.blinkT < 0) { open = .1; if (P.blinkT < -.12) P.blinkT = 2 + Math.random() * 4; }
-  P.eyes.forEach(e => e.scale.y = open);
+  // facial expression: eases in and out so faces never snap
+  if (P.exprT > 0) { P.exprT -= dt; if (P.exprT <= 0) P.expr = null; }
+  const ex = P.expr || (extra.talk ? 'chat' : null);
+  P.exprK = (P.exprK || 0) + ((ex ? 1 : 0) - (P.exprK || 0)) * Math.min(1, dt * 8);
+  if (ex) P.exprShown = ex;
+  const xe = P.exprShown, xk = P.exprK;
+  let eyeY = 1, eyeX = 1, browY = 0, browR = 0, cheek = 0, mouthX = 1, mouthY = 1, frown = false, oh = 0;
+  if (xe === 'happy') { eyeY = .55; cheek = 1; mouthX = 1.25; mouthY = 1.8; browY = .012; }
+  else if (xe === 'surprised') { eyeY = 1.25; eyeX = 1.1; browY = .03; browR = -.1; mouthX = .55; oh = 1; }
+  else if (xe === 'fierce') { eyeY = .7; browY = -.012; browR = .42; mouthX = 1.15; mouthY = .35; }
+  else if (xe === 'sad') { eyeY = .8; browY = .008; browR = -.38; frown = true; mouthX = .9; }
+  else if (xe === 'chat') { browY = .006 + Math.max(0, Math.sin(P.t * 3.1)) * .012; cheek = .4; }
+  const lerp = (v) => 1 + (v - 1) * xk;
+  P.eyes.forEach(e => { e.scale.y = open < 1 ? open : lerp(eyeY); e.scale.x = lerp(eyeX); });
+  if (P.brows) P.brows.forEach(bg => { bg.position.y = .19 + browY * xk; bg.rotation.z = bg.userData.s * browR * xk; });
+  if (P.cheeks) P.cheeks.forEach(c => { c.position.y = .082 + cheek * xk * .018; c.scale.set(.042 * (1 + cheek * xk * .25), .022 * (1 + cheek * xk * .5), .02 + cheek * xk * .008); });
+  if (P.mouth && xe && xe !== 'chat') {
+    const fk = frown ? xk : 0;
+    P.mouth.rotation.z = Math.PI * (1 - (fk > .5 ? 1 : 0)); P.mouth.position.y = fk > .5 ? -.02 : .015;
+    P.mouth.scale.x *= lerp(mouthX); P.mouth.scale.y *= lerp(mouthY);
+    if (oh * xk > .3) { P.mouthIn.visible = true; P.mouthIn.scale.set(.016 + .006 * xk, .02 * xk + .006, .01); P.mouth.scale.y = Math.max(P.mouth.scale.y, 2.2 * xk); }
+  } else if (P.mouth) { P.mouth.rotation.z = Math.PI; P.mouth.position.y = .015; }
 }
 
 // ---------- Lumen Pod -----------------------------------------------------------
