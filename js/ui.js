@@ -49,10 +49,12 @@ export class UI {
   handle(action) {
     if (this.menu) {
       const m = this.menu, n = m.items.length, c = m.cols;
+      // an empty list can only be closed
+      if (!n) { if (action === 'back' || action === 'ok') { this.audio?.back(); this.closeMenu(-1); } return true; }
       const move = (d) => { let i = m.index; for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (!m.items[i].disabled) break; } m.index = i; this.audio?.blip(); this.dirty = true; };
       if (action === 'up') move(-c); else if (action === 'down') move(c);
-      else if (action === 'left') move(c > 1 ? -1 : -1); else if (action === 'right') move(1);
-      else if (action === 'ok') { if (!m.items[m.index].disabled) { this.audio?.confirm(); this.closeMenu(m.index); } }
+      else if (action === 'left') move(-1); else if (action === 'right') move(1);
+      else if (action === 'ok') { if (m.items[m.index] && !m.items[m.index].disabled) { this.audio?.confirm(); this.closeMenu(m.index); } }
       else if (action === 'back' && m.cancel) { this.audio?.back(); this.closeMenu(-1); }
       return true;
     }

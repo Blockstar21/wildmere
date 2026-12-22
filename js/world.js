@@ -243,8 +243,11 @@ function bushGeo(seed) {
 }
 
 // chunked instancing so the camera can skip far chunks
+// small ground clutter (grass, flowers, pebbles) that can be skipped far away, where it's smaller than a pixel
+let SMALL = [];
 function instChunks(scene, geo, mat, items, opts = {}) {
   const CH = 60; const groups = new Map();
+  const triN = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
   for (const it of items) { const k = Math.floor(it.x / CH) + ',' + Math.floor(it.z / CH); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
   const meshes = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
@@ -252,7 +255,7 @@ function instChunks(scene, geo, mat, items, opts = {}) {
     const im = new THREE.InstancedMesh(geo, mat, arr.length);
     arr.forEach((it, i) => { e.set(it.rx || 0, it.ry || 0, it.rz || 0); q.setFromEuler(e); s.set(it.s, it.sy || it.s, it.s); p.set(it.x, it.y, it.z); m4.compose(p, q, s); im.setMatrixAt(i, m4); if (it.c && im.setColorAt) im.setColorAt(i, it.c); });
     im.castShadow = !!opts.cast; im.receiveShadow = !!opts.receive;
-    im.computeBoundingSphere(); scene.add(im); meshes.push(im);
+    im.computeBoundingSphere(); scene.add(im); meshes.push(im); if (triN <= 60) SMALL.push(im);
   }
   return meshes;
 }
@@ -569,6 +572,7 @@ const SPH_CLOUD = new THREE.SphereGeometry(1, 20, 12);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 // ---------- main build ----------------------------------------------------------------
 export function buildWorld(scene, quality = 1) {
+  SMALL = [];
   const W = { colliders: [], npcs: [], signs: [], springs: [], interact: [], update: null };
   const colliders = W.colliders;
 
@@ -986,7 +990,7 @@ export function buildWorld(scene, quality = 1) {
   signAt(36, 106, -Math.PI / 2, 'Glassmere', 'East: the lake', ['East: Glassmere shore. Creatures love the water here.']);
   signAt(20, -120, -Math.PI / 2, 'Rimecrest', 'East: snowy slope', ['East: Rimecrest Slope. Strong creatures live in the snow.']);
 
-  W.height = height; W.patchAt = patchAt; W.bounds = BOUNDS; W.grassMat = grassMat; W.lake = LAKE;
+  W.small = SMALL; W.height = height; W.patchAt = patchAt; W.bounds = BOUNDS; W.grassMat = grassMat; W.lake = LAKE;
   return W;
 }
 

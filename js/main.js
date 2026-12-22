@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { SPECIES, MOVES, ITEMS, TRAINERS, STORY, STARTERS, ZONES, TYPE_COLORS } from './data.js';
 import { buildWorld, resolveCollision, addPerson, TOWNS, PATCHES, windU, height, pathDist, LAKE } from './world.js';
 import { buildCreature, animateCreature, buildPerson, animatePerson, buildPod, setFlash, M } from './models.js';
-import { makeMon, stats, nameOf, healAll } from './mon.js';
+import { makeMon, stats, nameOf, healAll, movesFor, xpForLevel } from './mon.js';
 import { Stage, runBattle } from './battle.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 
-export const UPDATE = 60;
+export const UPDATE = 61;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -259,6 +259,37 @@ function newState(name) {
     flags: {}, beaten: [], crests: [], dex: { seen: [], caught: [] }, playtime: 0, respawn: { x: -8, z: 125.5 }, update: UPDATE,
   };
 }
+// older or damaged saves: fill anything missing with a starting value, never throw anything away
+const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+function fixMon(m) {
+  if (!m || typeof m !== 'object' || !SPECIES[m.sp]) return;
+  if (!fin(m.lvl) || m.lvl < 1) m.lvl = 1; m.lvl = Math.min(60, Math.round(m.lvl));
+  if (!fin(m.xp)) m.xp = xpForLevel(m.lvl);
+  if (!Array.isArray(m.moves)) m.moves = [];
+  m.moves = m.moves.filter(id => MOVES[id]); if (!m.moves.length) m.moves = movesFor(m.sp, m.lvl);
+  const mh = stats(m).maxhp; if (!fin(m.hp)) m.hp = mh; m.hp = Math.max(0, Math.min(mh, Math.round(m.hp)));
+  if (!m.uid) m.uid = 'm' + Math.floor(Math.random() * 1e9);
+}
+function migrate(d) {
+  if (!d || typeof d !== 'object') return null;
+  const base = newState(typeof d.name === 'string' && d.name ? d.name : 'Ranger');
+  for (const k of Object.keys(base)) if (d[k] === undefined || d[k] === null) d[k] = base[k];
+  if (typeof d.name !== 'string') d.name = String(d.name);
+  for (const k of ['team', 'box', 'beaten', 'crests']) if (!Array.isArray(d[k])) d[k] = [];
+  if (typeof d.flags !== 'object' || Array.isArray(d.flags)) d.flags = {};
+  d.bag = Object.assign({}, base.bag, typeof d.bag === 'object' ? d.bag : {});
+  for (const k of Object.keys(d.bag)) if (!fin(d.bag[k]) || d.bag[k] < 0) d.bag[k] = 0;
+  d.dex = Object.assign({ seen: [], caught: [] }, typeof d.dex === 'object' ? d.dex : {});
+  if (!Array.isArray(d.dex.seen)) d.dex.seen = []; if (!Array.isArray(d.dex.caught)) d.dex.caught = [];
+  if (!d.pos || !fin(d.pos.x) || !fin(d.pos.z)) d.pos = base.pos;
+  if (!d.respawn || !fin(d.respawn.x) || !fin(d.respawn.z)) d.respawn = base.respawn;
+  if (!fin(d.coins)) d.coins = base.coins; if (!fin(d.playtime)) d.playtime = 0; if (!fin(d.heading)) d.heading = Math.PI;
+  d.team.forEach(fixMon); d.box.forEach(fixMon);
+  // a creature this version doesn't know stays saved in the Box instead of the team
+  for (let i = d.team.length - 1; i >= 0; i--) if (!d.team[i] || !SPECIES[d.team[i].sp]) d.box.push(d.team.splice(i, 1)[0]);
+  return d;
+}
+const known = (list) => list.filter(m => m && SPECIES[m.sp]);
 let mode = 'title'; let busy = false; let slotN = 1; let lastSave = 0;
 const S = () => G.state;
 
@@ -304,14 +335,14 @@ async function openSlots() {
   audio.init(); goFullscreen();
   show('title', false); show('slots', true);
   $('slotMode').textContent = saves.ready ? (saves.mode === 'account' ? 'Saving to your Claude account' : 'Saving on this device') : 'Connecting to your account...';
-  const list = await saves.list();
+  const list = (await saves.list()).map(d => { try { return migrate(d); } catch (e) { return d; } });
   $('slotMode').textContent = saves.mode === 'account' ? 'Saving to your Claude account' : 'Saving on this device';
   const box = $('slotList'); box.innerHTML = '';
   list.forEach((d, i) => {
     const n = i + 1; const el = document.createElement('div'); el.className = 'slot';
     if (d) {
       const t = Math.floor((d.playtime || 0) / 60); const h = Math.floor(t / 60), mi = t % 60;
-      el.innerHTML = `<div class="sn">Slot ${n}</div><div class="snm">${esc(d.name)}</div><div class="sinfo">${d.crests.length} Crest${d.crests.length === 1 ? '' : 's'} · ${d.dex.caught.length} caught · ${h}h ${mi}m</div><div class="steam">${d.team.map(m => `<span style="background:${TYPE_COLORS[SPECIES[m.sp].types[0]]}">${esc(nameOf(m))} ${m.lvl}</span>`).join('')}</div><div class="sbtns"><button class="go">Continue</button><button class="del">Delete</button></div>`;
+      el.innerHTML = `<div class="sn">Slot ${n}</div><div class="snm">${esc(d.name)}</div><div class="sinfo">${d.crests.length} Crest${d.crests.length === 1 ? '' : 's'} · ${d.dex.caught.length} caught · ${h}h ${mi}m</div><div class="steam">${known(d.team).map(m => `<span style="background:${TYPE_COLORS[SPECIES[m.sp].types[0]]}">${esc(nameOf(m))} ${m.lvl}</span>`).join('')}</div><div class="sbtns"><button class="go">Continue</button><button class="del">Delete</button></div>`;
       el.querySelector('.go').onclick = () => startGame(n, d);
       el.querySelector('.del').onclick = () => confirmBox(`Delete ${d.name}'s journey in slot ${n}? This can't be undone.`, async () => { await saves.remove(n); openSlots(); });
     } else {
@@ -324,8 +355,12 @@ async function openSlots() {
 }
 let slotFocus = 0;
 function focusSlots() { const bs = [...document.querySelectorAll('#slots button')]; bs.forEach((b, i) => b.classList.toggle('kf', i === slotFocus)); }
+let confirmFocus = 0;
+// the highlighted button in the delete box, for controllers and keyboards (drawn only once one is used)
+function markConfirm() { const on = input.usingPad || !input.usingTouch; [['confirmNo', 0], ['confirmYes', 1]].forEach(([id, k]) => { $(id).style.outline = on && confirmFocus === k ? '4px solid #ffd25a' : ''; $(id).style.outlineOffset = '2px'; }); }
 function confirmBox(text, yes) {
   $('confirmText').textContent = text; show('confirm', true);
+  confirmFocus = 0; markConfirm();
   $('confirmYes').onclick = () => { show('confirm', false); yes(); };
   $('confirmNo').onclick = () => show('confirm', false);
 }
@@ -347,9 +382,9 @@ function goFullscreen() {
 }
 
 async function startGame(n, data, name) {
-  slotN = n; G.state = data || newState(name); G.state.slot = n;
+  slotN = n; G.state = data ? migrate(data) : newState(name); G.state.slot = n;
   const s = S();
-  s.flags = s.flags || {}; s.beaten = s.beaten || []; s.crests = s.crests || []; s.box = s.box || []; s.bag = Object.assign({ pod: 0, salve: 0, tonic: 0, glowpod: 0, sprig: 0 }, s.bag);
+  restoreWorld();
   P.pos.set(s.pos.x, 0, s.pos.z); P.heading = s.heading || Math.PI; camYaw = P.heading + Math.PI;
   DAY.t = typeof s.time === 'number' ? s.time : .12;
   show('slots', false); show('hud', true); document.body.classList.add('playing');
@@ -358,6 +393,11 @@ async function startGame(n, data, name) {
   audio.music(musicFor());
   if (!data) await intro();
   else ui.toast(`Welcome back, ${s.name}!`);
+}
+// the world remembers what the player already did (springs the Hush had silenced, and so on)
+function restoreWorld() {
+  const s = S(); const sp = world.springs[2];
+  if (s.flags.hush1 && sp && sp.quiet) { sp.water.material.color.set('#5fe0d0'); sp.water.material.emissive.set('#2ad0c0'); sp.water.material.emissiveIntensity = .7; sp.gem.material.emissive.set('#5fffe0'); sp.gem.material.emissiveIntensity = 1.5; sp.quiet = false; }
 }
 async function intro() {
   busy = true;
@@ -418,6 +458,7 @@ function controlsText() {
 async function teamMenu() {
   for (; ;) {
     const s = S();
+    if (!s.team.length) { await ui.say('Your team is empty for now. Dr. Hazel in Fernhollow has a partner waiting for you.'); return; }
     const i = await ui.choose('Your team', s.team.map(m => ({ label: nameOf(m), sub: `Lv ${m.lvl} · ${m.hp}/${stats(m).maxhp} HP`, bar: m.hp / stats(m).maxhp, color: TYPE_COLORS[SPECIES[m.sp].types[0]] })));
     if (i < 0) return;
     const m = s.team[i]; const st = stats(m);
@@ -581,8 +622,8 @@ async function afterBattle(r, n) {
     if (follower) follower.pos.copy(P.pos);
   }
   if (r === 'win' && n) {
-    s.beaten.push(n.trainer);
-    if (n.trainer === 'bram') {
+    if (!s.beaten.includes(n.trainer)) s.beaten.push(n.trainer);
+    if (n.trainer === 'bram' && !s.crests.includes('cobble')) {
       s.crests.push('cobble'); s.flags.crest1 = true; audio.levelUp();
       await ui.say(['You received the Cobble Crest!', 'Its stone face glows warm in your hand.']);
       await ui.say(['With this Crest, creatures up to level 20 will listen to you anywhere.', 'Seven more Wardens wait across Wildmere. Go find them!'], { who: 'Warden Bram' });
@@ -595,8 +636,7 @@ async function afterBattle(r, n) {
       await ui.say(STORY.afterCrest2, { who: 'Dr. Hazel (field radio)' });
     }
     if (n.trainer === 'grunt1') {
-      s.flags.hush1 = true; const sp = world.springs[2];
-      sp.water.material.color.set('#5fe0d0'); sp.water.material.emissive.set('#2ad0c0'); sp.water.material.emissiveIntensity = .7; sp.gem.material.emissive.set('#5fffe0'); sp.gem.material.emissiveIntensity = 1.5; sp.quiet = false;
+      s.flags.hush1 = true; restoreWorld();
       await ui.say(['The Hush agent ran off into the trees, dropping an empty glass bottle.', 'The Duskwood spring begins to bubble again!']);
     }
     if (n.trainer === 'tavi') {
@@ -669,8 +709,18 @@ async function enterVR() {
     const sess = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
     renderer.xr.setReferenceSpaceType('local-floor'); await renderer.xr.setSession(sess);
     ui.vr = true; ui.dirty = true; player.root.visible = false;
+    if (mode === 'title') vrSlots();
     sess.addEventListener('end', () => { ui.vr = false; ui.panel.visible = false; player.root.visible = true; rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); });
   } catch (e) { ui.toast('Could not start VR here. Open the game in the Quest browser.'); }
+}
+let vrPicking = false;
+async function vrSlots() {
+  if (vrPicking || mode !== 'title') return; vrPicking = true;
+  try {
+    const list = (await saves.list()).map(d => { try { return migrate(d); } catch (e) { return d; } });
+    const i = await ui.choose('Wildmere · choose a save slot', list.map((d, k) => d ? { label: `Slot ${k + 1}: ${d.name}`, right: `${d.crests.length} Crest${d.crests.length === 1 ? '' : 's'}` } : { label: `Slot ${k + 1}: New journey`, right: 'Empty' }));
+    if (i >= 0 && mode === 'title') { show('title', false); show('slots', false); await startGame(i + 1, list[i], list[i] ? undefined : 'Ranger'); }
+  } finally { vrPicking = false; }
 }
 $('vrBtn').onclick = () => { audio.init(); enterVR(); };
 if (navigator.xr && navigator.xr.isSessionSupported) navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (ok) $('vrBtn').classList.remove('hide'); }).catch(() => { });
@@ -903,7 +953,24 @@ function updateNpcs(dt) {
   }
 }
 function titleNav(ev) {
-  if (!$('title').classList.contains('hide')) { if (ev === 'ok') openSlots(); return; }
+  const open = (id) => !$(id).classList.contains('hide');
+  // VR: the title screens are HTML the headset can't show, so slots are picked on the floating panel
+  if (renderer.xr.isPresenting) { if (!vrPicking && (ev === 'ok' || ev === 'menu')) vrSlots(); return; }
+  // pop-up boxes first, so a controller or keyboard can always get through them
+  if (open('confirm')) {
+    if (ev === 'left' || ev === 'right' || ev === 'up' || ev === 'down') confirmFocus = 1 - confirmFocus;
+    if (ev === 'ok') (confirmFocus ? $('confirmYes') : $('confirmNo')).click();
+    if (ev === 'back') $('confirmNo').click();
+    markConfirm(); return;
+  }
+  if (open('namebox')) {
+    if (ev === 'ok') $('nameGo').click();
+    if (ev === 'back') { show('namebox', false); show('slots', true); focusSlots(); }
+    return;
+  }
+  if (open('settings')) { if (ev === 'back' || ev === 'ok') $('setClose').click(); return; }
+  if (open('help')) { if (ev === 'back' || ev === 'ok') $('helpClose').click(); return; }
+  if (open('title')) { if (ev === 'ok') openSlots(); return; }
   if (!$('slots').classList.contains('hide')) {
     const bs = [...document.querySelectorAll('#slots button')];
     if (ev === 'down' || ev === 'right') slotFocus = (slotFocus + 1) % bs.length;
@@ -914,6 +981,7 @@ function titleNav(ev) {
   }
 }
 
+let smallT = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(.05, clock.getDelta());
   windU.uTime.value += dt;
@@ -922,6 +990,8 @@ renderer.setAnimationLoop(() => {
     titleT += dt * .05;
     camWant.pos.set(Math.sin(titleT) * 34, 16, 120 + Math.cos(titleT) * 34); camWant.look.set(0, 2, 120);
     animatePerson(player, dt, 0); player.root.position.set(-16, height(-16, 137), 137);
+    // in VR the title view stands you in Fernhollow instead of under the ground at the map's center
+    if (renderer.xr.isPresenting) rig.position.set(-16, height(-16, 137), 137);
   }
   if (mode === 'battle' && stage.active) { stage.camPose(camWant); } else stage.vrFaced = false;
   if (!renderer.xr.isPresenting) {
@@ -955,6 +1025,8 @@ renderer.setAnimationLoop(() => {
   const focus = mode === 'battle' && stage.active ? stage.allySpot : (mode === 'title' ? V(0, 0, 120) : P.pos);
   sun.position.copy(focus).addScaledVector(LIGHT_DIR, 120); sun.target.position.copy(focus);
   camera.getWorldPosition(tmpV); world.sky.position.copy(tmpV);
+  // far-off grass and flowers are smaller than a pixel and mostly hidden by haze: skip drawing them
+  smallT -= dt; if (smallT < 0 && world.small) { smallT = .3; const lim = quality ? 170 : 130; for (const m of world.small) { const bs = m.boundingSphere; const vis = Math.hypot(bs.center.x - tmpV.x, bs.center.z - tmpV.z) - bs.radius < lim; if (m.visible !== vis) m.visible = vis; } }
   world.horizon.position.set(tmpV.x, 0, tmpV.z);
   world.sunSprite.position.copy(tmpV).addScaledVector(SUN_DIR, 360); starGroup.position.copy(tmpV);
   renderer.render(scene, camera);

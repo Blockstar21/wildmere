@@ -29,8 +29,10 @@ export class Saves {
       const snap = await withTimeout(this.db.doc(this.path(n)).get(), 8000);
       if (!snap) return loc;
       const acc = snap.exists ? snap.data() : null;
-      if (acc && acc.deleted) return null;
-      if (acc && acc.data) { const d = JSON.parse(acc.data); if (!loc || (d.savedAt || 0) >= (loc.savedAt || 0)) return d; }
+      // a slot deleted from the account stays empty, unless this device saved a newer journey there afterwards
+      const d = acc && acc.data ? JSON.parse(acc.data) : null;
+      if (acc && acc.deleted && (!d || (d.savedAt || 0) <= (acc.savedAt || 0))) return loc && (loc.savedAt || 0) > (acc.savedAt || 0) ? loc : null;
+      if (d) { if (!loc || (d.savedAt || 0) >= (loc.savedAt || 0)) return d; }
       return loc;
     } catch (e) { return loc; }
   }
@@ -42,7 +44,7 @@ export class Saves {
     if (this.mode !== 'account') return Promise.resolve('device');
     // one write at a time
     this.busy = this.busy.then(async () => {
-      try { await this.db.doc(this.path(n)).set({ data: json, savedAt: state.savedAt, name: state.name || '', v: 1 }); return 'account'; }
+      try { await this.db.doc(this.path(n)).set({ data: json, savedAt: state.savedAt, name: state.name || '', v: 1, deleted: false }); return 'account'; }
       catch (e) { return 'device'; }
     });
     return this.busy;
