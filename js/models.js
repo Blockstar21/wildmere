@@ -1197,8 +1197,9 @@ function clothMat(src, kind) {
   m.customProgramCacheKey = () => 'cloth1_' + kind; m.userData.cloth = true;
   _clothCache.set(key, m); return m;
 }
+const WATCH = { player: '#3a2a20', hazel: '#2a3a4a', trader: '#6a4a2a', rival: '#222228' };
 export function buildPerson(look) {
-  const L = typeof look === 'string' ? LOOKS[look] : look;
+  const L = typeof look === 'string' ? LOOKS[look] : look; const lookId = typeof look === 'string' ? look : '';
   MID = true;
   const root = new THREE.Group();
   const P = { root, t: Math.random() * 5, blinkT: 2, walk: 0 };
@@ -1368,6 +1369,14 @@ export function buildPerson(look) {
     blob(handC, .02, .038, .02, 0, -.015, .005, thg, { noShadow: true });
     if (!L.gloves) blob(nailC, .009, .011, .004, -s * .004, -.045, -.006, thg, { noShadow: true, tiny: true, rough: .25 });
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(.06, .018, 8, 18), M((L.coat || L.jacket) ? coatC : L.shirt2)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.19; el.add(cuff);
+    // a wristwatch on the left wrist for those who keep to a schedule
+    if (s < 0 && WATCH[lookId] && !L.gloves) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(.05, .008, 6, 20), M(WATCH[lookId], { rough: .55 })); band.rotation.x = Math.PI / 2; band.position.y = -.213; el.add(band);
+      const caseM = M('#c8ccd2', { metal: .8, rough: .25 });
+      const face = new THREE.Mesh(new THREE.CylinderGeometry(.021, .021, .01, 20), caseM); face.rotation.z = Math.PI / 2; face.position.set(s * .052, -.213, 0); el.add(face);
+      const dial = new THREE.Mesh(new THREE.CircleGeometry(.017, 20), M('#f4f1e6', { rough: .3 })); dial.rotation.y = s * Math.PI / 2; dial.position.set(s * .058, -.213, 0); el.add(dial);
+      for (const [len, ang] of [[.011, .5], [.014, 2.2]]) { const hd = new THREE.Mesh(new THREE.CylinderGeometry(.0009, .0009, len, 4), M('#1d1d22')); hd.position.set(s * .0585, -.213 + Math.cos(ang) * len / 2, Math.sin(ang) * len / 2); hd.rotation.x = -ang; el.add(hd); }
+    }
     sh.userData.elbow = el; P.arms.push(sh);
   }
   P.legs = [];
@@ -1493,6 +1502,7 @@ export function buildPerson(look) {
   root.add(contactShadow(.5 * sc, .34));
   MID = false;
   root.userData.rig = P;
+  P.hasWatch = !!(WATCH[lookId] && !L.gloves);
   return P;
 }
 // speed: 0 stand, ~0.5 walk, 1 run
@@ -1543,6 +1553,21 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.head.rotation.y = -sw * .06 * a + (extra.look || 0) + P.lookY;
   P.head.rotation.z = P.tilt;
   P.head.rotation.x = extra.lookAt != null ? -.05 : Math.sin(t * .6 + ph) * .03 * idle;
+  // now and then, standing still: a stretch, rubbing the neck, shading the eyes to look far off,
+  // a glance at the watch, or folding the arms for a while
+  const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null;
+  P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
+  if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross']; if (P.hasWatch) opts.push('watch', 'watch'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'cross' ? 4.5 : P.act === 'watch' ? 2.2 : 2.8; } }
+  if (P.act) {
+    P.actP += dt / P.actLen; if (P.actP >= 1 || busyHands) { P.act = null; }
+    else { const k = Math.min(1, Math.sin(Math.PI * P.actP) * 1.7) * idle, L0 = P.arms[0], R1 = P.arms[1], e0 = L0.userData.elbow, e1 = R1.userData.elbow;
+      if (P.act === 'stretch') { L0.rotation.z -= 2.5 * k; R1.rotation.z += 2.5 * k; e0.rotation.x -= .35 * k; e1.rotation.x -= .35 * k; P.head.rotation.x -= .22 * k; P.hips.rotation.x -= .05 * k; if (P.torso) P.torso.scale.y *= 1 + .03 * k; }
+      else if (P.act === 'neck') { R1.rotation.x -= 2.3 * k; R1.rotation.z += .55 * k; e1.rotation.x -= 1.75 * k; P.head.rotation.x += .14 * k; P.head.rotation.z += .14 * k; }
+      else if (P.act === 'shade') { R1.rotation.x -= 2.05 * k; R1.rotation.z += .15 * k; e1.rotation.x -= 2.0 * k; P.head.rotation.y += .35 * k; P.head.rotation.x -= .06 * k; }
+      else if (P.act === 'watch') { L0.rotation.x -= 1.05 * k; L0.rotation.z += .35 * k; e0.rotation.x -= 1.55 * k; P.head.rotation.x += .32 * k; P.head.rotation.y -= .22 * k; }
+      else if (P.act === 'cross') { L0.rotation.x -= .45 * k; L0.rotation.z += .32 * k; e0.rotation.x -= 1.75 * k; R1.rotation.x -= .55 * k; R1.rotation.z -= .32 * k; e1.rotation.x -= 1.75 * k; }
+    } }
   if (P.mouth) {
     const talk = extra.talk ? Math.max(0, Math.sin(t * 13) * .6 + Math.sin(t * 7.3) * .5) : 0;
     P.mouth.scale.set(1 - talk * .15, 1 + talk * 1.4, 1); P.mouthIn.visible = talk > .2; P.mouthIn.scale.set(.03, .012 + talk * .02, .01);
