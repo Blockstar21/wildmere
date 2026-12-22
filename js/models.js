@@ -704,19 +704,19 @@ export function setOpacity(R, a) {
 
 // ---------- people ------------------------------------------------------------
 export const LOOKS = {
-  player: { skin: '#f1c7a5', hair: '#4a2d1c', shirt: '#2f8f6b', shirt2: '#f4efe4', pants: '#34445e', shoes: '#c94a3a', hat: '#e8eef2', hatBand: '#2f8f6b', bag: '#d9a441' },
-  hazel:  { skin: '#e8b996', hair: '#b6b0a8', shirt: '#f4f4ef', shirt2: '#6aa3c8', pants: '#5b4b3c', shoes: '#3a2a20', coat: true, glasses: true, bun: true },
-  rival:  { skin: '#c98c64', hair: '#1f1a2a', shirt: '#c2413c', shirt2: '#1f1a2a', pants: '#2a2a33', shoes: '#f2f2f2', spiky: true, bag: '#1f1a2a' },
-  camper: { skin: '#f0c19c', hair: '#c47a2c', shirt: '#e0a43a', shirt2: '#5b7a3a', pants: '#5b7a3a', shoes: '#6b4a2a', hat: '#5b7a3a', hatBand: '#e0a43a', bag: '#8b5a2b' },
-  picnic: { skin: '#d9a07a', hair: '#7a3a2a', shirt: '#f28fb0', shirt2: '#ffffff', pants: '#f7e8c8', shoes: '#c94a6a', bun: true, skirt: true },
-  hiker:  { skin: '#e2b08c', hair: '#3a2a1a', shirt: '#8a5a3a', shirt2: '#d9c9a8', pants: '#5a5a48', shoes: '#4a3020', hat: '#a0522d', hatBand: '#3a2a1a', bag: '#5a7a3a', beard: true },
-  grunt:  { skin: '#e9c3a6', hair: '#20202a', shirt: '#2b2a3a', shirt2: '#c9b26a', pants: '#2b2a3a', shoes: '#15151c', hood: '#3b3956', mask: true },
-  warden: { skin: '#a8714f', hair: '#e8e2d6', shirt: '#7a6a52', shirt2: '#c9a66b', pants: '#4b4237', shoes: '#2a221c', coat: '#6b5a44', beard: true, wardenGear: { cape: '#4a3a2c', trim: '#d9b25a', emblem: 'stone' } },
-  mom:    { skin: '#f1c7a5', hair: '#6a3a24', shirt: '#7fb3d5', shirt2: '#ffffff', pants: '#4a5a7a', shoes: '#6a4a3a', bun: true, skirt: true },
-  trader: { skin: '#c9946a', hair: '#2a1c14', shirt: '#d9653a', shirt2: '#f4d38a', pants: '#3a3a4a', shoes: '#2a221c', hat: '#f4d38a', hatBand: '#d9653a' },
-  kid:    { skin: '#f0c9a8', hair: '#e0b04a', shirt: '#5aa0e0', shirt2: '#ffffff', pants: '#e07a5a', shoes: '#ffffff', kid: true },
-  maren:  { skin: '#d9a07a', hair: '#1f3a4a', shirt: '#2a6a9a', shirt2: '#e8f4ff', pants: '#26384a', shoes: '#1f2a33', coat: '#3a7aa8', bun: true, wardenGear: { cape: '#1d4466', trim: '#eaf4fb', emblem: 'ripple' } },
-  elder:  { skin: '#e8bfa0', hair: '#f0f0f0', shirt: '#8a7aa8', shirt2: '#e8e0d0', pants: '#5a5a6a', shoes: '#3a2a20', coat: true, bun: true },
+  player: { skin: '#f1c7a5', eyes: '#5a3a22', hair: '#4a2d1c', shirt: '#2f8f6b', shirt2: '#f4efe4', pants: '#34445e', shoes: '#c94a3a', hat: '#e8eef2', hatBand: '#2f8f6b', bag: '#d9a441' },
+  hazel:  { skin: '#e8b996', eyes: '#5d7a48', hair: '#b6b0a8', shirt: '#f4f4ef', shirt2: '#6aa3c8', pants: '#5b4b3c', shoes: '#3a2a20', coat: true, glasses: true, bun: true },
+  rival:  { skin: '#c98c64', eyes: '#3e5f8f', hair: '#1f1a2a', shirt: '#c2413c', shirt2: '#1f1a2a', pants: '#2a2a33', shoes: '#f2f2f2', spiky: true, bag: '#1f1a2a' },
+  camper: { skin: '#f0c19c', eyes: '#6a5a2a', hair: '#c47a2c', shirt: '#e0a43a', shirt2: '#5b7a3a', pants: '#5b7a3a', shoes: '#6b4a2a', hat: '#5b7a3a', hatBand: '#e0a43a', bag: '#8b5a2b' },
+  picnic: { skin: '#d9a07a', eyes: '#4a6a3a', hair: '#7a3a2a', shirt: '#f28fb0', shirt2: '#ffffff', pants: '#f7e8c8', shoes: '#c94a6a', bun: true, skirt: true },
+  hiker:  { skin: '#e2b08c', eyes: '#3a4a6a', hair: '#3a2a1a', shirt: '#8a5a3a', shirt2: '#d9c9a8', pants: '#5a5a48', shoes: '#4a3020', hat: '#a0522d', hatBand: '#3a2a1a', bag: '#5a7a3a', beard: true },
+  grunt:  { skin: '#e9c3a6', eyes: '#5a4a6a', hair: '#20202a', shirt: '#2b2a3a', shirt2: '#c9b26a', pants: '#2b2a3a', shoes: '#15151c', hood: '#3b3956', mask: true },
+  warden: { skin: '#a8714f', eyes: '#4a6a7a', hair: '#e8e2d6', shirt: '#7a6a52', shirt2: '#c9a66b', pants: '#4b4237', shoes: '#2a221c', coat: '#6b5a44', beard: true, wardenGear: { cape: '#4a3a2c', trim: '#d9b25a', emblem: 'stone' } },
+  mom:    { skin: '#f1c7a5', eyes: '#5a3a22', hair: '#6a3a24', shirt: '#7fb3d5', shirt2: '#ffffff', pants: '#4a5a7a', shoes: '#6a4a3a', bun: true, skirt: true },
+  trader: { skin: '#c9946a', eyes: '#3a2a1a', hair: '#2a1c14', shirt: '#d9653a', shirt2: '#f4d38a', pants: '#3a3a4a', shoes: '#2a221c', hat: '#f4d38a', hatBand: '#d9653a' },
+  kid:    { skin: '#f0c9a8', eyes: '#4a7aa8', hair: '#e0b04a', shirt: '#5aa0e0', shirt2: '#ffffff', pants: '#e07a5a', shoes: '#ffffff', kid: true },
+  maren:  { skin: '#d9a07a', eyes: '#2a7a8a', hair: '#1f3a4a', shirt: '#2a6a9a', shirt2: '#e8f4ff', pants: '#26384a', shoes: '#1f2a33', coat: '#3a7aa8', bun: true, wardenGear: { cape: '#1d4466', trim: '#eaf4fb', emblem: 'ripple' } },
+  elder:  { skin: '#e8bfa0', eyes: '#6a7a8a', hair: '#f0f0f0', shirt: '#8a7aa8', shirt2: '#e8e0d0', pants: '#5a5a6a', shoes: '#3a2a20', coat: true, bun: true },
 };
 
 
@@ -763,6 +763,27 @@ function hairMat(color) {
   };
   m.customProgramCacheKey = () => 'hair1'; m.userData.hair = true; m.userData.rim = true;
   _hairCache.set(color, m); return m;
+}
+// iris: radial streaks, a darker limbal ring at the edge and a lighter collarette near the pupil
+const _irisCache = new Map();
+function irisMat(color) {
+  if (_irisCache.has(color)) return _irisCache.get(color);
+  const m = new THREE.MeshStandardMaterial({ color, roughness: .12 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vIP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vIP = position;');
+    sh.fragmentShader = `varying vec3 vIP;
+      float ih(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+      float in1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(ih(i), ih(i + 1.0), f); }
+      ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { float ang = atan(vIP.y, vIP.x), rr = length(vIP.xy);
+        float streak = 0.5 + 0.25 * sin(ang * 17.0 + 1.7 * sin(ang * 6.0)) + 0.25 * sin(ang * 31.0 + 2.3 * sin(ang * 4.0));
+        float limbal = smoothstep(0.72, 0.98, rr), collar = exp(-pow((rr - 0.5) / 0.1, 2.0));
+        diffuseColor.rgb *= (0.78 + 0.4 * streak) * (1.0 - 0.6 * limbal);
+        diffuseColor.rgb += diffuseColor.rgb * collar * 0.45 + vec3(0.04, 0.035, 0.02) * collar; }
+      #include <lights_physical_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'iris1'; m.userData.noRimSwap = true;
+  _irisCache.set(color, m); return m;
 }
 // cloth: a fine woven grain on clothes that fades out when it is too small to see (no shimmer on phones).
 // kind 0 = cotton plain weave, 1 = denim twill, 2 = wool coat. Uses the mesh's own scaled position so the
@@ -829,7 +850,17 @@ export function buildPerson(look) {
   for (const sx of [-1, 1]) blob('#6a3a2e', .009, .006, .007, sx * .013, .05, .214, head, { noShadow: true, lo: true });
   blob(new THREE.Color(L.skin).multiplyScalar(.9).getStyle(), .028, .008, .01, 0, .027, .2, head, { noShadow: true, lo: true });
   blob(L.skin, .035, .03, .03, 0, .07, .2, head);
-  P.eyes = [eye(head, -.07, .13, .16, .038, '#3a2a1a', -.2), eye(head, .07, .13, .16, .038, '#3a2a1a', .2)];
+  P.eyes = [eye(head, -.07, .13, .16, .038, L.eyes || '#3a2a1a', -.2), eye(head, .07, .13, .16, .038, L.eyes || '#3a2a1a', .2)];
+  // eyes: an iris with fine streaks, a dark outer ring and a lighter inner ring; lashes along the lids
+  for (const e of P.eyes) { const ir = e.children[1]; if (ir) ir.material = irisMat(L.eyes || '#3a2a1a'); }
+  const lashM = M(new THREE.Color(L.hair).multiplyScalar(.45).lerp(new THREE.Color('#120c0a'), .5).getStyle(), { rough: .7 });
+  for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) {
+    const a = (k / 5 - .5) * 1.5, out = (a * sx + .75) / 1.5;
+    const b0 = V3w(sx * .07 + Math.sin(a) * .0397, .132 + (1 - Math.cos(a)) * .012, .1645 + Math.cos(a) * .0385);
+    const tip = b0.clone().add(V3w(Math.sin(a) * .01 + sx * .005 * out, .011 + .004 * out, .006));
+    const midp = b0.clone().lerp(tip, .5).add(V3w(0, -.002, .006));
+    const ls = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(b0, midp, tip), 3, .0022, 3), lashM); ls.castShadow = false; head.add(ls);
+  }
   for (const sx of [-1, 1]) { const lid = new THREE.Mesh(new THREE.SphereGeometry(.041, 16, 8, 0, Math.PI * 2, 0, Math.PI * .42), M(L.skin)); lid.position.set(sx * .07, .132, .162); lid.rotation.set(.25, sx * .2, 0); head.add(lid); }
   const bridge = blob(L.skin, .022, .045, .026, 0, .1, .19, head, { noShadow: true }); bridge.rotation.x = -.25;
   blob(new THREE.Color(L.skin).lerp(new THREE.Color('#c0605a'), .45).getStyle(), .03, .008, .012, 0, .003, .195, head, { noShadow: true });
@@ -953,7 +984,7 @@ export function buildPerson(look) {
   root.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.transparent || m.userData.hair || m.metalness > 0 || m.roughness !== .62) return; const k = clothKinds.get(m.color.getHex()); if (k !== undefined) o.material = clothMat(m, k); });
   const keep = new Set(); for (const v of Object.values(P)) for (const o of [].concat(v)) if (o && o.isObject3D) keep.add(o);
   mergeStatic(root, keep);
-  root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair && !o.material.userData.cloth) o.material = rimShared(o.material); } });
+  root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair && !o.material.userData.cloth && !o.material.userData.noRimSwap) o.material = rimShared(o.material); } });
   root.add(contactShadow(.5 * sc, .34));
   MID = false;
   root.userData.rig = P;
