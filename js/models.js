@@ -793,14 +793,14 @@ export const LOOKS = {
   player: { skin: '#f1c7a5', eyes: '#5a3a22', hair: '#4a2d1c', shirt: '#2f8f6b', shirt2: '#f4efe4', pants: '#34445e', shoes: '#c94a3a', hat: '#e8eef2', hatBand: '#2f8f6b', bag: '#d9a441' },
   hazel:  { skin: '#e8b996', eyes: '#5d7a48', hair: '#b6b0a8', shirt: '#f4f4ef', shirt2: '#6aa3c8', pants: '#5b4b3c', shoes: '#3a2a20', coat: true, glasses: true, bun: true },
   rival:  { skin: '#c98c64', eyes: '#3e5f8f', hair: '#1f1a2a', shirt: '#c2413c', shirt2: '#1f1a2a', pants: '#2a2a33', shoes: '#f2f2f2', spiky: true, bag: '#1f1a2a' },
-  camper: { skin: '#f0c19c', eyes: '#6a5a2a', hair: '#c47a2c', shirt: '#e0a43a', shirt2: '#5b7a3a', pants: '#5b7a3a', shoes: '#6b4a2a', hat: '#5b7a3a', hatBand: '#e0a43a', bag: '#8b5a2b' },
+  camper: { skin: '#f0c19c', freckles: true, eyes: '#6a5a2a', hair: '#c47a2c', shirt: '#e0a43a', shirt2: '#5b7a3a', pants: '#5b7a3a', shoes: '#6b4a2a', hat: '#5b7a3a', hatBand: '#e0a43a', bag: '#8b5a2b' },
   picnic: { skin: '#d9a07a', eyes: '#4a6a3a', hair: '#7a3a2a', shirt: '#f28fb0', shirt2: '#ffffff', pants: '#f7e8c8', shoes: '#c94a6a', bun: true, skirt: true },
   hiker:  { skin: '#e2b08c', eyes: '#3a4a6a', hair: '#3a2a1a', shirt: '#8a5a3a', shirt2: '#d9c9a8', pants: '#5a5a48', shoes: '#4a3020', hat: '#a0522d', hatBand: '#3a2a1a', bag: '#5a7a3a', beard: true },
   grunt:  { skin: '#e9c3a6', eyes: '#5a4a6a', hair: '#20202a', shirt: '#2b2a3a', shirt2: '#c9b26a', pants: '#2b2a3a', shoes: '#15151c', hood: '#3b3956', mask: true, gloves: '#1c1b26' },
   warden: { skin: '#a8714f', eyes: '#4a6a7a', hair: '#e8e2d6', shirt: '#7a6a52', shirt2: '#c9a66b', pants: '#4b4237', shoes: '#2a221c', coat: '#6b5a44', beard: true, wardenGear: { cape: '#4a3a2c', trim: '#d9b25a', emblem: 'stone' } },
   mom:    { skin: '#f1c7a5', eyes: '#5a3a22', hair: '#6a3a24', shirt: '#7fb3d5', shirt2: '#ffffff', pants: '#4a5a7a', shoes: '#6a4a3a', bun: true, skirt: true },
   trader: { skin: '#c9946a', eyes: '#3a2a1a', hair: '#2a1c14', shirt: '#d9653a', shirt2: '#f4d38a', pants: '#3a3a4a', shoes: '#2a221c', hat: '#f4d38a', hatBand: '#d9653a' },
-  kid:    { skin: '#f0c9a8', eyes: '#4a7aa8', hair: '#e0b04a', shirt: '#5aa0e0', shirt2: '#ffffff', pants: '#e07a5a', shoes: '#ffffff', kid: true },
+  kid:    { skin: '#f0c9a8', freckles: true, eyes: '#4a7aa8', hair: '#e0b04a', shirt: '#5aa0e0', shirt2: '#ffffff', pants: '#e07a5a', shoes: '#ffffff', kid: true },
   maren:  { skin: '#d9a07a', eyes: '#2a7a8a', hair: '#1f3a4a', shirt: '#2a6a9a', shirt2: '#e8f4ff', pants: '#26384a', shoes: '#1f2a33', coat: '#3a7aa8', bun: true, wardenGear: { cape: '#1d4466', trim: '#eaf4fb', emblem: 'ripple' } },
   elder:  { skin: '#e8bfa0', eyes: '#6a7a8a', hair: '#f0f0f0', shirt: '#8a7aa8', shirt2: '#e8e0d0', pants: '#5a5a6a', shoes: '#3a2a20', coat: true, bun: true },
 };
@@ -870,6 +870,40 @@ function irisMat(color) {
   };
   m.customProgramCacheKey = () => 'iris1'; m.userData.noRimSwap = true;
   _irisCache.set(color, m); return m;
+}
+// skin: a warm glow where light turns to shadow (light passing through skin), a soft warm rim,
+// gentle colour variation and fine pores that fade when too small to see; optional freckles
+const _skinCache = new Map();
+function skinMat(src, freckles) {
+  const key = src.uuid + (freckles ? 'f' : ''); if (_skinCache.has(key)) return _skinCache.get(key);
+  const m = src.clone();
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vKP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vKP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`);
+    sh.fragmentShader = `varying vec3 vKP;
+      float kh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float kn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(kh(i), kh(i + vec3(1,0,0)), f.x), mix(kh(i + vec3(0,1,0)), kh(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(kh(i + vec3(0,0,1)), kh(i + vec3(1,0,1)), f.x), mix(kh(i + vec3(0,1,1)), kh(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { float blush = kn(vKP * 9.0); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.04, 0.96, 0.95), blush * 0.6);
+        vec3 pp = vKP * 420.0; float fw = length(fwidth(pp)); float pv = 1.0 - smoothstep(0.6, 1.6, fw);
+        diffuseColor.rgb *= 1.0 - kn(pp) * 0.07 * pv;
+        ${freckles ? `float fr = smoothstep(0.78, 0.84, kn(vKP * 140.0)) * (1.0 - smoothstep(0.6, 1.6, length(fwidth(vKP * 140.0))));
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.56, 0.44), fr * 0.7);` : ''}
+        roughnessFactor = 0.55 + 0.1 * kn(vKP * 60.0); }
+      #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
+      #if NUM_DIR_LIGHTS > 0
+      { float nl = dot(normal, directionalLights[0].direction);
+        float band = smoothstep(-0.35, 0.05, nl) * (1.0 - smoothstep(0.05, 0.5, nl));
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.55, 0.16, 0.08) * band * 0.45 * directionalLights[0].color; }
+      #endif
+      { float kr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.5, 0.2, 0.14) * kr * 0.35; }
+      #include <lights_fragment_begin>`);
+  };
+  addRim(m, .14, '1.0, 0.82, 0.72');
+  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : ''); m.userData.noRimSwap = true;
+  _skinCache.set(key, m); return m;
 }
 // cloth: a fine woven grain on clothes that fades out when it is too small to see (no shimmer on phones).
 // kind 0 = cotton plain weave, 1 = denim twill, 2 = wool coat. Uses the mesh's own scaled position so the
@@ -1102,6 +1136,9 @@ export function buildPerson(look) {
   const clothKinds = new Map(); const addK = (c, k) => { if (!c || c === true) return; const h = new THREE.Color(c).getHex(); if (!clothKinds.has(h)) clothKinds.set(h, k); clothKinds.set(new THREE.Color(c).multiplyScalar(.9).getHex(), k); };
   addK(L.coat ? (L.coat === true ? '#f6f4ee' : L.coat) : null, 2); addK(L.pants, L.skirt ? 0 : 1); addK(L.shirt, 0); addK(L.hood, 2);
   root.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.transparent || m.userData.hair || m.metalness > 0 || m.roughness !== .62) return; const k = clothKinds.get(m.color.getHex()); if (k !== undefined) o.material = clothMat(m, k); });
+  // warm living skin on face, ears, neck, arms and hands
+  const skinHex = new THREE.Color(L.skin).getHex();
+  root.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.transparent || m.metalness > 0 || m.userData.noRimSwap || m.userData.cloth || m.userData.hair || m.roughness !== .62 || m.color.getHex() !== skinHex) return; o.material = skinMat(m, !!L.freckles); });
   const keep = new Set(); for (const v of Object.values(P)) for (const o of [].concat(v)) if (o && o.isObject3D) keep.add(o);
   mergeStatic(root, keep);
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair && !o.material.userData.cloth && !o.material.userData.noRimSwap) o.material = rimShared(o.material); } });
