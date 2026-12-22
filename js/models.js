@@ -643,10 +643,28 @@ B.ferret = (c, R) => {
   blob('#3a5068', .05, .04, .04, 0, -.02, .38, head);
   R.eyes = [eye(head, -.12, .06, .19, .07, '#1e3d66', -.4), eye(head, .12, .06, .19, .07, '#1e3d66', .4)];
   R.ears = [blob(c.c, .08, .08, .04, -.18, .2, -.02, head), blob(c.c, .08, .08, .04, .18, .2, -.02, head)];
-  for (let i = 0; i < 4; i++) { const sp = cone('#e8fbff', .05, .16, (i - 1.5) * .07, .26, -.12, head, { emissive: '#bfefff', ei: .4 }); sp.rotation.x = -.6; }
+  // clear ice crystals: a crown on the head, a few along the spine and a cluster at the tail tip
+  const iceM = M('#e4f8ff', { rough: .06, metal: .15, emissive: '#9fdcff', ei: .35, opacity: .82 });
+  const crystal = (parent, x, y, z, rx, rz, h, r) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, 0, rz); parent.add(g);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.1, h * .7, 6), iceM); shaft.position.y = h * .35; g.add(shaft);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(r, h * .4, 6), iceM); tip.position.y = h * .9; g.add(tip); return g; };
+  [[-.1, .24, -.1, -.5, .35, .16], [-.035, .27, -.12, -.6, .1, .22], [.035, .27, -.12, -.6, -.1, .2], [.1, .24, -.1, -.5, -.35, .15]].forEach(([x, y, z, rx, rz, h]) => crystal(head, x, y, z, rx, rz, h, .028));
+  for (let k = 0; k < 3; k++) crystal(body, (k - 1) * .03, .74 - k * .02, .25 - k * .22, -.4, (k - 1) * .3, .14 - k * .02, .022);
   R.legs = legs4(body, c.a, c.c, .17, .4, .34, .07, .16);
+  // long fluffy tail, frosted white toward the tip
   const tail = new THREE.Group(); tail.position.set(0, .55, -.62); body.add(tail); R.tail = tail;
-  chain(c.a, [[0, 0, 0], [0, .1, -.3], [0, .3, -.5], [0, .55, -.48]], .12, .17, tail, { grad: [.65, c.b, { emissive: '#a9e6ff', ei: .5 }] });
+  const tcv = new THREE.CatmullRomCurve3([V3w(0, 0, 0), V3w(0, .1, -.3), V3w(0, .3, -.5), V3w(0, .55, -.48)]);
+  const NS = 30, NR = 14, tfr = tcv.computeFrenetFrames(NS, false), tp = [], tcl = [], ti = [], cA = new THREE.Color(c.a), cB = new THREE.Color(c.b).lerp(new THREE.Color('#ffffff'), .3), tt = new THREE.Color();
+  for (let i = 0; i <= NS; i++) { const u = i / NS, q0 = tcv.getPointAt(u), r = .1 + .08 * Math.sin(Math.PI * Math.min(1, u * 1.1)) + .03 * u; tt.copy(cA).lerp(cB, THREE.MathUtils.smoothstep(u, .55, .85));
+    for (let j = 0; j <= NR; j++) { const ph = j / NR * Math.PI * 2, tf = 1 + .07 * Math.sin(ph * 6 + u * 24) * u, q = q0.clone().addScaledVector(tfr.normals[i], Math.cos(ph) * r * tf).addScaledVector(tfr.binormals[i], Math.sin(ph) * r * tf);
+      tp.push(q.x, q.y, q.z); const k = .93 + .09 * Math.sin(ph * 7 + u * 29); tcl.push(Math.min(1, tt.r * k), Math.min(1, tt.g * k), Math.min(1, tt.b * k)); } }
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NR; j++) { const p0 = i * (NR + 1) + j, p1 = p0 + NR + 1; ti.push(p0, p1, p0 + 1, p1, p1 + 1, p0 + 1); }
+  const tgeo = new THREE.BufferGeometry(); tgeo.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tgeo.setAttribute('color', new THREE.Float32BufferAttribute(tcl, 3)); tgeo.setIndex(ti); tgeo.computeVertexNormals();
+  const tm = new THREE.Mesh(tgeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 })); tm.castShadow = true; tail.add(tm);
+  for (let k = 0; k < 3; k++) crystal(tail, (k - 1) * .04, .62, -.46 + (k % 2) * .03, -.3 + k * .15, (k - 1) * .5, .12, .02);
+  // a little puff of cold breath now and then
+  const br = blob('#f4fbff', .06, .06, .06, 0, -.04, .44, head, { opacity: .35, noShadow: true, tiny: false, lo: true, emissive: '#dff4ff', ei: .3 }); br.visible = false; R.breath = br;
+  R.frost = [c.a, c.b];
   R.height = 1.25;
 };
 B.boar = (c, R) => {
@@ -746,6 +764,22 @@ export function buildCreature(spId) {
       { float jf = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.2); totalEmissiveRadiance += vec3(${cg.r.toFixed(3)}, ${cg.g.toFixed(3)}, ${cg.b.toFixed(3)}) * jf * 1.4; diffuseColor.a = mix(diffuseColor.a * 0.7, 1.0, jf); }
       #include <lights_fragment_begin>`); };
     m.customProgramCacheKey = () => 'jelly1'; });
+  // frosted fur: cool blue at the edges and tiny ice glints that twinkle as the view changes
+  if (R.frost) { const hs = R.frost.map(h => new THREE.Color(h).getHex());
+    root.traverse(o => { if (!o.isMesh || o.userData.isShadow) return; const m = o.material; if (!m.color || !hs.includes(m.color.getHex()) || m.transparent) return;
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r);
+        shd.vertexShader = 'varying vec3 vFR;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFR = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));');
+        shd.fragmentShader = `varying vec3 vFR;
+        float fr3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        ` + shd.fragmentShader.replace('#include <lights_fragment_begin>', `
+        { vec3 q = vFR * 34.0; vec3 id = floor(q); float h = fr3(id); vec3 f = fract(q) - 0.5;
+          float tw = fr3(id + floor(normalize(vViewPosition) * 6.0));
+          float glint = step(0.93, h) * step(0.5, tw) * smoothstep(0.2, 0.04, length(f));
+          float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.5);
+          totalEmissiveRadiance += vec3(0.8, 0.93, 1.0) * glint * 1.1 + vec3(0.45, 0.7, 1.0) * edge * 0.3; }
+        #include <lights_fragment_begin>`); };
+      const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_frost1'; }); }
   // sleek wet fur: fur lies in streaks along the body, a glossy sheen and tiny water droplets that glint
   if (R.sleek) { const hs = R.sleek.map(h => new THREE.Color(h).getHex());
     root.traverse(o => { if (!o.isMesh || o.userData.isShadow) return; const m = o.material; if (!m.color || !hs.includes(m.color.getHex()) || m.transparent) return;
@@ -838,6 +872,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.tail) { R.tail.rotation.y = Math.sin(t * (moving ? 9 : 2.6)) * .35; R.tail.rotation.x = Math.sin(t * 1.7) * .08; }
   R.wings.forEach((w, i) => { const s = i ? 1 : -1; w.rotation.z = s * (R.fly ? Math.sin(t * 9) * .55 : (moving ? Math.sin(t * 14) * .4 : Math.sin(t * 2) * .05)); });
   if (R.flame) { const f = 1 + Math.sin(t * 17) * .12 + Math.sin(t * 29) * .06; R.flame.scale.set(1 / f, f, 1 / f); }
+  if (R.breath) { const ph = (t * .35) % 1; const on = ph < .3; R.breath.visible = on; if (on) { const k = ph / .3; R.breath.position.set(0, -.04 - k * .03, .44 + k * .25); R.breath.scale.setScalar(.04 + k * .12); R.breath.material.opacity = .35 * (1 - k); } }
   if (R.flameU) R.flameU.forEach(fl => { const u = fl.material.uniforms; if (u && u.uT) u.uT.value = t + fl.rotation.y; });
   if (R.embers) R.embers.forEach((em, k) => { const ph = (t * .45 + em.userData.ph) % 1; em.position.set(Math.sin(t * 2 + k * 2.1) * .07 * ph, .95 + ph * .55, -.2 + Math.cos(t * 1.7 + k) * .05 * ph); em.scale.setScalar(.018 * (1 - ph) + .002); });
   if (R.tendrils) R.tendrils.forEach(g => { g.userData.segs.forEach((s, j) => { s.position.x += Math.sin(t * 3 + g.userData.phase + j * .5) * .0015; }); g.rotation.y = Math.sin(t * .9) * .2; });
