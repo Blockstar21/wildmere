@@ -377,6 +377,23 @@ B.jelly = (c, R) => {
   }
   R.height = 1.7;
 };
+// a splayed webbed foot: toes fanned forward with round sticky pads and thin webbing between them
+function webFoot(parent, col, webCol, x, y, z, s, size, n = 4) {
+  const f = new THREE.Group(); f.position.set(x, y, z); parent.add(f);
+  const tips = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i - (n - 1) / 2) * .42 + s * .12, L = size * (i === 1 || i === 2 ? 1 : .82);
+    const tx = Math.sin(a) * L, tz = Math.cos(a) * L; tips.push([tx, tz]);
+    const t = cap(col, size * .09, L * .8, tx / 2, 0, tz / 2, f); t.rotation.set(Math.PI / 2, 0, -a); t.castShadow = false;
+    blob(webCol, size * .16, size * .1, size * .16, tx, size * .01, tz, f, { lo: true, noShadow: true, rough: .35 });
+  }
+  const pos = []; for (let i = 0; i < tips.length - 1; i++) { const [ax, az] = tips[i], [bx, bz] = tips[i + 1];
+    pos.push(0, -size * .02, 0, ax * .86, -size * .02, az * .86, (ax + bx) * .36, -size * .02, (az + bz) * .36);
+    pos.push(0, -size * .02, 0, (ax + bx) * .36, -size * .02, (az + bz) * .36, bx * .86, -size * .02, bz * .86); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const web = new THREE.Mesh(g, M(webCol, { side: THREE.DoubleSide, rough: .4 })); web.castShadow = false; f.add(web);
+  return f;
+}
 B.frog = (c, R) => {
   const body = R.body;
   blob(c.a, .46, .36, .46, 0, .46, 0, body);
@@ -385,16 +402,33 @@ B.frog = (c, R) => {
   const head = new THREE.Group(); head.position.set(0, .78, .2); body.add(head); R.head = head;
   blob(c.a, .38, .24, .32, 0, 0, 0, head);
   R.eyes = [];
-  for (const s of [-1, 1]) { blob(c.a, .14, .13, .14, s * .2, .2, .05, head); R.eyes.push(eye(head, s * .2, .23, .14, .085, '#c98a00', s * .25)); }
+  for (const s of [-1, 1]) {
+    blob(c.a, .14, .13, .14, s * .2, .2, .05, head);
+    const e = eye(head, s * .2, .23, .14, .085, '#c98a00', s * .25); R.eyes.push(e);
+    const pupil = e.children[2]; if (pupil) pupil.scale.set(pupil.scale.x * 1.55, pupil.scale.y * .5, pupil.scale.z); // wide sideways pupil
+    // round eardrum behind each eye
+    const ear = new THREE.Group(); ear.position.set(s * .33, .07, -.1); ear.rotation.y = s * 1.25; head.add(ear);
+    blob(new THREE.Color(c.a).multiplyScalar(.8).getStyle(), .055, .055, .012, 0, 0, 0, ear, { rough: .3, noShadow: true, lo: true });
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(.058, .01, 6, 20), M(new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .2).getStyle())); ear.add(rim);
+    blob('#10201a', .018, .012, .01, s * .07, .07, .3, head, { noShadow: true, lo: true }); // nostril
+  }
   const smile = new THREE.Mesh(new THREE.TorusGeometry(.18, .015, 8, 30, Math.PI), M('#1e4a40')); smile.rotation.z = Math.PI; smile.position.set(0, -.02, .3); head.add(smile);
-  for (let i = 0; i < 6; i++) blob(c.c, .05, .02, .05, Math.sin(i * 2) * .3, .86 + (i % 2) * .05, -.15 + i * .05, body, { lo: true });
+  // two soft ridges running down the back, and a few small warts
+  const ridgeCol = new THREE.Color(c.a).lerp(new THREE.Color(c.c), .5).getStyle();
+  for (const s of [-1, 1]) { const rg = cap(ridgeCol, .025, .42, s * .2, .78, -.06, body); rg.rotation.set(Math.PI / 2 - .5, 0, s * .1); rg.castShadow = false; }
+  for (let i = 0; i < 6; i++) blob(c.c, .035, .015, .035, Math.sin(i * 2) * .3, .84 + (i % 2) * .04, -.15 + i * .05, body, { lo: true });
   R.legs = [];
   for (const s of [-1, 1]) {
     const l = new THREE.Group(); l.position.set(s * .38, .22, -.12); body.add(l);
-    blob(c.a, .2, .16, .28, 0, 0, 0, l); blob(c.c, .14, .04, .2, s * .05, -.16, .14, l); R.legs.push(l);
-    const f = new THREE.Group(); f.position.set(s * .22, .18, .3); body.add(f); blob(c.c, .1, .04, .12, 0, -.08, .04, f);
+    blob(c.a, .2, .16, .28, 0, 0, 0, l); // thigh
+    const shin = cap(c.a, .07, .22, s * .06, -.08, .14, l); shin.rotation.x = Math.PI / 2 - .3;
+    webFoot(l, c.a, c.c, s * .08, -.19, .22, s, .2, 5);
+    R.legs.push(l);
+    const f = new THREE.Group(); f.position.set(s * .22, .18, .3); body.add(f);
+    cap(c.a, .05, .1, 0, -.02, 0, f);
+    webFoot(f, c.a, c.c, 0, -.13, .02, s, .12, 4);
   }
-  R.hop = true; R.height = 1.15;
+  R.wet = c.a; R.hop = true; R.height = 1.15;
 };
 B.wisp = (c, R) => {
   const body = R.body; R.fly = true;
@@ -530,6 +564,27 @@ export function buildCreature(spId) {
           diffuseColor.rgb *= (0.62 + 0.38 * seam) * (0.93 + 0.14 * cid.x); roughnessFactor = mix(roughnessFactor, 0.45, seam * 0.4); }
         #include <lights_physical_fragment>`); };
       const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_scale1'; }); }
+  // wet skin: glossy, with darker irregular blotches and tiny bumps
+  if (R.wet) { const wh = new THREE.Color(R.wet).getHex();
+    root.traverse(o => { if (!o.isMesh || o.userData.isShadow) return; const m = o.material; if (!m.color || m.color.getHex() !== wh) return;
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r);
+        shd.vertexShader = 'varying vec3 vWS;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWS = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));');
+        shd.fragmentShader = `varying vec3 vWS;
+        float wh3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float wn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(wh3(i), wh3(i + vec3(1,0,0)), f.x), mix(wh3(i + vec3(0,1,0)), wh3(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(wh3(i + vec3(0,0,1)), wh3(i + vec3(1,0,1)), f.x), mix(wh3(i + vec3(0,1,1)), wh3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        ` + shd.fragmentShader.replace('#include <lights_physical_fragment>', `
+        { float bl = wn3(vWS * 7.0) * 0.65 + wn3(vWS * 16.0) * 0.35; float spot = smoothstep(0.6, 0.66, bl);
+          float bump = wn3(vWS * 70.0);
+          diffuseColor.rgb *= mix(1.0, 0.5, spot) * (0.92 + 0.12 * bump);
+          roughnessFactor = 0.22 + 0.14 * bump; }
+        #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
+        { float wv = inverseTransformDirection(normal, viewMatrix).y; vec3 hv = normalize(normalize(vViewPosition) + vec3(0.3, 0.8, 0.4));
+          totalEmissiveRadiance += vec3(0.85, 0.95, 1.0) * pow(max(dot(normal, hv), 0.0), 40.0) * 0.35 * smoothstep(-0.2, 0.6, wv); }
+        #include <lights_fragment_begin>`); };
+      const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_wet1'; }); }
   const sh = contactShadow(R.fly ? .45 : .62, R.fly ? .22 : .38); root.add(sh); R.shadow = sh;
   if (sp.size) sh.scale.multiplyScalar(sp.size);
   root.userData.rig = R;
