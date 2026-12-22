@@ -1010,6 +1010,27 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.motes) R.motes.forEach((m, k) => { const ph = (t * .22 + m.userData.ph) % 1; const a = k * 2.4 + t * .5; m.position.set(Math.sin(a) * (.45 + .2 * ph), .45 + ph * 1.5, Math.cos(a) * (.45 + .2 * ph) - .1); m.scale.setScalar(.016 * (1 - ph * .85)); });
   if (R.tails) R.tails.forEach((g, i) => { g.rotation.y = Math.sin(t * 2 + i) * .3; });
   if (R.leaves) R.leaves.forEach((l, i) => { l.rotation.x = Math.sin(t * 2 + i) * .15; });
+  // idle habits when standing about: sniffing the ground, a full-body shake, a big yawn, perking up
+  // at a sound, a play-bow stretch, a quick scratch with a back foot, or a little loop in the air
+  R.actT = (R.actT ?? (5 + Math.random() * 8)) - dt;
+  if (!R.act && R.actT < 0) { R.actT = 8 + Math.random() * 9;
+    if (state === 'idle' && !R.mood) { const o = ['sniff', 'yawn', 'perk'];
+      if (R.fly) o.push('loop', 'loop'); else { o.push('shake'); if (R.legs.length >= 4) o.push('bow', 'scratch'); else if (R.legs.length >= 2) o.push('bow'); }
+      R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { sniff: 2.4, yawn: 2.2, perk: 2.6, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6 }[R.act]; } }
+  let actK = 0; if (!R.fly) b.rotation.z = 0; if (R.slide) b.rotation.x = 0;
+  if (R.act) { R.actP += dt / R.actLen;
+    if (R.actP >= 1 || state !== 'idle' || R.mood) R.act = null;
+    else { actK = Math.min(1, Math.sin(Math.PI * R.actP) * 1.8); const a = R.act, h = R.head;
+      if (a === 'sniff') { if (h) { h.rotation.x += .5 * actK; h.rotation.y += Math.sin(t * 6) * .12 * actK; } if (!R.fly) b.rotation.x += .1 * actK; if (R.nose) R.nose.scale.y *= 1 - Math.max(0, Math.sin(t * 40)) * .12 * actK; }
+      else if (a === 'yawn') { if (h) h.rotation.x -= .38 * actK; if (R.mouth) { R.mouth.scale.y = 1 + 3 * actK; R.mouth.scale.x = 1 - .2 * actK; } }
+      else if (a === 'perk') { if (h) { h.rotation.y = (R.perkY ?? (R.perkY = (Math.random() < .5 ? -1 : 1) * .7)) * actK + h.rotation.y * (1 - actK); h.rotation.x -= .12 * actK; } R.ears.forEach(e => { e.rotation.x = -.2 * actK; }); if (R.tail) R.tail.rotation.y *= 1 - actK; }
+      else if (a === 'shake') { const sh = Math.sin(t * 34) * actK; b.rotation.z = sh * .16; if (h) h.rotation.z += sh * .25; R.ears.forEach((e, i) => { e.rotation.z = (e.userData.z0 ?? (e.userData.z0 = e.rotation.z)) + sh * .35 * (i ? 1 : -1); }); if (R.tail) R.tail.rotation.y += sh * .5; }
+      else if (a === 'bow') { b.rotation.x += .2 * actK; b.position.y -= .04 * actK; if (R.legs.length >= 4) { R.legs[0].rotation.x = -.5 * actK; R.legs[1].rotation.x = -.5 * actK; } if (R.tail) R.tail.rotation.x -= .4 * actK; if (h) h.rotation.x -= .15 * actK; }
+      else if (a === 'scratch') { const leg = R.legs[R.legs.length - 1]; leg.rotation.x = -.9 * actK + Math.sin(t * 28) * .35 * actK; if (h) { h.rotation.z += .35 * actK; h.rotation.y += .3 * actK; } b.rotation.z += .08 * actK; }
+      else if (a === 'loop') { b.rotation.y = R.actP * Math.PI * 2; b.position.y += Math.sin(R.actP * Math.PI) * .25; }
+    }
+    if (!R.act) { R.perkY = null; if (R.fly) b.rotation.y = 0; R.ears.forEach(e => { if (e.userData.z0 !== undefined) e.rotation.z = e.userData.z0; }); }
+  }
   // blink
   R.blinkT -= dt;
   let open = 1;
@@ -1019,10 +1040,11 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   const md = R.mood, mk = Math.min(1, (R.moodT || 0) * 4);
   let ey = open, ex = 1;
   if (md === 'hurt') { ey = .12; ex = 1.15; } else if (md === 'fierce') ey = Math.min(open, .6); else if (state === 'happy') ey = Math.min(open, .3);
+  else if (R.act === 'yawn') ey = Math.min(open, 1 - .85 * actK); else if (R.act === 'perk') ey = Math.min(open * 1.15, 1 + .15 * actK);
   R.eyes.forEach(e => { e.scale.y = ey; e.scale.x = ex; });
   if (R.brows) R.brows.forEach(bw => { const on = md === 'fierce' || md === 'hurt'; bw.visible = on; if (on) { bw.rotation.z = bw.userData.side * (md === 'fierce' ? -.5 : .45); bw.scale.setScalar(.6 + .4 * mk); } });
   if (R.head && md === 'hurt') R.head.rotation.x -= .3 * mk;
-  if (R.mouth) { R.mouth.scale.y = md === 'hurt' ? 2.6 : md === 'fierce' ? .55 : state === 'happy' ? 2.2 : 1 + Math.max(0, Math.sin(t * 1.3)) * .25; R.mouth.scale.x = md === 'hurt' ? .75 : md === 'fierce' ? 1.2 : 1; }
+  if (R.mouth && !(R.act === 'yawn' && !md)) { R.mouth.scale.y = md === 'hurt' ? 2.6 : md === 'fierce' ? .55 : state === 'happy' ? 2.2 : 1 + Math.max(0, Math.sin(t * 1.3)) * .25; R.mouth.scale.x = md === 'hurt' ? .75 : md === 'fierce' ? 1.2 : 1; }
 }
 
 export function setFlash(R, amount, color = '#ffffff') {
