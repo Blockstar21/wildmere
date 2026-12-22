@@ -670,11 +670,11 @@ export const LOOKS = {
   picnic: { skin: '#d9a07a', hair: '#7a3a2a', shirt: '#f28fb0', shirt2: '#ffffff', pants: '#f7e8c8', shoes: '#c94a6a', bun: true, skirt: true },
   hiker:  { skin: '#e2b08c', hair: '#3a2a1a', shirt: '#8a5a3a', shirt2: '#d9c9a8', pants: '#5a5a48', shoes: '#4a3020', hat: '#a0522d', hatBand: '#3a2a1a', bag: '#5a7a3a', beard: true },
   grunt:  { skin: '#e9c3a6', hair: '#20202a', shirt: '#2b2a3a', shirt2: '#c9b26a', pants: '#2b2a3a', shoes: '#15151c', hood: '#3b3956', mask: true },
-  warden: { skin: '#a8714f', hair: '#e8e2d6', shirt: '#7a6a52', shirt2: '#c9a66b', pants: '#4b4237', shoes: '#2a221c', coat: true, beard: true },
+  warden: { skin: '#a8714f', hair: '#e8e2d6', shirt: '#7a6a52', shirt2: '#c9a66b', pants: '#4b4237', shoes: '#2a221c', coat: '#6b5a44', beard: true, wardenGear: { cape: '#4a3a2c', trim: '#d9b25a', emblem: 'stone' } },
   mom:    { skin: '#f1c7a5', hair: '#6a3a24', shirt: '#7fb3d5', shirt2: '#ffffff', pants: '#4a5a7a', shoes: '#6a4a3a', bun: true, skirt: true },
   trader: { skin: '#c9946a', hair: '#2a1c14', shirt: '#d9653a', shirt2: '#f4d38a', pants: '#3a3a4a', shoes: '#2a221c', hat: '#f4d38a', hatBand: '#d9653a' },
   kid:    { skin: '#f0c9a8', hair: '#e0b04a', shirt: '#5aa0e0', shirt2: '#ffffff', pants: '#e07a5a', shoes: '#ffffff', kid: true },
-  maren:  { skin: '#d9a07a', hair: '#1f3a4a', shirt: '#2a6a9a', shirt2: '#e8f4ff', pants: '#26384a', shoes: '#1f2a33', coat: '#3a7aa8', bun: true },
+  maren:  { skin: '#d9a07a', hair: '#1f3a4a', shirt: '#2a6a9a', shirt2: '#e8f4ff', pants: '#26384a', shoes: '#1f2a33', coat: '#3a7aa8', bun: true, wardenGear: { cape: '#1d4466', trim: '#eaf4fb', emblem: 'ripple' } },
   elder:  { skin: '#e8bfa0', hair: '#f0f0f0', shirt: '#8a7aa8', shirt2: '#e8e0d0', pants: '#5a5a6a', shoes: '#3a2a20', coat: true, bun: true },
 };
 
@@ -773,7 +773,8 @@ export function buildPerson(look) {
   const torso = new THREE.Mesh(torsoG, M(L.shirt)); torso.scale.z = .72; torso.castShadow = true; hips.add(torso); P.torso = torso;
   const chest = new THREE.Group(); chest.position.y = .5; hips.add(chest); P.chest = chest;
   blob(L.shirt2, .2, .08, .09, 0, .1, .1, chest);
-  if (L.coat) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.27, .34, .62, 26, 1, true), M(L.coat === true ? '#f6f4ee' : L.coat, { side: THREE.DoubleSide })); c.scale.z = .78; c.position.y = .02; c.castShadow = true; hips.add(c); }
+  const coatC = L.coat === true ? '#f6f4ee' : L.coat;
+  if (L.coat) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.27, .34, .62, 26, 1, true), M(coatC, { side: THREE.DoubleSide })); c.scale.z = .78; c.position.y = .02; c.castShadow = true; hips.add(c); }
   if (L.skirt) { const s = new THREE.Mesh(new THREE.ConeGeometry(.34, .36, 26, 1, true), M(L.pants, { side: THREE.DoubleSide })); s.position.y = -.05; s.scale.z = .8; s.castShadow = true; hips.add(s); }
   if (L.bag) { blob(L.bag, .18, .22, .1, 0, .4, -.2, hips); blob(L.bag, .14, .06, .08, 0, .28, -.27, hips); }
   if (L.mask || L.hood) { blob(L.hood || L.shirt, .26, .1, .2, 0, .64, -.05, hips); }
@@ -819,7 +820,7 @@ export function buildPerson(look) {
     const band = new THREE.Mesh(new THREE.TorusGeometry(.215, .018, 8, 32), M(L.hatBand || L.shirt)); band.rotation.x = Math.PI / 2; band.position.y = .19; head.add(band);
   }
   // finer details: collar, buttons, belt, straps, cheeks, bangs
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(.12, .035, 10, 24), M(L.coat ? '#f6f4ee' : L.shirt2)); collar.rotation.x = Math.PI / 2; collar.position.y = .655; collar.scale.set(1, .8, 1); hips.add(collar);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(.12, .035, 10, 24), M(L.coat ? coatC : L.shirt2)); collar.rotation.x = Math.PI / 2; collar.position.y = .655; collar.scale.set(1, .8, 1); hips.add(collar);
   if (!L.coat) for (let i = 0; i < 3; i++) blob(L.shirt2, .018, .018, .012, 0, .2 + i * .12, .17 + (i === 2 ? -.005 : 0), hips, { noShadow: true });
   else { for (const sx of [-1, 1]) { const lp = blob('#e8e4da', .05, .16, .02, sx * .07, .5, .19, hips, { noShadow: true }); lp.rotation.z = sx * .35; } }
   if (!L.skirt) {
@@ -835,10 +836,10 @@ export function buildPerson(look) {
   for (const s of [-1, 1]) {
     const sh = new THREE.Group(); sh.position.set(s * .29, .6, 0); hips.add(sh);
     blob(L.shirt, .09, .08, .09, 0, 0, 0, sh);
-    cap(L.coat ? '#f6f4ee' : L.shirt, .065, .2, 0, -.14, 0, sh);
-    for (let k = 0; k < 2; k++) { const sf = new THREE.Mesh(new THREE.TorusGeometry(.066, .011, 6, 18), M(new THREE.Color(L.coat ? '#f6f4ee' : L.shirt).multiplyScalar(.9).getStyle())); sf.rotation.set(Math.PI / 2 + (k ? .3 : -.25), 0, k * 1.1); sf.position.y = -.19 - k * .04; sh.add(sf); }
+    cap(L.coat ? coatC : L.shirt, .065, .2, 0, -.14, 0, sh);
+    for (let k = 0; k < 2; k++) { const sf = new THREE.Mesh(new THREE.TorusGeometry(.066, .011, 6, 18), M(new THREE.Color(L.coat ? coatC : L.shirt).multiplyScalar(.9).getStyle())); sf.rotation.set(Math.PI / 2 + (k ? .3 : -.25), 0, k * 1.1); sf.position.y = -.19 - k * .04; sh.add(sf); }
     const el = new THREE.Group(); el.position.y = -.27; sh.add(el);
-    blob(L.coat ? '#f6f4ee' : L.shirt, .066, .066, .066, 0, 0, 0, el, { lo: true });
+    blob(L.coat ? coatC : L.shirt, .066, .066, .066, 0, 0, 0, el, { lo: true });
     cap(L.skin, .055, .18, 0, -.11, 0, el);
     blob(L.skin, .055, .06, .036, 0, -.24, .01, el);
     for (let f = 0; f < 4; f++) {
@@ -847,7 +848,7 @@ export function buildPerson(look) {
       const tip = cap(L.skin, .0105, .02, 0, -.045, .006, fg); tip.rotation.x = .5;
     }
     const th = blob(L.skin, .02, .038, .02, -s * .047, -.235, .035, el, { noShadow: true }); th.rotation.z = s * .55;
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(.06, .018, 8, 18), M(L.coat ? '#f6f4ee' : L.shirt2)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.19; el.add(cuff);
+    const cuff = new THREE.Mesh(new THREE.TorusGeometry(.06, .018, 8, 18), M(L.coat ? coatC : L.shirt2)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.19; el.add(cuff);
     sh.userData.elbow = el; P.arms.push(sh);
   }
   P.legs = [];
@@ -873,6 +874,34 @@ export function buildPerson(look) {
     // soft folds where the trousers bunch above the shoe and behind the knee
     if (!L.skirt) for (let k = 0; k < 2; k++) { const fo = new THREE.Mesh(new THREE.TorusGeometry(.071 - k * .002, .011, 6, 18), M(new THREE.Color(L.pants).multiplyScalar(.9).getStyle())); fo.rotation.set(Math.PI / 2 + (k ? .25 : -.2), 0, k * .8); fo.position.set(0, -.26 - k * .035, 0); kn.add(fo); }
     hp.userData.knee = kn; P.legs.push(hp);
+  }
+  // Warden outfit: a short shoulder cape with a trimmed hem, a sash across the chest with their Crest
+  // medallion, and leather bracers on the forearms
+  if (L.wardenGear) {
+    const W = L.wardenGear, ts = Math.PI * .62, tl = Math.PI * .76;
+    const cape = new THREE.Group(); cape.position.y = .65; hips.add(cape); P.cape = cape;
+    const cg = new THREE.CylinderGeometry(.25, .38, .66, 30, 6, true, ts, tl), cp = cg.attributes.position;
+    for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i), z = cp.getZ(i), th = Math.atan2(x, z), low = (.33 - y) / .66, k = 1 + Math.sin(th * 9) * .045 * low * low;
+      cp.setXYZ(i, x * k, y - Math.abs(Math.sin(th * 4.5)) * .02 * low, z * k); }
+    cg.computeVertexNormals();
+    const cm = new THREE.Mesh(cg, M(W.cape, { side: THREE.DoubleSide, rough: .8 })); cm.position.y = -.33; cm.scale.set(.9, 1, .82); cm.castShadow = true; cape.add(cm);
+    const hemPts = []; for (let i = 0; i <= 40; i++) { const th = ts + tl * i / 40, k = 1 + Math.sin(th * 9) * .045; hemPts.push(new THREE.Vector3(Math.sin(th) * .38 * .9 * k, -.66 - Math.abs(Math.sin(th * 4.5)) * .02, Math.cos(th) * .38 * .82 * k)); }
+    const hem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hemPts), 60, .012, 5), M(W.trim, { rough: .5 })); cape.add(hem);
+    const mantle = new THREE.Mesh(new THREE.TorusGeometry(.2, .045, 8, 28, Math.PI * 1.3), M(W.cape, { rough: .8 })); mantle.rotation.set(Math.PI / 2, 0, Math.PI * .85); mantle.scale.set(1, .85, 1); mantle.position.y = -.01; cape.add(mantle);
+    // sash over the right shoulder to the left hip, following the torso
+    const prof = [[0, 0], [.02, .2], [.14, .24], [.32, .23], [.5, .27], [.6, .25], [.66, .14]];
+    const rAt = (y) => { for (let i = 1; i < prof.length; i++) if (y <= prof[i][0]) { const [y0, r0] = prof[i - 1], [y1, r1] = prof[i]; return r0 + (r1 - r0) * (y - y0) / (y1 - y0); } return .14; };
+    const pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14, y = .64 - t * .56, x = .17 - t * .37, r = rAt(y) + .02; pts.push(new THREE.Vector3(x, y, Math.sqrt(Math.max(.0004, r * r - x * x)) * .72 + .012)); }
+    const backPts = pts.map(p => new THREE.Vector3(p.x, p.y, -p.z)).reverse();
+    for (const ps of [pts, backPts]) hips.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ps), 30, .02, 6), M(W.trim === '#eaf4fb' ? '#2f6f9f' : '#8a3a2a', { rough: .7 })));
+    const mid = pts[5], med = new THREE.Group(); med.position.set(mid.x, mid.y, mid.z + .012); med.rotation.y = Math.atan2(mid.x, .3) * .6; hips.add(med);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .014, 24), M('#d9b25a', { metal: .7, rough: .3 })); disc.rotation.x = Math.PI / 2; med.add(disc);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.05, .007, 6, 24), M('#f2d27a', { metal: .7, rough: .25 })); med.add(ring);
+    if (W.emblem === 'stone') { const hx = new THREE.Mesh(new THREE.CylinderGeometry(.03, .032, .01, 6), M('#8a8578', { rough: .8 })); hx.rotation.x = Math.PI / 2; hx.position.z = .01; med.add(hx); }
+    else for (let k = 0; k < 3; k++) { const rr = new THREE.Mesh(new THREE.TorusGeometry(.012 + k * .011, .0035, 4, 20), M('#7fc8f0', { emissive: '#3aa0e0', ei: .25 })); rr.position.z = .009; med.add(rr); }
+    for (const arm of P.arms) { const el = arm.userData.elbow;
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(.066, .061, .1, 18), M('#5a3a24', { rough: .55 })); br.position.y = -.13; el.add(br);
+      for (const yy of [-.085, -.175]) { const st = new THREE.Mesh(new THREE.TorusGeometry(.064, .005, 4, 18), M('#c9a66b', { rough: .6 })); st.rotation.x = Math.PI / 2; st.position.y = yy; el.add(st); } }
   }
   // every piece drawn in the hair colour (but not brows or beard) gets the strand material
   const hairHex = new THREE.Color(L.hair).getHex();
@@ -915,6 +944,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     P.arms[0].rotation.x += Math.sin(t * 1.1 + ph) * .035 * idle; P.arms[1].rotation.x += Math.sin(t * 1.1 + ph + 1.3) * .035 * idle;
     P.arms[0].rotation.z -= (Math.sin(t * 1.7) * .5 + .5) * .02 * idle; P.arms[1].rotation.z += (Math.sin(t * 1.7) * .5 + .5) * .02 * idle;
   }
+  if (P.cape) P.cape.rotation.x = a * .32 + Math.sin(t * (2.2 + a * 5) + ph) * (.025 + a * .05);
   if (P.torso) P.torso.scale.y = 1 + Math.sin(t * 1.7) * .014 * (idle + a * .3 + (P.puff || 0));
   P.puff = Math.max(0, (P.puff || 0) - dt * .12) + (speed > .8 ? dt * .25 : 0); if (P.puff > 1) P.puff = 1;
   // where the head looks: a person nearby if given, otherwise a glance around now and then
