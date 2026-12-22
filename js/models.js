@@ -215,24 +215,72 @@ B.bunny = (c, R) => {
   blob('#ffffff', .14, .14, .14, 0, 0, 0, tail);
   R.hop = true; R.height = 1.3;
 };
+// one tapered feather: length along -z, width along y (or x when flat), a raised shaft down the middle,
+// slight downward curl, coloured base to tip with a darker shaft and vane edge
+const _fq = new THREE.Quaternion(), _fs = new THREE.Vector3(1, 1, 1), _fm = new THREE.Matrix4();
+function featherGeo(len, wid, cBase, cTip, side = 1, flat = false, curl = .12) {
+  const NU = 8, NV = 4, pos = [], col = [], idx = [];
+  const A = new THREE.Color(cBase), Bc = new THREE.Color(cTip), tmp = new THREE.Color();
+  for (let i = 0; i <= NU; i++) {
+    const u = i / NU, w = wid * Math.pow(Math.sin(Math.PI * Math.min(1, u * .92 + .08)), .7) * (u < .15 ? .55 + u * 3 : 1);
+    for (let j = 0; j <= NV; j++) {
+      const v = j / NV * 2 - 1;
+      const across = v * w, ridge = (1 - Math.abs(v)) * w * .28 + Math.sin(u * Math.PI) * len * .03, down = -curl * u * u * len;
+      if (flat) pos.push(across, ridge * side + down * .3, -u * len);
+      else pos.push(ridge * side, across + down, -u * len);
+      tmp.copy(A).lerp(Bc, Math.pow(u, 1.4));
+      const sh = (Math.abs(v) < .3 ? .78 : 1) * (Math.abs(v) > .85 ? .86 : 1) * (.92 + .08 * Math.sin(u * 23 + v * 3));
+      col.push(tmp.r * sh, tmp.g * sh, tmp.b * sh);
+    }
+  }
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + NV + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+function placeFeather(g, x, y, z, rx, ry = 0, rz = 0) {
+  _fq.setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')); _fm.compose(new THREE.Vector3(x, y, z), _fq, _fs); return g.applyMatrix4(_fm);
+}
+const featherMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide });
+function featherMesh(geos, parent) {
+  const m = new THREE.Mesh(mergeGeometries(geos), featherMat()); m.castShadow = true; parent.add(m); return m;
+}
 B.bird = (c, R) => {
   const body = R.body;
+  const mid = new THREE.Color(c.a).lerp(new THREE.Color(c.c), .45).getStyle();
+  const dark = new THREE.Color(c.c).multiplyScalar(.72).getStyle();
   blob(c.a, .4, .4, .44, 0, .62, 0, body);
   blob(c.b, .3, .32, .26, 0, .55, .24, body);
+  // soft breast feathers overlapping in rows down the chest
+  const breast = [];
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 5 - (r === 0 ? 1 : 0); k++) {
+    const n = 5 - (r === 0 ? 1 : 0), th = (k - (n - 1) / 2) * .34, ph = .42 - r * .3;
+    const d = new THREE.Vector3(Math.sin(th) * Math.cos(ph), Math.sin(ph), Math.cos(th) * Math.cos(ph));
+    breast.push(placeFeather(featherGeo(.13, .065, c.b, new THREE.Color(c.b).multiplyScalar(.9).getStyle(), -1, true, .05), d.x * .29, .55 + d.y * .31, .24 + d.z * .25, -1.45 + r * .12, th));
+  }
+  featherMesh(breast, body);
   const head = new THREE.Group(); head.position.set(0, 1.02, .12); body.add(head); R.head = head;
   blob(c.a, .28, .27, .27, 0, 0, 0, head);
   const beak = cone(c.c, .07, .18, 0, -.03, .3, head); beak.rotation.x = Math.PI / 2;
   R.eyes = [eye(head, -.13, .06, .19, .07, '#1a1a2a', -.45), eye(head, .13, .06, .19, .07, '#1a1a2a', .45)];
-  for (let i = 0; i < 3; i++) { const f = blob(c.a, .04, .14, .04, (i - 1) * .05, .28, -.04 - i * .03, head); f.rotation.x = -.5 - i * .2; }
+  // crest of three swept-back plumes
+  featherMesh([0, 1, 2].map(i => placeFeather(featherGeo(.2 - i * .03, .04, c.a, c.c, 1, true, -.1), (i - 1) * .045, .23, .02 - i * .04, 1.05 + i * .2, (i - 1) * .18)), head);
+  // neck ruff where the head meets the body
+  featherMesh(Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2; return placeFeather(featherGeo(.14, .06, c.a, mid, -1, true, .05), Math.sin(a) * .2, .86, .1 + Math.cos(a) * .18, -1.25, a); }), body);
   R.wings = [];
   for (const s of [-1, 1]) {
     const w = new THREE.Group(); w.position.set(s * .36, .72, 0); body.add(w);
-    const wm = blob(c.a, .08, .3, .4, s * .05, -.1, -.05, w); wm.rotation.x = .3;
-    blob(c.c, .05, .2, .25, s * .07, -.25, -.2, w);
+    blob(c.a, .07, .17, .22, s * .03, -.03, .03, w); // fleshy wing root
+    const gs = [];
+    // long primaries fanned at the back of the wing, then secondaries, then short coverts on top
+    for (let i = 0; i < 5; i++) gs.push(placeFeather(featherGeo(.5 - i * .03, .055, mid, dark, s, false, .1), s * (.05 + i * .006), -.1 - i * .012, .02 - i * .015, -.12 - i * .17));
+    for (let i = 0; i < 5; i++) gs.push(placeFeather(featherGeo(.32, .06, c.a, mid, s, false, .08), s * (.08 + i * .004), -.05, .17 - i * .05, -.85 - i * .06));
+    for (let i = 0; i < 6; i++) gs.push(placeFeather(featherGeo(.17, .05, c.a, c.a, s, false, .05), s * (.105 + i * .003), .04, .19 - i * .05, -.75 - i * .04));
+    featherMesh(gs, w);
     R.wings.push(w);
   }
-  const tail = new THREE.Group(); tail.position.set(0, .55, -.42); body.add(tail); R.tail = tail;
-  for (let i = -1; i <= 1; i++) { const f = blob(c.a, .07, .04, .24, i * .08, 0, -.15, tail); f.rotation.y = i * .25; }
+  const tail = new THREE.Group(); tail.position.set(0, .55, -.38); body.add(tail); R.tail = tail;
+  featherMesh(Array.from({ length: 7 }, (_, i) => { const k = i - 3; return placeFeather(featherGeo(.42 - Math.abs(k) * .03, .06, i % 2 ? c.a : mid, dark, 1, true, -.04), k * .035, Math.abs(k) * -.006, 0, .12, k * .2); }), tail);
   R.legs = [];
   for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .14, .26, .05); body.add(l); cap(c.c, .03, .14, 0, -.08, 0, l); blob(c.c, .07, .03, .1, 0, -.2, .05, l); R.legs.push(l); }
   R.height = 1.35;
