@@ -764,7 +764,7 @@ export const LOOKS = {
   camper: { skin: '#f0c19c', eyes: '#6a5a2a', hair: '#c47a2c', shirt: '#e0a43a', shirt2: '#5b7a3a', pants: '#5b7a3a', shoes: '#6b4a2a', hat: '#5b7a3a', hatBand: '#e0a43a', bag: '#8b5a2b' },
   picnic: { skin: '#d9a07a', eyes: '#4a6a3a', hair: '#7a3a2a', shirt: '#f28fb0', shirt2: '#ffffff', pants: '#f7e8c8', shoes: '#c94a6a', bun: true, skirt: true },
   hiker:  { skin: '#e2b08c', eyes: '#3a4a6a', hair: '#3a2a1a', shirt: '#8a5a3a', shirt2: '#d9c9a8', pants: '#5a5a48', shoes: '#4a3020', hat: '#a0522d', hatBand: '#3a2a1a', bag: '#5a7a3a', beard: true },
-  grunt:  { skin: '#e9c3a6', eyes: '#5a4a6a', hair: '#20202a', shirt: '#2b2a3a', shirt2: '#c9b26a', pants: '#2b2a3a', shoes: '#15151c', hood: '#3b3956', mask: true },
+  grunt:  { skin: '#e9c3a6', eyes: '#5a4a6a', hair: '#20202a', shirt: '#2b2a3a', shirt2: '#c9b26a', pants: '#2b2a3a', shoes: '#15151c', hood: '#3b3956', mask: true, gloves: '#1c1b26' },
   warden: { skin: '#a8714f', eyes: '#4a6a7a', hair: '#e8e2d6', shirt: '#7a6a52', shirt2: '#c9a66b', pants: '#4b4237', shoes: '#2a221c', coat: '#6b5a44', beard: true, wardenGear: { cape: '#4a3a2c', trim: '#d9b25a', emblem: 'stone' } },
   mom:    { skin: '#f1c7a5', eyes: '#5a3a22', hair: '#6a3a24', shirt: '#7fb3d5', shirt2: '#ffffff', pants: '#4a5a7a', shoes: '#6a4a3a', bun: true, skirt: true },
   trader: { skin: '#c9946a', eyes: '#3a2a1a', hair: '#2a1c14', shirt: '#d9653a', shirt2: '#f4d38a', pants: '#3a3a4a', shoes: '#2a221c', hat: '#f4d38a', hatBand: '#d9653a' },
@@ -938,8 +938,20 @@ export function buildPerson(look) {
   if (L.bun) blob(L.hair, .09, .09, .09, 0, .26, -.13, head, { rough: .8 });
   if (L.beard) blob(L.hair, .15, .1, .1, 0, -.02, .12, head, { rough: .9 });
   if (L.glasses) { for (const s of [-1, 1]) { const g = new THREE.Mesh(new THREE.TorusGeometry(.045, .008, 6, 20), M('#3a3a3a', { metal: .5 })); g.position.set(s * .07, .13, .2); head.add(g); } }
-  if (L.mask) blob('#1a1a22', .17, .06, .06, 0, .03, .15, head);
-  if (L.hood) { const h = new THREE.Mesh(new THREE.SphereGeometry(.25, 26, 16, 0, Math.PI * 2, 0, Math.PI * .62), M(L.hood)); h.position.set(0, .1, -.03); h.rotation.x = -.35; head.add(h); }
+  if (L.mask) {
+    // Hush half mask: shaped over nose and mouth, with two round filters and vent slits
+    const mk = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 10, Math.PI / 2 - .95, 1.9, 1.5, .9), M('#1a1a22', { rough: .45, side: THREE.DoubleSide }));
+    mk.scale.set(.214, .236, .214); mk.position.set(0, .1, .004); head.add(mk);
+    for (const sx of [-1, 1]) { const fg = new THREE.Group(); fg.position.set(sx * .125, .015, .155); fg.rotation.set(Math.PI / 2, 0, 0); fg.rotation.y = sx * .1; head.add(fg);
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(.034, .036, .03, 16), M('#2c2b38', { rough: .4, metal: .3 })); can.rotation.z = -sx * .75; fg.add(can);
+      for (let k = 0; k < 2; k++) { const gr = new THREE.Mesh(new THREE.TorusGeometry(.022 - k * .01, .0035, 4, 14), M('#6a6880', { metal: .5, rough: .3 })); gr.rotation.set(Math.PI / 2, 0, -sx * .75); gr.position.set(-sx * .012, .016, 0); fg.add(gr); } }
+    for (let k = 0; k < 3; k++) { const sl = blob('#08080c', .03, .004, .006, 0, .005 - k * .014, .214, head, { noShadow: true, tiny: true }); sl.rotation.x = -.15; }
+  }
+  if (L.hood) { const h = new THREE.Mesh(new THREE.SphereGeometry(.25, 26, 16, 0, Math.PI * 2, 0, Math.PI * .62), M(L.hood)); h.position.set(0, .1, -.03); h.rotation.x = -.35; head.add(h);
+    const hin = new THREE.Mesh(new THREE.SphereGeometry(.244, 22, 12, 0, Math.PI * 2, 0, Math.PI * .62), M(new THREE.Color(L.hood).multiplyScalar(.45).getStyle(), { side: THREE.BackSide })); hin.position.copy(h.position); hin.rotation.copy(h.rotation); head.add(hin);
+    // thick rolled edge around the face and a soft point falling at the back
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(.2, .028, 8, 30), M(new THREE.Color(L.hood).multiplyScalar(.88).getStyle())); rim.position.set(0, .105, .085); rim.rotation.x = -.35 - .95; rim.scale.set(1, 1.08, 1); head.add(rim);
+    const tipC = cone(L.hood, .09, .22, 0, .2, -.27, head, { rough: .85 }); tipC.rotation.x = -2.3; }
   if (L.hat) {
     const crown = new THREE.Mesh(new THREE.SphereGeometry(.22, 28, 16, 0, Math.PI * 2, 0, Math.PI * .5), M(L.hat)); crown.position.set(0, .17, 0); crown.castShadow = true; head.add(crown);
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(.16, .17, .02, 24), M(L.hat)); brim.scale.set(1, 1, 1.1); brim.position.set(0, .18, .16); head.add(brim);
@@ -967,21 +979,23 @@ export function buildPerson(look) {
     const el = new THREE.Group(); el.position.y = -.27; sh.add(el);
     blob(L.coat ? coatC : L.shirt, .066, .066, .066, 0, 0, 0, el, { lo: true });
     cap(L.skin, .055, .18, 0, -.11, 0, el);
-    blob(L.skin, .055, .06, .036, 0, -.24, .01, el);
+    const handC = L.gloves || L.skin;
+    blob(handC, .055, .06, .036, 0, -.24, .01, el);
+    if (L.gloves) { const gc = new THREE.Mesh(new THREE.CylinderGeometry(.064, .058, .07, 16, 1, true), M(L.gloves, { side: THREE.DoubleSide })); gc.position.y = -.2; el.add(gc); }
     const nailC = new THREE.Color(L.skin).lerp(new THREE.Color('#ffeee8'), .45).getStyle(), knuckC = new THREE.Color(L.skin).multiplyScalar(.93).getStyle();
     el.userData.fingers = [];
     for (let f = 0; f < 4; f++) {
       const fg = new THREE.Group(); fg.position.set((f - 1.5) * .024, -.285, .012); fg.rotation.x = .35 + f * .05; el.add(fg);
-      cap(L.skin, .0115, .035 - Math.abs(f - 1.5) * .006, 0, -.02, 0, fg);
+      cap(handC, .0115, .035 - Math.abs(f - 1.5) * .006, 0, -.02, 0, fg);
       const tg = new THREE.Group(); tg.position.set(0, -.038, 0); fg.add(tg); fg.userData.tip = tg;
-      const tip = cap(L.skin, .0105, .02, 0, -.007, .006, tg); tip.rotation.x = .5;
-      blob(nailC, .0075, .0095, .0035, 0, -.012, -.004, tg, { noShadow: true, tiny: true, rough: .25 }); // fingernail
-      blob(knuckC, .011, .008, .007, (f - 1.5) * .024, -.274, -.02, el, { noShadow: true, tiny: true }); // knuckle
+      const tip = cap(handC, .0105, .02, 0, -.007, .006, tg); tip.rotation.x = .5;
+      if (!L.gloves) blob(nailC, .0075, .0095, .0035, 0, -.012, -.004, tg, { noShadow: true, tiny: true, rough: .25 }); // fingernail
+      blob(L.gloves ? new THREE.Color(L.gloves).multiplyScalar(1.3).getStyle() : knuckC, .011, .008, .007, (f - 1.5) * .024, -.274, -.02, el, { noShadow: true, tiny: true }); // knuckle
       el.userData.fingers.push(fg);
     }
     const thg = new THREE.Group(); thg.position.set(-s * .04, -.22, .03); thg.rotation.z = s * .55; el.add(thg); el.userData.thumb = thg;
-    blob(L.skin, .02, .038, .02, 0, -.015, .005, thg, { noShadow: true });
-    blob(nailC, .009, .011, .004, -s * .004, -.045, -.006, thg, { noShadow: true, tiny: true, rough: .25 });
+    blob(handC, .02, .038, .02, 0, -.015, .005, thg, { noShadow: true });
+    if (!L.gloves) blob(nailC, .009, .011, .004, -s * .004, -.045, -.006, thg, { noShadow: true, tiny: true, rough: .25 });
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(.06, .018, 8, 18), M(L.coat ? coatC : L.shirt2)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.19; el.add(cuff);
     sh.userData.elbow = el; P.arms.push(sh);
   }
@@ -1007,7 +1021,19 @@ export function buildPerson(look) {
     const welt = new THREE.Mesh(SOLE_G, M('#f4f1ea', { rough: .8 })); welt.scale.set(1.02, .35, 1.01); welt.position.y = -.432; kn.add(welt);
     // soft folds where the trousers bunch above the shoe and behind the knee
     if (!L.skirt) for (let k = 0; k < 2; k++) { const fo = new THREE.Mesh(new THREE.TorusGeometry(.071 - k * .002, .011, 6, 18), M(new THREE.Color(L.pants).multiplyScalar(.9).getStyle())); fo.rotation.set(Math.PI / 2 + (k ? .25 : -.2), 0, k * .8); fo.position.set(0, -.26 - k * .035, 0); kn.add(fo); }
+    if (L.mask) { const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.078, .07, .16, 18, 1, true), M(L.shoes, { rough: .5, side: THREE.DoubleSide })); shaft.position.y = -.27; kn.add(shaft);
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(.078, .009, 4, 20), M('#2e2d38', { rough: .6 })); strap.rotation.x = Math.PI / 2; strap.position.y = -.22; kn.add(strap);
+      blob('#9a98b0', .014, .012, .006, s * .05, -.22, .062, kn, { metal: .6, rough: .3, noShadow: true, tiny: true }); }
     hp.userData.knee = kn; P.legs.push(hp);
+  }
+  // Hush agents: an emblem on the chest (a closed eye over a hushing line) and tall buckled boots
+  if (L.mask) {
+    const em = new THREE.Group(); em.position.set(.1, .5, .18); em.rotation.y = .35; hips.add(em);
+    const gold = M(L.shirt2, { metal: .55, rough: .35 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.04, .006, 6, 24), gold); em.add(ring);
+    const lid = new THREE.Mesh(new THREE.TorusGeometry(.022, .005, 4, 16, Math.PI), gold); lid.rotation.z = Math.PI; lid.position.y = .008; em.add(lid);
+    for (let k = -2; k <= 2; k++) { const ls = cap(L.shirt2, .003, .008, k * .009, -.004 - Math.abs(k) * -.002, 0, em, { metal: .55, rough: .35 }); ls.rotation.z = k * .3; ls.castShadow = false; }
+    const bar = cap(L.shirt2, .004, .03, 0, -.022, 0, em, { metal: .55, rough: .35 }); bar.rotation.z = Math.PI / 2; bar.castShadow = false;
   }
   // Warden outfit: a short shoulder cape with a trimmed hem, a sash across the chest with their Crest
   // medallion, and leather bracers on the forearms
