@@ -1016,9 +1016,14 @@ export function buildPerson(look) {
   const chest = new THREE.Group(); chest.position.y = .5; hips.add(chest); P.chest = chest;
   blob(L.shirt2, .2, .08, .09, 0, .1, .1, chest);
   const coatC = L.coat === true ? '#f6f4ee' : (L.coat || L.jacket);
-  if (L.coat) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.27, .34, .62, 26, 1, true), M(coatC, { side: THREE.DoubleSide })); c.scale.z = .78; c.position.y = .02; c.castShadow = true; hips.add(c); }
-  if (L.skirt) { const s = new THREE.Mesh(new THREE.ConeGeometry(.34, .36, 26, 1, true), M(L.pants, { side: THREE.DoubleSide })); s.position.y = -.05; s.scale.z = .8; s.castShadow = true; hips.add(s); }
-  if (L.bag) { blob(L.bag, .18, .22, .1, 0, .4, -.2, hips); blob(L.bag, .14, .06, .08, 0, .28, -.27, hips); }
+  if (L.coat) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.27, .34, .62, 26, 1, true), M(coatC, { side: THREE.DoubleSide })); c.scale.z = .78; c.position.y = .02; c.castShadow = true; hips.add(c); P.coatM = c; }
+  if (L.skirt) { const s = new THREE.Mesh(new THREE.ConeGeometry(.34, .36, 26, 1, true), M(L.pants, { side: THREE.DoubleSide })); s.position.y = -.05; s.scale.z = .8; s.castShadow = true; hips.add(s); P.skirtM = s; }
+  if (L.bag) { const bg = new THREE.Group(); bg.position.set(0, .6, -.2); hips.add(bg); P.bagG = bg;
+    blob(L.bag, .18, .22, .1, 0, -.2, 0, bg); blob(L.bag, .14, .06, .08, 0, -.32, -.07, bg);
+    // flap, buckle and a rolled blanket strapped on top
+    const flap = blob(new THREE.Color(L.bag).multiplyScalar(.85).getStyle(), .17, .08, .04, 0, -.06, -.08, bg); flap.rotation.x = .25;
+    blob('#d9c27a', .025, .02, .01, 0, -.12, -.115, bg, { metal: .6, rough: .3, noShadow: true, tiny: true });
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .3, 14), M('#7a5a8a', { rough: .9 })); roll.rotation.z = Math.PI / 2; roll.position.set(0, .03, -.02); bg.add(roll); }
   if (L.mask || L.hood) { blob(L.hood || L.shirt, .26, .1, .2, 0, .64, -.05, hips); }
   // head
   const head = new THREE.Group(); head.position.y = .82; hips.add(head); P.head = head;
@@ -1057,11 +1062,12 @@ export function buildPerson(look) {
     const a = Math.PI * (.15 + i / 8 * .7); const x = Math.cos(a) * .19, z = -Math.sin(a) * .17;
     const len = (L.bun ? .16 : .12) + (i % 3) * .025;
     const lk = new THREE.Group(); lk.position.set(x, .15, z - .02); lk.rotation.set(-.25 + Math.sin(a) * .15, -a + Math.PI / 2, x * 1.2); head.add(lk);
+    lk.userData.base = lk.rotation.clone(); lk.userData.i = i; (P.locks || (P.locks = [])).push(lk);
     blob(L.hair, .045, len, .03, 0, -len * .55, 0, lk, { rough: .8, noShadow: true });
   }
   const hem = new THREE.Mesh(new THREE.TorusGeometry(.225, .024, 8, 30), M(new THREE.Color(L.shirt).multiplyScalar(.9).getStyle())); hem.rotation.x = Math.PI / 2; hem.scale.set(1, .74, 1); hem.position.y = .1; if (!L.coat) hips.add(hem);
   if (L.spiky) for (let i = 0; i < 7; i++) { const s = cone(L.hair, .06, .18, (i - 3) * .05, .3, -.02 - Math.abs(i - 3) * .02, head, { rough: .8 }); s.rotation.x = -.5; s.rotation.z = (i - 3) * .2; }
-  if (L.bun) blob(L.hair, .09, .09, .09, 0, .26, -.13, head, { rough: .8 });
+  if (L.bun) { const bn = new THREE.Group(); bn.position.set(0, .22, -.1); head.add(bn); P.bunG = bn; blob(L.hair, .09, .09, .09, 0, .04, -.03, bn, { rough: .8 }); }
   if (L.beard) blob(L.hair, .15, .1, .1, 0, -.02, .12, head, { rough: .9 });
   if (L.glasses) { for (const s of [-1, 1]) { const g = new THREE.Mesh(new THREE.TorusGeometry(.045, .008, 6, 20), M('#3a3a3a', { metal: .5 })); g.position.set(s * .07, .13, .2); head.add(g); } }
   if (L.mask) {
@@ -1257,6 +1263,16 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     P.arms[0].rotation.x += Math.sin(t * 1.1 + ph) * .035 * idle; P.arms[1].rotation.x += Math.sin(t * 1.1 + ph + 1.3) * .035 * idle;
     P.arms[0].rotation.z -= (Math.sin(t * 1.7) * .5 + .5) * .02 * idle; P.arms[1].rotation.z += (Math.sin(t * 1.7) * .5 + .5) * .02 * idle;
   }
+  // things that swing a beat behind the body: hair locks, a bun, the backpack, coat and skirt hems
+  const hTurn = (P.head.rotation.y - (P.prevHeadY ?? P.head.rotation.y)) / Math.max(dt, 1e-3); P.prevHeadY = P.head.rotation.y;
+  P.hairSwing = (P.hairSwing || 0) + ((-hTurn * .04) - (P.hairSwing || 0)) * Math.min(1, dt * 6);
+  if (P.locks) P.locks.forEach(lk => { const b0 = lk.userData.base, i = lk.userData.i;
+    lk.rotation.x = b0.x - a * .22 + Math.sin(w * 2 + i * .4) * .07 * a + Math.sin(t * 1.4 + i) * .02;
+    lk.rotation.z = b0.z + Math.max(-.3, Math.min(.3, P.hairSwing)) + Math.sin(w + i) * .04 * a; });
+  if (P.bunG) { P.bunG.position.y = .22 + Math.abs(Math.sin(w)) * .008 * a; P.bunG.rotation.z = Math.max(-.2, Math.min(.2, P.hairSwing)) * .6; }
+  if (P.bagG) { P.bagG.rotation.x = -Math.abs(Math.sin(w)) * .14 * a - a * .05; P.bagG.position.y = .6 + Math.abs(Math.cos(w)) * .012 * a; }
+  if (P.coatM) { P.coatM.scale.set(1 + a * .03, 1, .78 * (1 + a * .07)); P.coatM.rotation.z = Math.sin(w) * .035 * a; }
+  if (P.skirtM) { P.skirtM.scale.set(1 + a * .04, 1, .8 * (1 + a * .05)); P.skirtM.rotation.z = Math.sin(w) * .05 * a; }
   if (P.cape) P.cape.rotation.x = a * .32 + Math.sin(t * (2.2 + a * 5) + ph) * (.025 + a * .05);
   if (P.torso) P.torso.scale.y = 1 + Math.sin(t * 1.7) * .014 * (idle + a * .3 + (P.puff || 0));
   P.puff = Math.max(0, (P.puff || 0) - dt * .12) + (speed > .8 ? dt * .25 : 0); if (P.puff > 1) P.puff = 1;
