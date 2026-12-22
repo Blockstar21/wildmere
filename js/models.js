@@ -668,6 +668,42 @@ function hairMat(color) {
   m.customProgramCacheKey = () => 'hair1'; m.userData.hair = true; m.userData.rim = true;
   _hairCache.set(color, m); return m;
 }
+// cloth: a fine woven grain on clothes that fades out when it is too small to see (no shimmer on phones).
+// kind 0 = cotton plain weave, 1 = denim twill, 2 = wool coat. Uses the mesh's own scaled position so the
+// weave stays put on the cloth as people move.
+const _clothCache = new Map();
+function clothMat(src, kind) {
+  const key = src.uuid + '_' + kind; if (_clothCache.has(key)) return _clothCache.get(key);
+  const m = src.clone();
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vCP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vCP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`);
+    sh.fragmentShader = `varying vec3 vCP;
+      float ch(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float cn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(ch(i), ch(i + vec3(1,0,0)), f.x), mix(ch(i + vec3(0,1,0)), ch(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(ch(i + vec3(0,0,1)), ch(i + vec3(1,0,1)), f.x), mix(ch(i + vec3(0,1,1)), ch(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { vec3 p = vCP * ${kind === 1 ? '260.0' : kind === 2 ? '150.0' : '330.0'};
+        float fw = length(fwidth(p)); float vis = 1.0 - smoothstep(0.5, 1.4, fw);
+        float w;
+        ${kind === 1
+          ? 'w = 0.5 + 0.5 * sin((p.x + p.y * 1.6 + p.z) * 1.2); w = w * w;'
+          : kind === 2
+          ? 'w = 0.5 + 0.5 * sin(p.y * 1.3 + abs(fract(p.x * 0.12 + p.z * 0.12) - 0.5) * 18.0);'
+          : 'w = (0.5 + 0.5 * sin(p.x + p.z)) * (0.5 + 0.5 * sin(p.y * 1.1));'}
+        float mot = cn(vCP * 18.0) * 0.6 + cn(vCP * 55.0) * 0.4;
+        diffuseColor.rgb *= mix(1.0, ${kind === 1 ? '0.8 + 0.32 * w' : '0.86 + 0.2 * w'}, vis) * (0.93 + 0.12 * mot);
+        ${kind === 1 ? 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.08, 1.14), vis * w * 0.25);' : ''} }
+      #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
+      { float cf = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+        totalEmissiveRadiance += diffuseColor.rgb * cf * ${kind === 2 ? '0.35' : '0.18'}; }
+      #include <lights_fragment_begin>`);
+  };
+  addRim(m, .22);
+  m.customProgramCacheKey = () => 'cloth1_' + kind; m.userData.cloth = true;
+  _clothCache.set(key, m); return m;
+}
 export function buildPerson(look) {
   const L = typeof look === 'string' ? LOOKS[look] : look;
   MID = true;
@@ -786,9 +822,13 @@ export function buildPerson(look) {
   // every piece drawn in the hair colour (but not brows or beard) gets the strand material
   const hairHex = new THREE.Color(L.hair).getHex();
   root.traverse(o => { const m = o.material; if (o.isMesh && m && m.isMeshStandardMaterial && !m.transparent && m.roughness === .8 && m.color.getHex() === hairHex) o.material = hairMat(L.hair); });
+  // woven cloth grain on shirts, trousers and coats (and their folds)
+  const clothKinds = new Map(); const addK = (c, k) => { if (!c || c === true) return; const h = new THREE.Color(c).getHex(); if (!clothKinds.has(h)) clothKinds.set(h, k); clothKinds.set(new THREE.Color(c).multiplyScalar(.9).getHex(), k); };
+  addK(L.coat ? (L.coat === true ? '#f6f4ee' : L.coat) : null, 2); addK(L.pants, L.skirt ? 0 : 1); addK(L.shirt, 0); addK(L.hood, 2);
+  root.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.transparent || m.userData.hair || m.metalness > 0 || m.roughness !== .62) return; const k = clothKinds.get(m.color.getHex()); if (k !== undefined) o.material = clothMat(m, k); });
   const keep = new Set(); for (const v of Object.values(P)) for (const o of [].concat(v)) if (o && o.isObject3D) keep.add(o);
   mergeStatic(root, keep);
-  root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair) o.material = rimShared(o.material); } });
+  root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair && !o.material.userData.cloth) o.material = rimShared(o.material); } });
   root.add(contactShadow(.5 * sc, .34));
   MID = false;
   root.userData.rig = P;
