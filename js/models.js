@@ -134,11 +134,41 @@ B.fox = (c, R) => {
     R.ears.push(e);
   }
   R.legs = legs4(body, c.a, '#5a3523', .2, .32, .42, .07, .26);
+  // dark socks on the lower legs
+  for (const l of R.legs) { const sk = cap('#4a2c1e', .074, .12, 0, -.2, 0, l); sk.castShadow = false; }
+  // big bushy tail, fullest in the middle, turning to the tip colour, with a living flame on the end
   const tail = new THREE.Group(); tail.position.set(0, .7, -.5); body.add(tail); R.tail = tail;
-  chain(c.a, [[0, 0, 0], [0, .15, -.25], [0, .5, -.35], [0, .78, -.22]], .12, .17, tail, { grad: [.6, c.c, { emissive: '#ff6a1a', ei: 1.2 }] });
-  const flame = new THREE.Group(); flame.position.set(0, .98, -.18); tail.add(flame); R.flame = flame;
-  blob(c.flame || '#ffcf3a', .13, .24, .13, 0, .05, 0, flame, { emissive: c.flameE || '#ffb21a', ei: 2, noShadow: true });
-  blob(c.flameCore || '#fff3a0', .07, .14, .07, 0, .08, .03, flame, { emissive: '#ffffff', ei: 1.5, noShadow: true });
+  const tcv = new THREE.CatmullRomCurve3([V3w(0, 0, 0), V3w(0, .15, -.25), V3w(0, .5, -.35), V3w(0, .8, -.22)]);
+  const NS = 34, NR = 16, tfr = tcv.computeFrenetFrames(NS, false), tp = [], tcl = [], ti = [], cA = new THREE.Color(c.a), cC = new THREE.Color(c.c), tt = new THREE.Color();
+  for (let i = 0; i <= NS; i++) { const u = i / NS, q0 = tcv.getPointAt(u), r = .09 + .13 * Math.sin(Math.PI * Math.min(1, u * 1.05)) + .04 * u;
+    tt.copy(cA).lerp(cC, THREE.MathUtils.smoothstep(u, .5, .8));
+    for (let j = 0; j <= NR; j++) { const ph = j / NR * Math.PI * 2, tuft = 1 + .06 * Math.sin(ph * 5 + u * 20) * u, q = q0.clone().addScaledVector(tfr.normals[i], Math.cos(ph) * r * tuft).addScaledVector(tfr.binormals[i], Math.sin(ph) * r * tuft);
+      tp.push(q.x, q.y, q.z); const k = .92 + .1 * Math.sin(ph * 7 + u * 31); tcl.push(tt.r * k, tt.g * k, tt.b * k); } }
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NR; j++) { const p0 = i * (NR + 1) + j, p1 = p0 + NR + 1; ti.push(p0, p1, p0 + 1, p1, p1 + 1, p0 + 1); }
+  const tgeo = new THREE.BufferGeometry(); tgeo.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3)); tgeo.setAttribute('color', new THREE.Float32BufferAttribute(tcl, 3)); tgeo.setIndex(ti); tgeo.computeVertexNormals();
+  const tmesh = new THREE.Mesh(tgeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 })); tmesh.castShadow = true; tail.add(tmesh);
+  const flame = new THREE.Group(); flame.position.set(0, .98, -.2); tail.add(flame); R.flame = flame;
+  const fc = new THREE.Color(c.flame || '#ff8a1a'), fe = new THREE.Color(c.flameE || '#ff4a0a'), fk = new THREE.Color(c.flameCore || '#fff3a0');
+  R.flameU = [];
+  [[0, 0, 0, 1, .5], [.06, -.02, .03, .65, .32], [-.06, -.03, -.02, .7, .34], [0, -.01, .07, .55, .28]].forEach(([x, y, z, sc, H], k) => {
+    const prof = []; for (let i = 0; i <= 12; i++) { const v = i / 12; prof.push(new THREE.Vector2(.13 * sc * Math.pow(Math.sin(Math.PI * Math.pow(v, .55)), 1.2) + .001, v * H)); }
+    const fm = new THREE.ShaderMaterial({ uniforms: { uT: { value: k * 1.7 }, uH: { value: H }, uEdge: { value: fe.clone().lerp(fc, .3) }, uCore: { value: fk.clone() }, uMid: { value: fc.clone() } },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: `uniform float uT; uniform float uH; varying vec3 vP;
+        void main() { vec3 p = position; float h = p.y / uH; p.x += sin(uT * 7.0 + h * 5.0) * 0.03 * h; p.z += cos(uT * 6.0 + h * 4.0) * 0.025 * h; vP = p; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+      fragmentShader: `uniform float uT; uniform float uH; uniform vec3 uEdge; uniform vec3 uCore; uniform vec3 uMid; varying vec3 vP;
+        float fh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }
+        void main() { float h = clamp(vP.y / uH, 0.0, 1.0);
+          float n = fn(vec2(vP.x * 14.0 + vP.z * 9.0, vP.y * 10.0 - uT * 5.0)) * 0.6 + fn(vec2(vP.x * 30.0 - vP.z * 20.0, vP.y * 22.0 - uT * 9.0)) * 0.4;
+          float a = smoothstep(0.2, 0.65, (1.0 - h) * (0.55 + 0.75 * n));
+          float core = smoothstep(0.55, 0.95, a * (1.2 - h));
+          vec3 col = mix(uEdge, uMid, smoothstep(0.1, 0.6, a)); col = mix(col, uCore, core);
+          gl_FragColor = vec4(col * (0.7 + a), a * 0.9); }` });
+    const fl = new THREE.Mesh(new THREE.LatheGeometry(prof, 14), fm); fl.position.set(x, y - .05, z); fl.rotation.y = k * 1.3; fl.renderOrder = 3; fl.castShadow = false; flame.add(fl); R.flameU.push(fl); });
+  // a few embers drifting up from the flame
+  R.embers = [];
+  for (let k = 0; k < 5; k++) { const em = blob(c.flameCore || '#ffe08a', .018, .018, .018, 0, 0, 0, tail, { emissive: c.flameE || '#ff8a1a', ei: 2.5, noShadow: true, tiny: true }); em.userData.ph = k / 5; R.embers.push(em); }
   R.height = 1.45;
 };
 B.otter = (c, R) => {
@@ -808,6 +838,8 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.tail) { R.tail.rotation.y = Math.sin(t * (moving ? 9 : 2.6)) * .35; R.tail.rotation.x = Math.sin(t * 1.7) * .08; }
   R.wings.forEach((w, i) => { const s = i ? 1 : -1; w.rotation.z = s * (R.fly ? Math.sin(t * 9) * .55 : (moving ? Math.sin(t * 14) * .4 : Math.sin(t * 2) * .05)); });
   if (R.flame) { const f = 1 + Math.sin(t * 17) * .12 + Math.sin(t * 29) * .06; R.flame.scale.set(1 / f, f, 1 / f); }
+  if (R.flameU) R.flameU.forEach(fl => { const u = fl.material.uniforms; if (u && u.uT) u.uT.value = t + fl.rotation.y; });
+  if (R.embers) R.embers.forEach((em, k) => { const ph = (t * .45 + em.userData.ph) % 1; em.position.set(Math.sin(t * 2 + k * 2.1) * .07 * ph, .95 + ph * .55, -.2 + Math.cos(t * 1.7 + k) * .05 * ph); em.scale.setScalar(.018 * (1 - ph) + .002); });
   if (R.tendrils) R.tendrils.forEach(g => { g.userData.segs.forEach((s, j) => { s.position.x += Math.sin(t * 3 + g.userData.phase + j * .5) * .0015; }); g.rotation.y = Math.sin(t * .9) * .2; });
   if (R.bell) { const s = 1 + Math.sin(t * 3) * .05; R.bell.scale.set(.5 * s, .42 / s, .5 * s); }
   if (R.sparks) R.sparks.forEach((sp, i) => { sp.visible = Math.sin(t * 19 + i * 7.1) * Math.sin(t * 7.3 + i * 2.3) > .55; });
@@ -843,6 +875,7 @@ export function setOpacity(R, a) {
   R.root.traverse(o => {
     if (!o.isMesh || o.userData.isShadow) return;
     const m = o.material;
+    if (m.isShaderMaterial) { o.visible = a > .5; return; }
     if (m.userData.baseO === undefined) { m.userData.baseO = m.opacity; m.userData.baseT = m.transparent; }
     m.transparent = a < 1 || m.userData.baseT; m.opacity = m.userData.baseO * a;
   });
