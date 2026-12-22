@@ -445,21 +445,62 @@ B.wisp = (c, R) => {
   blob(c.b, .16, .16, .16, 0, 0, 0, lamp, { opacity: .3, emissive: c.b, ei: 1, noShadow: true });
   R.height = 1.75;
 };
+// moth wing: a fan of rings and spokes from the root, so the colouring can carry veins, a darker
+// scalloped border and a pale fringe. th0..th1 is the angle range, rf(th) the outline length.
+function mothWingGeo(s, th0, th1, rf, cRoot, cA, cEdge, veins) {
+  const NA = 44, NR = 9, pos = [], col = [], idx = [], A = new THREE.Color(cA), Rt = new THREE.Color(cRoot), E = new THREE.Color(cEdge), t = new THREE.Color();
+  for (let j = 0; j <= NA; j++) {
+    const th = th0 + (th1 - th0) * j / NA, r = rf(th) * (1 + .045 * Math.sin(th * 34));
+    for (let i = 0; i <= NR; i++) {
+      const u = i / NR;
+      pos.push(s * Math.cos(th) * r * u, .05 * u * u - .02 * Math.sin(u * Math.PI), Math.sin(th) * r * u);
+      t.copy(Rt).lerp(A, THREE.MathUtils.smoothstep(u, .05, .4));
+      let v = 0; for (const vt of veins) v = Math.max(v, Math.exp(-Math.pow((th - vt) / .03, 2)));
+      let k = 1 - .32 * v * THREE.MathUtils.smoothstep(u, .12, .45);
+      if (u > .8) t.lerp(E, THREE.MathUtils.smoothstep(u, .8, .9));
+      if (u > .96 && Math.sin(th * 70) > .3) { t.lerp(new THREE.Color('#fff6e8'), .55); k = 1; }
+      col.push(t.r * k, t.g * k, t.b * k);
+    }
+  }
+  for (let j = 0; j < NA; j++) for (let i = 0; i < NR; i++) { const a = j * (NR + 1) + i, b = a + NR + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 B.moth = (c, R) => {
   const body = R.body; R.fly = true;
+  const fuzz = new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .35).getStyle();
   cap(c.c, .14, .4, 0, 1.0, -.05, body).rotation.x = Math.PI / 2 - .3;
+  // soft bands down the abdomen
+  for (let k = 0; k < 4; k++) { const bd = new THREE.Mesh(new THREE.TorusGeometry(.13 - k * .018, .022, 6, 20), M(fuzz, { rough: .95 })); bd.position.set(0, 1.02 - k * .05, -.06 - k * .11); bd.rotation.x = -.3; bd.castShadow = false; body.add(bd); }
   blob(c.a, .2, .2, .2, 0, 1.08, .2, body, { lo: false });
+  // fluffy collar of fuzz around the neck
+  for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; const f = cone(fuzz, .045, .13, Math.sin(a) * .17, 1.12 + Math.cos(a) * .12, .26, body, { rough: .95 }); f.rotation.set(Math.PI / 2 - .2 + Math.cos(a) * .6, 0, -Math.sin(a) * .9); f.castShadow = false; }
   const head = new THREE.Group(); head.position.set(0, 1.18, .32); body.add(head); R.head = head;
   blob('#f5ecff', .2, .19, .19, 0, 0, 0, head);
   R.eyes = [eye(head, -.1, .03, .13, .075, '#2b1a55', -.4), eye(head, .1, .03, .13, .075, '#2b1a55', .4)];
   R.ears = [];
-  for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * .07, .16, .05); head.add(a); chain('#6d5a9e', [[0, 0, 0], [s * .08, .15, .05], [s * .2, .25, .02]], .015, .02, a, {}, 6); blob(c.b, .05, .05, .05, s * .2, .25, .02, a, { emissive: c.b, ei: 1 }); R.ears.push(a); }
+  for (const s of [-1, 1]) {
+    const a = new THREE.Group(); a.position.set(s * .07, .16, .05); head.add(a);
+    const pts = [[0, 0, 0], [s * .08, .15, .05], [s * .2, .25, .02]];
+    chain('#6d5a9e', pts, .015, .02, a, {}, 6);
+    // feathery side barbs along each antenna
+    const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
+    for (let k = 1; k < 9; k++) { const t = k / 9, p = cv.getPoint(t), tg = cv.getTangent(t); for (const side of [-1, 1]) { const b = cone('#8a76c0', .006, .07 * (1 - t * .5), p.x, p.y, p.z + side * .02, a); b.rotation.set(side * 1.2, 0, Math.atan2(-tg.x, tg.y) + side * .2); b.castShadow = false; } }
+    blob(c.b, .05, .05, .05, s * .2, .25, .02, a, { emissive: c.b, ei: 1 }); R.ears.push(a);
+  }
   R.wings = [];
+  const wingMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .85 });
+  const root = new THREE.Color(c.c).lerp(new THREE.Color(c.a), .3).getStyle(), edge = new THREE.Color(c.c).multiplyScalar(.8).getStyle();
   for (const s of [-1, 1]) {
     const w = new THREE.Group(); w.position.set(s * .1, 1.08, .05); body.add(w);
-    const big = blob(c.a, .5, .04, .34, s * .48, .05, .05, w, { side: THREE.DoubleSide }); big.rotation.y = s * .2;
-    blob(c.b, .14, .045, .14, s * .6, .07, .1, w, { emissive: c.b, ei: .7 });
-    blob(c.a, .3, .035, .22, s * .32, -.02, -.3, w);
+    const fore = (th) => .98 * Math.pow(Math.sin(Math.PI * (th + .3) / 1.15), .55) * (1 + .3 * (th - .15));
+    const hind = (th) => .66 * Math.pow(Math.sin(Math.PI * (th + 1.15) / 1.0), .6);
+    const fw = new THREE.Mesh(mothWingGeo(s, -.3, .85, fore, root, c.a, edge, [-.1, .1, .3, .5, .68]), wingMat); fw.position.y = .04; fw.castShadow = true; w.add(fw);
+    const hw = new THREE.Mesh(mothWingGeo(s, -1.15, -.15, hind, root, new THREE.Color(c.a).lerp(new THREE.Color(c.b), .25).getStyle(), edge, [-.95, -.7, -.45]), wingMat); hw.castShadow = true; w.add(hw);
+    // glowing eyespot ringed in dark on each forewing
+    const th = .28, r = fore(th) * .6, ex = s * Math.cos(th) * r, ez = Math.sin(th) * r, ey = .04 + .05 * .36 - .02 * Math.sin(.6 * Math.PI) + .012;
+    blob(c.b, .11, .02, .11, ex, ey, ez, w, { emissive: c.b, ei: .8, noShadow: true });
+    const rg = new THREE.Mesh(new THREE.TorusGeometry(.12, .014, 6, 24), M(new THREE.Color(c.c).multiplyScalar(.6).getStyle())); rg.rotation.x = Math.PI / 2; rg.position.set(ex, ey, ez); w.add(rg);
+    blob('#ffffff', .03, .02, .03, ex + s * .02, ey + .004, ez + .02, w, { emissive: '#ffffff', ei: .6, noShadow: true, lo: true });
     R.wings.push(w);
   }
   R.height = 1.6;
