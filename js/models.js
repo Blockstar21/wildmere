@@ -306,25 +306,60 @@ B.snail = (c, R) => {
   for (let i = 0; i < 3; i++) blob(['#ff9ad1', '#fff1a0', '#ffffff'][i], .04, .04, .04, -.1 + i * .1, .4, -.05 + i * .04, shell, { emissive: '#ffffff', ei: .15 });
   R.slide = true; R.height = 1.2;
 };
+// turtle carapace: a dome split into raised plates (scutes) with deep grooves between them and
+// fine growth rings, plus a scalloped rim of edge plates. Plates are real geometry, coloured per vertex.
+function carapaceGeo(cA, cC) {
+  const seeds = [[0, 0]], A = new THREE.Color(cA), C = new THREE.Color(cC), tmp = new THREE.Color();
+  seeds.push([.62, 0], [.62, Math.PI], [1.18, 0], [1.18, Math.PI]);
+  for (const a of [.62, 1.25, 1.9, 2.52]) seeds.push([.92, a], [.92, -a]);
+  const sd = seeds.map(([p, a]) => new THREE.Vector3(Math.sin(p) * Math.sin(a), Math.cos(p), Math.sin(p) * Math.cos(a)));
+  const g = new THREE.SphereGeometry(1, 72, 28, 0, Math.PI * 2, 0, Math.PI * .5);
+  const pos = g.attributes.position, col = new Float32Array(pos.count * 3), v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i); const n = v.clone().normalize();
+    let f1 = 9, f2 = 9; for (const q of sd) { const d = 1 - n.dot(q); if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d; }
+    const edge = f2 - f1, lift = THREE.MathUtils.smoothstep(edge, 0, .05), low = n.y < .12 ? n.y / .12 : 1;
+    v.multiplyScalar(1 + (.045 * lift - .01) * low); pos.setXYZ(i, v.x, v.y, v.z);
+    tmp.copy(A).lerp(C, .25 * (1 - Math.min(1, f1 / .2)));
+    const ring = .9 + .1 * Math.sin(Math.sqrt(f1) * 70);
+    const sh = (.42 + .58 * THREE.MathUtils.smoothstep(edge, .004, .03)) * (lift > .9 ? ring : 1) * (1.06 - .1 * (1 - n.y));
+    col[i * 3] = tmp.r * sh; col[i * 3 + 1] = tmp.g * sh; col[i * 3 + 2] = tmp.b * sh;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+}
+function shellRimGeo(cA) {
+  const g = new THREE.TorusGeometry(1, .085, 10, 132), pos = g.attributes.position, col = new Float32Array(pos.count * 3), v = new THREE.Vector3();
+  const A = new THREE.Color(cA).multiplyScalar(.85);
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i); const t = Math.atan2(v.y, v.x), sc = Math.abs(Math.sin(t * 11)), sw = 1 + .045 * Math.pow(sc, .5);
+    v.x *= sw; v.y *= sw; pos.setXYZ(i, v.x, v.y, v.z);
+    const sh = .5 + .5 * Math.pow(sc, .35);
+    col[i * 3] = A.r * sh; col[i * 3 + 1] = A.g * sh; col[i * 3 + 2] = A.b * sh;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.rotateX(Math.PI / 2); g.computeVertexNormals(); return g;
+}
 B.turtle = (c, R) => {
   const body = R.body;
   blob(c.b, .5, .22, .58, 0, .38, 0, body);
   const shell = new THREE.Group(); shell.position.set(0, .48, 0); body.add(shell); R.shell = shell;
-  blob(c.a, .56, .4, .64, 0, .08, 0, shell, { rough: .85 });
-  for (let i = 0; i < 7; i++) {
-    const a = i / 7 * Math.PI * 2; const r = i ? .32 : 0;
-    const k = blob(c.c, .17, .12, .17, Math.cos(a) * r, .4 - (i ? .08 : 0), Math.sin(a) * r * 1.1, shell, { rough: .9 });
-    k.rotation.set(Math.sin(a) * .4, 0, Math.cos(a) * .4);
-  }
+  const dome = new THREE.Mesh(carapaceGeo(c.a, c.c), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78, side: THREE.DoubleSide }));
+  dome.scale.set(.58, .5, .66); dome.position.y = -.02; dome.castShadow = true; shell.add(dome);
+  const rim = new THREE.Mesh(shellRimGeo(c.a), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }));
+  rim.scale.set(.58, .9, .66); rim.position.y = -.02; rim.castShadow = true; shell.add(rim);
   const head = new THREE.Group(); head.position.set(0, .55, .65); body.add(head); R.head = head;
   blob(c.b, .26, .23, .27, 0, 0, 0, head);
   blob(c.c, .2, .08, .2, 0, .17, -.02, head, { rough: .9 });
   R.eyes = [eye(head, -.13, .05, .19, .07, '#20303a', -.4), eye(head, .13, .05, .19, .07, '#20303a', .4)];
   blob('#3a2a20', .06, .02, .03, 0, -.08, .25, head);
+  // beak-like upper lip and a wrinkled neck
+  const lip = blob(c.c, .13, .05, .07, 0, -.04, .22, head, { rough: .7 }); lip.rotation.x = .3;
+  for (let k = 0; k < 3; k++) { const w = new THREE.Mesh(new THREE.TorusGeometry(.19 - k * .02, .018, 6, 20), M(new THREE.Color(c.b).multiplyScalar(.88).getStyle())); w.rotation.x = Math.PI / 2 - .5; w.position.set(0, .5 + k * .025, .5 + k * .05); body.add(w); }
   R.legs = legs4(body, c.b, c.c, .38, .38, .34, .1, .16);
+  // little claws on each foot
+  for (const l of R.legs) for (let k = -1; k <= 1; k++) { const cl = cone('#e8dcc2', .018, .05, k * .045, -.26, .17, l, { rough: .4 }); cl.rotation.x = Math.PI / 2; cl.castShadow = false; }
   const tail = new THREE.Group(); tail.position.set(0, .35, -.6); body.add(tail); R.tail = tail;
   cone(c.b, .08, .2, 0, 0, -.06, tail).rotation.x = -Math.PI / 2;
-  R.height = 1.15;
+  R.scaly = c.b; R.height = 1.15;
 };
 B.jelly = (c, R) => {
   const body = R.body; R.fly = true;
@@ -480,6 +515,21 @@ export function buildCreature(spId) {
   // give each creature its own materials so flashes and fades affect only it
   const furAmt = { jelly: .03, wisp: .03, turtle: .1, snail: .07, frog: .06, bird: .09, moth: .08 }[sp.shape] ?? .12;
   root.traverse(o => { if (o.isMesh) { own(o); const m = o.material; if (!m.transparent) addRim(m, .32, '1.0, 0.94, 0.82', (m.roughness < .3 || m.emissiveIntensity > .9 && m.emissive.getHex()) ? 0 : furAmt); } });
+  // pebbly scales on scaly skin: small cells with darker seams and a slight tint change per scale
+  if (R.scaly) { const sc = new THREE.Color(R.scaly).getHex(), skin = new THREE.Color(R.scaly).multiplyScalar(.88).getHex();
+    root.traverse(o => { if (!o.isMesh || o.userData.isShadow) return; const m = o.material; if (!m.color || (m.color.getHex() !== sc && m.color.getHex() !== skin)) return;
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r);
+        shd.vertexShader = 'varying vec3 vSP;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSP = position;');
+        shd.fragmentShader = `varying vec3 vSP;
+        vec3 sh3(vec3 p) { return fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)))) * 43758.5453); }
+        ` + shd.fragmentShader.replace('#include <lights_physical_fragment>', `
+        { vec3 q = vSP * 9.0; vec3 ip = floor(q), fp = fract(q); float d1 = 8.0, d2 = 8.0; vec3 cid = vec3(0.0);
+          for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) { vec3 o = vec3(float(x), float(y), float(z)); vec3 h = sh3(ip + o); vec3 dd = o + h - fp; float d = dot(dd, dd); if (d < d1) { d2 = d1; d1 = d; cid = h; } else if (d < d2) d2 = d; }
+          float seam = smoothstep(0.0, 0.22, sqrt(d2) - sqrt(d1));
+          diffuseColor.rgb *= (0.62 + 0.38 * seam) * (0.93 + 0.14 * cid.x); roughnessFactor = mix(roughnessFactor, 0.45, seam * 0.4); }
+        #include <lights_physical_fragment>`); };
+      const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_scale1'; }); }
   const sh = contactShadow(R.fly ? .45 : .62, R.fly ? .22 : .38); root.add(sh); R.shadow = sh;
   if (sp.size) sh.scale.multiplyScalar(sp.size);
   root.userData.rig = R;
