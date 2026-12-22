@@ -266,25 +266,82 @@ B.fawn = (c, R) => {
   const tm = new THREE.Mesh(mergeGeometries(tl), leafMat()); tm.castShadow = true; tail.add(tm);
   R.height = 1.75;
 };
+// a coat of soft fur clumps over an ellipsoid: each clump is a small cone leaning outward and a little
+// down, pale at the root and lighter at the tip, merged into one mesh so it stays cheap to draw
+function furCoatGeo(cx, cy, cz, rx, ry, rz, n, len, rad, cRoot, cTip, seed, skip) {
+  const pos = [], col = [], idx = []; const A = new THREE.Color(cRoot), T = new THREE.Color(cTip);
+  const rnd = (k) => { const x = Math.sin(seed * 91.7 + k * 12.9898) * 43758.5453; return x - Math.floor(x); };
+  const nrm = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3(), fwd = new THREE.Vector3();
+  let k = 0;
+  for (let i = 0; i < n * 3 && k < n; i++) {
+    const u = rnd(i * 3), v = rnd(i * 3 + 1); const th = u * Math.PI * 2, ph = Math.acos(1 - 2 * v);
+    nrm.set(Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th));
+    if (skip && skip(nrm)) continue;
+    const base = new THREE.Vector3(cx + nrm.x * rx * .9, cy + nrm.y * ry * .9, cz + nrm.z * rz * .9);
+    const out = new THREE.Vector3(nrm.x / rx, nrm.y / ry, nrm.z / rz).normalize();
+    fwd.copy(out).add(new THREE.Vector3(0, -.35, -.25)).add(new THREE.Vector3(rnd(i * 7) - .5, rnd(i * 7 + 2) - .5, rnd(i * 7 + 4) - .5).multiplyScalar(.4)).normalize();
+    up.set(0, 1, 0); if (Math.abs(fwd.y) > .9) up.set(1, 0, 0); side.crossVectors(fwd, up).normalize(); up.crossVectors(side, fwd).normalize();
+    const L = len * (.75 + rnd(i * 5) * .5), r = rad * (.8 + rnd(i * 5 + 1) * .4), o = pos.length / 3;
+    const tint = .94 + rnd(i * 11) * .08;
+    for (let s2 = 0; s2 < 5; s2++) { const a = s2 / 5 * Math.PI * 2; const p = base.clone().addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r); pos.push(p.x, p.y, p.z); col.push(A.r * tint, A.g * tint, A.b * tint); }
+    const tip = base.clone().addScaledVector(fwd, L); pos.push(tip.x, tip.y, tip.z); col.push(T.r, T.g, T.b);
+    for (let s2 = 0; s2 < 5; s2++) idx.push(o + s2, o + (s2 + 1) % 5, o + 5);
+    k++;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 B.bunny = (c, R) => {
-  const body = R.body;
-  blob(c.a, .48, .44, .48, 0, .48, 0, body);
-  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; blob(c.a, .16, .16, .16, Math.cos(a) * .4, .42 + Math.sin(i * 2.3) * .1, Math.sin(a) * .4, body, { lo: true }); }
+  const body = R.body; const cloud = R.sp === 'cloudhop';
+  const tipC = new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .35).getStyle(), rootC = new THREE.Color(c.a).multiplyScalar(.93).getStyle();
+  const coatM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide });
+  blob(c.a, .46, .42, .46, 0, .48, 0, body);
+  // a thick coat of fur clumps over the body (none underneath)
+  const coat = new THREE.Mesh(furCoatGeo(0, .48, 0, .46, .42, .46, 340, .12, .055, rootC, tipC, 3, n => n.y < -.55), coatM); coat.castShadow = true; body.add(coat);
+  // fluffy chest bib, a shade paler
+  blob(new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .5).getStyle(), .26, .24, .14, 0, .52, .36, body, { rough: .95 });
   const head = new THREE.Group(); head.position.set(0, .82, .22); body.add(head); R.head = head;
-  blob(c.a, .32, .29, .3, 0, 0, 0, head);
-  blob(c.b, .05, .035, .035, 0, -.04, .3, head);
-  blob('#ffffff', .1, .08, .08, -.06, -.1, .24, head); blob('#ffffff', .1, .08, .08, .06, -.1, .24, head);
-  blob(c.b, .07, .04, .02, -.2, -.06, .22, head, { opacity: .7, noShadow: true }); blob(c.b, .07, .04, .02, .2, -.06, .22, head, { opacity: .7, noShadow: true });
+  blob(c.a, .31, .28, .29, 0, 0, 0, head);
+  head.add(new THREE.Mesh(furCoatGeo(0, 0, 0, .31, .28, .29, 150, .07, .04, rootC, tipC, 7, n => (n.z > .35 && n.y < .55) || n.y < -.6), coatM));
+  // muzzle: puffy cheeks, a soft Y-shaped nose that twitches, the split lip and two little front teeth
+  const muzzleC = new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .6).getStyle();
+  blob(muzzleC, .1, .08, .08, -.06, -.1, .24, head, { rough: .9 }); blob(muzzleC, .1, .08, .08, .06, -.1, .24, head, { rough: .9 });
+  const nose = new THREE.Group(); nose.position.set(0, -.035, .29); head.add(nose); R.nose = nose;
+  const noseC = new THREE.Color(c.b).lerp(new THREE.Color('#d0707e'), .35).getStyle();
+  for (const sx of [-1, 1]) { const lobe = blob(noseC, .026, .02, .02, sx * .016, 0, 0, nose, { rough: .35, noShadow: true, lo: true }); lobe.rotation.z = sx * .5;
+    const nos = blob('#6a3a40', .009, .004, .004, sx * .02, -.004, .016, nose, { noShadow: true, tiny: true }); nos.rotation.z = sx * .6; }
+  const groove = new THREE.Mesh(new THREE.CylinderGeometry(.0035, .0035, .05, 5), M('#8a5a5e', { rough: .6 })); groove.position.set(0, -.064, .29); head.add(groove);
+  for (const sx of [-1, 1]) { const tooth = blob('#fbf7ee', .012, .02, .006, sx * .0125, -.118, .29, head, { rough: .25, noShadow: true, lo: true }); }
+  blob(c.b, .07, .04, .02, -.2, -.06, .22, head, { opacity: .55, noShadow: true }); blob(c.b, .07, .04, .02, .2, -.06, .22, head, { opacity: .55, noShadow: true });
   R.eyes = [eye(head, -.13, .06, .22, .075, '#3a2440', -.35), eye(head, .13, .06, .22, .075, '#3a2440', .35)];
+  // a pale ring of fur around each eye
+  for (const sx of [-1, 1]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(.083, .013, 6, 22), M(muzzleC, { rough: .9 })); ring.position.set(sx * .13, .06, .215); ring.rotation.y = sx * .35; ring.scale.z = .5; head.add(ring); }
+  // long ears: furred backs, a pink inner ear with fine veins, a fringe along the edges and darker tips
   R.ears = [];
+  const veinM = M(new THREE.Color(c.b).multiplyScalar(.82).getStyle(), { rough: .6 }), tipEar = new THREE.Color(c.c).lerp(new THREE.Color(c.a), .45).getStyle();
   for (const s of [-1, 1]) {
     const e = new THREE.Group(); e.position.set(s * .12, .22, -.04); e.rotation.z = -s * .25; head.add(e);
-    blob(c.a, .08, .3, .06, 0, .28, 0, e); blob(c.b, .045, .22, .02, 0, .28, .045, e); R.ears.push(e);
+    blob(c.a, .08, .3, .06, 0, .28, 0, e); blob(c.b, .045, .22, .02, 0, .28, .045, e, { rough: .55 });
+    blob(tipEar, .06, .07, .05, 0, .52, -.004, e, { rough: .9 });
+    for (const vx of [-1, 0, 1]) { const vn = new THREE.Mesh(new THREE.CylinderGeometry(.002, .003, .2 - Math.abs(vx) * .05, 4), veinM); vn.position.set(vx * .012, .28, .064); vn.rotation.z = vx * -.1; e.add(vn); }
+    const fringe = new THREE.Mesh(furCoatGeo(0, .28, 0, .08, .3, .06, 46, .045, .02, rootC, tipC, 11 + s, n => Math.abs(n.x) < .55), coatM); e.add(fringe);
+    R.ears.push(e);
   }
+  // paws: two small front paws and long hind feet with toe tufts and pale soles
   R.legs = [];
-  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .2, .12, .12); body.add(l); blob(c.a, .13, .1, .2, 0, -.02, .06, l); R.legs.push(l); }
+  const soleC = new THREE.Color(c.c).lerp(new THREE.Color('#ffffff'), .55).getStyle();
+  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .16, .14, .3); body.add(l); blob(c.a, .08, .1, .09, 0, -.04, .03, l, { rough: .95 });
+    for (let t2 = -1; t2 <= 1; t2++) blob(tipC, .022, .02, .024, t2 * .028, -.11, .1, l, { lo: true, noShadow: true }); R.legs.push(l); }
+  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .27, .11, -.02); body.add(l);
+    blob(c.a, .1, .07, .24, 0, -.03, .08, l, { rough: .95 }); blob(soleC, .075, .02, .2, 0, -.088, .08, l, { rough: .9, noShadow: true, lo: true });
+    for (let t2 = -1; t2 <= 1; t2++) blob(tipC, .028, .026, .03, t2 * .034, -.06, .31, l, { lo: true, noShadow: true }); R.legs.push(l); }
+  // cotton tail: a round puff of clumps
   const tail = new THREE.Group(); tail.position.set(0, .5, -.46); body.add(tail); R.tail = tail;
-  blob('#ffffff', .14, .14, .14, 0, 0, 0, tail);
+  blob('#ffffff', .12, .12, .12, 0, 0, 0, tail);
+  tail.add(new THREE.Mesh(furCoatGeo(0, 0, 0, .12, .12, .12, 70, .06, .035, '#f6f6f6', '#ffffff', 5), coatM));
+  // Cloudhop trails little wisps of cloud that drift around its feet and back
+  if (cloud) { R.clouds = [];
+    for (let k = 0; k < 6; k++) { const g = new THREE.Group(); body.add(g); for (let q = 0; q < 3; q++) blob('#ffffff', .08 - q * .015, .06 - q * .01, .08 - q * .015, q * .07 - .07, (q % 2) * .02, 0, g, { opacity: .55, emissive: c.b, ei: .15, noShadow: true, lo: true });
+      g.userData.ph = k / 6; R.clouds.push(g); } }
   R.hop = true; R.height = 1.3;
 };
 // one tapered feather: length along -z, width along y (or x when flat), a raised shaft down the middle,
@@ -943,6 +1000,8 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.bell) { const s = 1 + Math.sin(t * 3) * .05; R.bell.scale.set(.5 * s, .42 / s, .5 * s); }
   if (R.sparks) R.sparks.forEach((sp, i) => { sp.visible = Math.sin(t * 19 + i * 7.1) * Math.sin(t * 7.3 + i * 2.3) > .55; });
   if (R.throat) { const s = 1 + Math.max(0, Math.sin(t * 2.5)) * .5; R.throat.scale.set(.2 * s, .15 * s, .15 * s); }
+  if (R.nose) { const tw = Math.sin(t * 9) > .2 && Math.sin(t * .8) > -.2 ? Math.sin(t * 38) * .5 + .5 : 0; R.nose.position.y = -.035 + tw * .006; R.nose.scale.set(1 + tw * .08, 1 - tw * .1, 1); }
+  if (R.clouds) R.clouds.forEach((g, k) => { const ph = (t * .08 + g.userData.ph) % 1, a = g.userData.ph * Math.PI * 2 + t * .3; g.position.set(Math.sin(a) * (.55 + ph * .2), .12 + Math.sin(t * 1.3 + k) * .05 + ph * .3, Math.cos(a) * (.55 + ph * .2) - .1); g.scale.setScalar(1 - ph * .5); });
   if (R.lamp) { R.lamp.position.y = (R.lamp.userData.y0 ?? 1.0) + Math.sin(t * 2.2) * .08; if (R.lamp.userData.y0 !== undefined) { R.lamp.rotation.z = Math.sin(t * 1.9) * .18; R.lamp.rotation.x = Math.sin(t * 1.3 + 1) * .1; } }
   if (R.shadeT) { R.shadeT.value = t; if (R.smoke) R.smoke.forEach(m => { const u = m.material.uniforms; if (u && u.uT) u.uT.value = t; }); }
   if (R.lampFlame) { const f = .85 + Math.sin(t * 13) * .08 + Math.sin(t * 7.3) * .07; R.lampFlame.scale.set(.028 * f, .042 * f * (1 + Math.sin(t * 9) * .1), .028 * f); }
