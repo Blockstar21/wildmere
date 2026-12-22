@@ -286,9 +286,37 @@ B.bird = (c, R) => {
   for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .14, .26, .05); body.add(l); cap(c.c, .03, .14, 0, -.08, 0, l); blob(c.c, .07, .03, .1, 0, -.2, .05, l); R.legs.push(l); }
   R.height = 1.35;
 };
+// coiled snail shell: a tube swept along a growing spiral so each whorl wraps the last, with growth
+// ridges and a spiral colour band painted per vertex, ending in a flared lip
+function spiralShellGeo(cBase, cBand) {
+  const NU = 140, NV = 18, a = .155, b = .154, th0 = -3 * Math.PI, th1 = Math.PI, pos = [], col = [], idx = [];
+  const A = new THREE.Color(cBase), Bd = new THREE.Color(cBand), t = new THREE.Color(), X = new THREE.Vector3(1, 0, 0);
+  const C = (th) => { const R = a * Math.exp(b * th), ps = th - 1.25 * Math.PI; return new THREE.Vector3(Math.sin(th * .5 + 1.5) * .0, R * Math.sin(ps), R * Math.cos(ps)); };
+  for (let i = 0; i <= NU; i++) {
+    const u = i / NU, th = th0 + (th1 - th0) * u, R = a * Math.exp(b * th), r = R * .47 * (u > .96 ? 1 + (u - .96) * 4 : 1);
+    const p = C(th), T = C(th + .01).sub(p).normalize(), N = new THREE.Vector3().crossVectors(X, T).normalize();
+    const ridge = 1 + .035 * Math.pow(Math.abs(Math.sin(th * 7)), 6);
+    for (let j = 0; j <= NV; j++) {
+      const ph = j / NV * Math.PI * 2, rr = r * ridge;
+      const q = p.clone().addScaledVector(N, Math.cos(ph) * rr).addScaledVector(X, Math.sin(ph) * rr * .9);
+      pos.push(q.x, q.y, q.z);
+      const band = Math.exp(-Math.pow((Math.cos(ph) + .2) / .25, 2)) * .8;
+      t.copy(A).lerp(Bd, band); const sh = (.82 + .18 * Math.pow(Math.abs(Math.sin(th * 7)), 3)) * (.75 + .25 * u);
+      col.push(t.r * sh, t.g * sh, t.b * sh);
+    }
+  }
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const p0 = i * (NV + 1) + j, p1 = p0 + NV + 1; idx.push(p0, p1, p0 + 1, p1, p1 + 1, p0 + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return { g, end: C(th1), endR: a * Math.exp(b * th1) * .47 * 1.16, endT: C(th1 + .01).sub(C(th1)).normalize() };
+}
 B.snail = (c, R) => {
   const body = R.body;
   const foot = blob(c.a, .32, .2, .75, 0, .2, .05, body); R.foot = foot;
+  // soft rippled skirt around the foot
+  const sk = new THREE.TorusGeometry(1, .09, 6, 48), skp = sk.attributes.position;
+  for (let i = 0; i < skp.count; i++) { const x = skp.getX(i), y = skp.getY(i), z = skp.getZ(i), an = Math.atan2(y, x); skp.setXYZ(i, x, y, z + Math.sin(an * 14) * .035); }
+  sk.computeVertexNormals();
+  const skirt = new THREE.Mesh(sk, M(new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .15).getStyle(), { rough: .3 })); skirt.rotation.x = Math.PI / 2; skirt.scale.set(.3, .72, .5); skirt.position.set(0, .08, .05); body.add(skirt);
   const head = new THREE.Group(); head.position.set(0, .55, .58); body.add(head); R.head = head;
   blob(c.a, .26, .3, .26, 0, 0, 0, head);
   R.eyes = [];
@@ -297,15 +325,19 @@ B.snail = (c, R) => {
     const st = new THREE.Group(); st.position.set(s * .1, .22, 0); st.rotation.z = -s * .3; head.add(st);
     cap(c.a, .035, .22, 0, .12, 0, st);
     R.eyes.push(eye(st, 0, .3, .02, .075, '#2a3a12', 0)); R.ears.push(st);
+    // short lower feelers
+    const lf = cap(c.a, .022, .07, s * .09, -.1, .2, head); lf.rotation.set(1.1, 0, -s * .5); lf.castShadow = false;
   }
   blob('#5a3a2a', .08, .03, .03, 0, -.08, .25, head);
-  const shell = new THREE.Group(); shell.position.set(0, .62, -.18); body.add(shell); R.shell = shell;
-  const sh = new THREE.Mesh(new THREE.TorusKnotGeometry(.28, .17, 90, 18, 1, 1), M(c.c, { rough: .5 }));
-  sh.scale.set(1, 1, .75); sh.rotation.y = Math.PI / 2; sh.castShadow = true; shell.add(sh);
-  blob(c.c, .36, .36, .3, 0, 0, 0, shell);
-  for (let i = 0; i < 9; i++) { const a = i * 2.4; blob(c.b, .1, .06, .1, Math.cos(a) * .2 - .02, .32 + Math.sin(i) * .03, Math.sin(a) * .12, shell, { lo: true }); }
-  for (let i = 0; i < 3; i++) blob(['#ff9ad1', '#fff1a0', '#ffffff'][i], .04, .04, .04, -.1 + i * .1, .4, -.05 + i * .04, shell, { emissive: '#ffffff', ei: .15 });
-  R.slide = true; R.height = 1.2;
+  const shell = new THREE.Group(); shell.position.set(0, .66, -.16); body.add(shell); R.shell = shell;
+  const sg = spiralShellGeo(c.c, new THREE.Color(c.c).lerp(new THREE.Color('#fff4d8'), .45).getStyle());
+  const sh = new THREE.Mesh(sg.g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42 })); sh.scale.setScalar(1.12); sh.castShadow = true; shell.add(sh);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(sg.endR * 1.12, .018, 8, 26), M(new THREE.Color(c.c).lerp(new THREE.Color('#ffffff'), .5).getStyle(), { rough: .35 }));
+  lip.position.copy(sg.end).multiplyScalar(1.12); lip.lookAt(lip.position.clone().add(sg.endT)); shell.add(lip);
+  // moss tufts and tiny flowers growing on top of the shell
+  for (let i = 0; i < 9; i++) { const a = i * 2.4; blob(c.b, .09, .05, .09, (Math.cos(a) * .12), .3 + Math.sin(i) * .03, Math.sin(a) * .16 - .02, shell, { lo: true, rough: .95 }); }
+  for (let i = 0; i < 3; i++) blob(['#ff9ad1', '#fff1a0', '#ffffff'][i], .035, .035, .035, -.06 + i * .06, .36, -.06 + i * .05, shell, { emissive: '#ffffff', ei: .15, lo: true });
+  R.wet = c.a; R.slide = true; R.height = 1.2;
 };
 // turtle carapace: a dome split into raised plates (scutes) with deep grooves between them and
 // fine growth rings, plus a scalloped rim of edge plates. Plates are real geometry, coloured per vertex.
