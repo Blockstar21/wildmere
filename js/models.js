@@ -525,18 +525,40 @@ B.boar = (c, R) => {
   const body = R.body;
   blob(c.a, .52, .48, .72, 0, .75, 0, body, { rough: .85 });
   blob(c.c, .3, .3, .5, 0, 1.15, -.05, body, { rough: .9 });
-  for (let i = 0; i < 6; i++) blob(c.b, .12, .12, .12, Math.sin(i * 1.7) * .3, 1.18 + (i % 2) * .08, -.4 + i * .14, body, { rough: .95, lo: true });
+  // a ridge of jagged stone plates down the spine with dark bristles between them
+  const rocks = [], rockC = new THREE.Color(c.b), moss = new THREE.Color('#6f8a4a');
+  for (let i = 0; i < 7; i++) {
+    const g = new THREE.IcosahedronGeometry(.13 + (i === 3 ? .04 : (i % 3) * .015), 1), pp = g.attributes.position, v = new THREE.Vector3();
+    for (let j = 0; j < pp.count; j++) { v.fromBufferAttribute(pp, j); const hsh = Math.sin(Math.round(v.x * 1e3) * 12.9898 + Math.round(v.y * 1e3) * 78.233 + Math.round(v.z * 1e3) * 37.719 + i * 3.1) * 43758.5453; const k = .78 + (hsh - Math.floor(hsh)) * .42; v.multiplyScalar(k); v.y *= 1.5; pp.setXYZ(j, v.x, v.y, v.z); }
+    g.computeVertexNormals();
+    const nn = g.attributes.normal, cc = new Float32Array(pp.count * 3), t = new THREE.Color();
+    for (let j = 0; j < pp.count; j += 3) { const ny = nn.getY(j), hsh = Math.abs(Math.sin(j * 7.13 + i * 1.7)); t.copy(rockC).multiplyScalar(.75 + hsh * .35); if (ny > .55) t.lerp(moss, .35 * (ny - .55) / .45); for (let q = 0; q < 3; q++) { cc[(j + q) * 3] = t.r; cc[(j + q) * 3 + 1] = t.g; cc[(j + q) * 3 + 2] = t.b; } }
+    g.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+    g.rotateZ(Math.sin(i * 2.1) * .25); g.rotateX(-.35 + i * .02); g.translate(Math.sin(i * 1.7) * .07, 1.24 + Math.sin(i * Math.PI / 6) * .1, -.46 + i * .15);
+    rocks.push(g);
+  }
+  const ridge = new THREE.Mesh(mergeGeometries(rocks), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 })); ridge.castShadow = true; body.add(ridge);
+  const brist = new THREE.Color(c.c).multiplyScalar(.55).getStyle();
+  for (let i = 0; i < 16; i++) { const z = -.55 + i * .07, b = cone(brist, .022, .16, Math.sin(i * 2.3) * .09, 1.2 + Math.sin(z * 2.5 + .6) * .05, z, body, { rough: .95 }); b.rotation.set(-.6, 0, Math.sin(i * 2.3) * .5); b.castShadow = false; }
   const head = new THREE.Group(); head.position.set(0, .82, .7); body.add(head); R.head = head;
   blob(c.a, .38, .34, .36, 0, 0, 0, head, { rough: .85 });
   blob('#c9b9a0', .2, .15, .14, 0, -.08, .32, head);
   blob('#3a2a28', .04, .035, .03, -.07, -.06, .45, head); blob('#3a2a28', .04, .035, .03, .07, -.06, .45, head);
   R.eyes = [eye(head, -.17, .1, .26, .07, '#7a2a1a', -.4), eye(head, .17, .1, .26, .07, '#7a2a1a', .4)];
-  for (const s of [-1, 1]) { const t = chain(c.b, [[s * .18, -.12, .3], [s * .28, 0, .45], [s * .26, .15, .5]], .07, .035, head, { rough: .35 }, 8); }
+  // curved ivory tusks, thick at the root with growth rings, sharp at the tip
+  for (const s of [-1, 1]) {
+    chain('#efe4c8', [[s * .17, -.13, .3], [s * .28, -.03, .45], [s * .29, .14, .52], [s * .24, .25, .5]], .07, .012, head, { rough: .3, lo: true, grad: [.75, '#fff8e6', { rough: .25, lo: true }] }, 12);
+    for (let k = 0; k < 3; k++) { const rg = new THREE.Mesh(new THREE.TorusGeometry(.068 - k * .008, .006, 4, 16), M('#c9b894', { rough: .5 })); rg.position.set(s * (.19 + k * .03), -.1 + k * .03, .34 + k * .04); rg.rotation.set(.9, s * .5, 0); head.add(rg); }
+  }
   R.ears = [];
   for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * .26, .26, -.05); e.rotation.z = -s * .6; head.add(e); blob(c.a, .08, .14, .04, 0, .1, 0, e); R.ears.push(e); }
   R.legs = legs4(body, c.a, c.c, .32, .44, .5, .12, .3);
+  // split hooves: a dark cleft down the front of each foot
+  for (const l of R.legs) { const cl = blob('#1c1612', .012, .07, .05, 0, -.42, .19, l, { noShadow: true, lo: true }); cl.rotation.x = .25; }
   const tail = new THREE.Group(); tail.position.set(0, .9, -.72); body.add(tail); R.tail = tail;
   chain(c.a, [[0, 0, 0], [0, .1, -.1], [.05, .02, -.2]], .04, .025, tail, {}, 6);
+  const tuftC = new THREE.Color(c.c).multiplyScalar(.55).getStyle();
+  for (let k = 0; k < 5; k++) { const tf = cone(tuftC, .02, .09, .05 + Math.sin(k * 1.3) * .02, .02, -.22, tail, { rough: .95 }); tf.rotation.set(-1.6 + k * .15, 0, (k - 2) * .35); tf.castShadow = false; }
   R.height = 1.6;
 };
 
