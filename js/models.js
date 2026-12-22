@@ -560,18 +560,65 @@ B.frog = (c, R) => {
 };
 B.wisp = (c, R) => {
   const body = R.body; R.fly = true;
-  const core = blob(c.a, .4, .48, .4, 0, 1.1, 0, body, { emissive: c.a, ei: .45, rough: .3 }); R.core = core;
-  R.tails = [];
-  for (let i = 0; i < 3; i++) {
-    const t = chain(c.a, [[0, .8, 0], [(i - 1) * .15, .55, -.2], [(i - 1) * .3, .35, -.5]], .22 - i * .02, .03, body, { emissive: c.a, ei: .4, opacity: .85 }, 10);
-    R.tails.push(t);
-  }
+  const core = blob(c.a, .4, .48, .4, 0, 1.1, 0, body, { emissive: c.a, ei: .45, rough: .3 }); R.core = core; core.userData.shade = true;
+  R.shadeT = { value: 0 }; R.smoke = [];
+  // a smoky veil that hangs from the body and trails off into ragged, fading wisps
+  const NI = 48, NJ = 22, pos = [], vv = [], idx = [];
+  for (let j = 0; j <= NJ; j++) { const v = j / NJ;
+    for (let i = 0; i <= NI; i++) { const th = i / NI * Math.PI * 2;
+      const tongue = Math.pow(Math.max(0, Math.cos(th * 7 + .6)), 3) * .3 + Math.pow(Math.max(0, Math.cos(th * 4 - 1.1)), 4) * .12;
+      const y = 1.06 - v * (.66 + tongue), r = (.37 - .15 * Math.sin(Math.min(1, v * 1.4) * Math.PI * .5) + .1 * v * v) * (1 - .55 * Math.pow(v, 3) * Math.min(1, tongue * 4));
+      pos.push(Math.sin(th) * r, y, Math.cos(th) * r - v * v * .38); vv.push(v, th); } }
+  for (let j = 0; j < NJ; j++) for (let i = 0; i < NI; i++) { const a = j * (NI + 1) + i, b2 = a + NI + 1; idx.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
+  const vg = new THREE.BufferGeometry(); vg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); vg.setAttribute('aV', new THREE.Float32BufferAttribute(vv, 2)); vg.setIndex(idx); vg.computeVertexNormals();
+  const smokeMat = (side, alphaK) => new THREE.ShaderMaterial({ uniforms: { uT: R.shadeT, uA: { value: new THREE.Color(c.a) }, uB: { value: new THREE.Color(c.b) }, uK: { value: alphaK } },
+    transparent: true, depthWrite: false, side,
+    vertexShader: `uniform float uT; attribute vec2 aV; varying vec2 vV; varying vec3 vN; varying vec3 vVw; varying vec3 vP;
+      void main() { vec3 p = position; float v = aV.x; p.x += sin(uT * 2.2 + v * 6.0 + aV.y * 3.0) * 0.05 * v; p.z += cos(uT * 1.7 + v * 5.0 + aV.y * 2.0) * 0.06 * v; p.y += sin(uT * 2.6 + aV.y * 5.0) * 0.025 * v;
+        vV = aV; vP = p; vec4 mv = modelViewMatrix * vec4(p, 1.0); vN = normalize(normalMatrix * normal); vVw = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uT; uniform vec3 uA; uniform vec3 uB; uniform float uK; varying vec2 vV; varying vec3 vN; varying vec3 vVw; varying vec3 vP;
+      float sh1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float sn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh1(i), sh1(i + vec2(1, 0)), f.x), mix(sh1(i + vec2(0, 1)), sh1(i + vec2(1, 1)), f.x), f.y); }
+      void main() { float v = vV.x; vec2 q = vec2(vV.y * 2.0 + sin(v * 4.0 + uT) * 0.4, v * 3.0 - uT * 0.45);
+        float n = sn(q * 3.0) * 0.6 + sn(q * 7.0 + 3.1) * 0.4; float fr = 1.0 - abs(dot(normalize(vN), normalize(vVw)));
+        float a = (1.0 - smoothstep(0.45, 1.0, v + (n - 0.5) * 0.35)) * (0.45 + 0.55 * n) * (0.55 + 0.6 * fr) * uK;
+        vec3 deep = uA * 0.35, mid = uA * 0.9; vec3 col = mix(mid, deep, smoothstep(0.1, 0.8, v));
+        col = mix(col, uB, pow(fr, 2.5) * 0.6 + smoothstep(0.62, 0.8, n) * 0.25 * (1.0 - v));
+        gl_FragColor = vec4(col, clamp(a, 0.0, 0.92)); }` });
+  const veilIn = new THREE.Mesh(vg, smokeMat(THREE.BackSide, .55)); veilIn.renderOrder = 2; veilIn.castShadow = false; body.add(veilIn); R.smoke.push(veilIn);
+  const veil = new THREE.Mesh(vg, smokeMat(THREE.FrontSide, .9)); veil.renderOrder = 3; veil.castShadow = false; body.add(veil); R.smoke.push(veil);
+  // a soft glowing haze around the head
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(.5, 28, 18), new THREE.ShaderMaterial({ uniforms: { uC: { value: new THREE.Color(c.b).lerp(new THREE.Color(c.c), .25) }, uT: R.shadeT },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
+    vertexShader: `varying vec3 vN; varying vec3 vVw; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vVw = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uC; uniform float uT; varying vec3 vN; varying vec3 vVw; void main() { float d = abs(dot(normalize(vN), normalize(vVw))); float g = pow(d, 3.0) * (0.85 + 0.15 * sin(uT * 3.0)); gl_FragColor = vec4(uC * g * 0.55, g * 0.55); }` }));
+  halo.scale.set(1.02, 1.18, 1.02); halo.position.set(0, 1.12, 0); halo.renderOrder = 4; halo.castShadow = false; body.add(halo); R.smoke.push(halo);
+  // a wispy curl rising off the crown
+  const curl = chain(c.a, [[0, 1.52, -.02], [.03, 1.68, -.1], [-.02, 1.78, -.24], [-.1, 1.76, -.34], [-.13, 1.68, -.36]], .13, .02, body, { emissive: c.a, ei: .55, opacity: .8 }, 9); R.curl = curl;
+  // two smoky arms; the right one carries a little caged lantern
+  R.arms = [];
+  for (const sx of [-1, 1]) { const g = new THREE.Group(); g.position.set(sx * .32, 1.02, .08); body.add(g);
+    chain(c.a, sx < 0 ? [[0, 0, 0], [-.14, -.1, .1], [-.22, -.24, .14], [-.2, -.34, .2]] : [[0, 0, 0], [.12, -.06, .12], [.18, -.14, .2], [.2, -.16, .26]], .1, .025, g, { emissive: c.a, ei: .5, opacity: .85 }, 8);
+    g.userData.sx = sx; R.arms.push(g); }
+  const lamp = new THREE.Group(); lamp.position.set(.52, .86, .34); body.add(lamp); R.lamp = lamp; lamp.userData.y0 = .86;
+  const iron = new THREE.MeshStandardMaterial({ color: '#2b2633', roughness: .45, metalness: .7 });
+  const piece = (geo, x, y, z) => { const m = new THREE.Mesh(geo, iron); m.position.set(x, y, z); m.castShadow = false; lamp.add(m); return m; };
+  const handle = piece(new THREE.TorusGeometry(.045, .007, 6, 16, Math.PI), 0, .02, 0);
+  piece(new THREE.ConeGeometry(.072, .06, 16), 0, -.04, 0);
+  piece(new THREE.TorusGeometry(.064, .008, 6, 20), 0, -.07, 0).rotation.x = Math.PI / 2;
+  piece(new THREE.CylinderGeometry(.068, .062, .022, 18), 0, -.23, 0);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; piece(new THREE.CylinderGeometry(.006, .006, .15, 5), Math.cos(a) * .058, -.15, Math.sin(a) * .058); }
+  blob(c.b, .055, .075, .055, 0, -.15, 0, lamp, { opacity: .28, emissive: c.b, ei: .7, noShadow: true, lo: true });
+  R.lampFlame = blob(c.c, .028, .042, .028, 0, -.16, 0, lamp, { emissive: c.c, ei: 2.8, noShadow: true, lo: true });
+  blob(c.c, .13, .13, .13, 0, -.15, 0, lamp, { opacity: .16, emissive: c.c, ei: 1.2, noShadow: true, lo: true });
+  // face: glowing eyes with a soft halo behind each
   const head = new THREE.Group(); head.position.set(0, 1.18, .3); body.add(head); R.head = head;
   R.eyes = [eye(head, -.14, .02, 0, .1, '#ff5ac8', -.3), eye(head, .14, .02, 0, .1, '#ff5ac8', .3)];
-  const lamp = new THREE.Group(); lamp.position.set(.48, 1.0, .2); body.add(lamp); R.lamp = lamp;
-  blob(c.c, .09, .09, .09, 0, 0, 0, lamp, { emissive: c.c, ei: 2.2, noShadow: true });
-  blob(c.b, .16, .16, .16, 0, 0, 0, lamp, { opacity: .3, emissive: c.b, ei: 1, noShadow: true });
-  R.height = 1.75;
+  for (const sx of [-1, 1]) blob(c.c, .15, .13, .04, sx * .14, .02, -.03, head, { opacity: .22, emissive: c.c, ei: 1.4, noShadow: true, lo: true });
+  // tiny cold motes drifting up around it
+  R.motes = [];
+  for (let k = 0; k < 8; k++) { const m = blob(c.b, .016, .016, .016, 0, 0, 0, body, { emissive: c.c, ei: 2.2, noShadow: true, tiny: true, opacity: .85 }); m.userData.ph = k / 8; R.motes.push(m); }
+  R.height = 1.85;
 };
 // moth wing: a fan of rings and spokes from the root, so the colouring can carry veins, a darker
 // scalloped border and a pale fringe. th0..th1 is the angle range, rf(th) the outline length.
@@ -835,6 +882,23 @@ export function buildCreature(spId) {
           totalEmissiveRadiance += vec3(0.85, 0.95, 1.0) * pow(max(dot(normal, hv), 0.0), 40.0) * 0.35 * smoothstep(-0.2, 0.6, wv); }
         #include <lights_fragment_begin>`); };
       const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_wet1'; }); }
+  // shade body: slow swirling dark bands inside and a pale glow at the edges
+  if (R.shadeT) { root.traverse(o => { if (!o.isMesh || !o.userData.shade) return; const m = o.material, cb = new THREE.Color(sp.col.b);
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r); shd.uniforms.uShT = R.shadeT; shd.uniforms.uShB = { value: cb };
+        shd.vertexShader = 'varying vec3 vShP;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vShP = position;');
+        shd.fragmentShader = `varying vec3 vShP; uniform float uShT; uniform vec3 uShB;
+        float shh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float shn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(shh(i), shh(i + vec3(1,0,0)), f.x), mix(shh(i + vec3(0,1,0)), shh(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(shh(i + vec3(0,0,1)), shh(i + vec3(1,0,1)), f.x), mix(shh(i + vec3(0,1,1)), shh(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        ` + shd.fragmentShader.replace('#include <lights_physical_fragment>', `
+        { float an = atan(vShP.x, vShP.z); vec3 q = vec3(sin(an * 2.0 + vShP.y * 4.0 - uShT * 0.6), vShP.y * 3.0 + uShT * 0.25, cos(an * 2.0 + vShP.y * 4.0 - uShT * 0.6)) * 2.2;
+          float sw = shn(q) * 0.65 + shn(q * 2.3 + 4.0) * 0.35; diffuseColor.rgb *= mix(0.55, 1.08, smoothstep(0.3, 0.75, sw)); }
+        #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
+        { float fe = 1.0 - max(dot(normal, normalize(vViewPosition)), 0.0); totalEmissiveRadiance += uShB * pow(fe, 3.0) * 0.55; }
+        #include <lights_fragment_begin>`); };
+      const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_shade1'; }); }
   const sh = contactShadow(R.fly ? .45 : .62, R.fly ? .22 : .38); root.add(sh); R.shadow = sh;
   if (sp.size) sh.scale.multiplyScalar(sp.size);
   root.userData.rig = R;
@@ -879,7 +943,12 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.bell) { const s = 1 + Math.sin(t * 3) * .05; R.bell.scale.set(.5 * s, .42 / s, .5 * s); }
   if (R.sparks) R.sparks.forEach((sp, i) => { sp.visible = Math.sin(t * 19 + i * 7.1) * Math.sin(t * 7.3 + i * 2.3) > .55; });
   if (R.throat) { const s = 1 + Math.max(0, Math.sin(t * 2.5)) * .5; R.throat.scale.set(.2 * s, .15 * s, .15 * s); }
-  if (R.lamp) { R.lamp.position.y = 1.0 + Math.sin(t * 2.2) * .08; }
+  if (R.lamp) { R.lamp.position.y = (R.lamp.userData.y0 ?? 1.0) + Math.sin(t * 2.2) * .08; if (R.lamp.userData.y0 !== undefined) { R.lamp.rotation.z = Math.sin(t * 1.9) * .18; R.lamp.rotation.x = Math.sin(t * 1.3 + 1) * .1; } }
+  if (R.shadeT) { R.shadeT.value = t; if (R.smoke) R.smoke.forEach(m => { const u = m.material.uniforms; if (u && u.uT) u.uT.value = t; }); }
+  if (R.lampFlame) { const f = .85 + Math.sin(t * 13) * .08 + Math.sin(t * 7.3) * .07; R.lampFlame.scale.set(.028 * f, .042 * f * (1 + Math.sin(t * 9) * .1), .028 * f); }
+  if (R.arms) R.arms.forEach((g, i) => { const sx = g.userData.sx; g.rotation.z = sx * (.12 + Math.sin(t * 1.6 + i * 2) * .14); g.rotation.x = Math.sin(t * 1.3 + i) * .15; });
+  if (R.curl) R.curl.rotation.x = Math.sin(t * 1.4) * .12;
+  if (R.motes) R.motes.forEach((m, k) => { const ph = (t * .22 + m.userData.ph) % 1; const a = k * 2.4 + t * .5; m.position.set(Math.sin(a) * (.45 + .2 * ph), .45 + ph * 1.5, Math.cos(a) * (.45 + .2 * ph) - .1); m.scale.setScalar(.016 * (1 - ph * .85)); });
   if (R.tails) R.tails.forEach((g, i) => { g.rotation.y = Math.sin(t * 2 + i) * .3; });
   if (R.leaves) R.leaves.forEach((l, i) => { l.rotation.x = Math.sin(t * 2 + i) * .15; });
   // blink
