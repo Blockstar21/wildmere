@@ -364,18 +364,42 @@ B.turtle = (c, R) => {
 };
 B.jelly = (c, R) => {
   const body = R.body; R.fly = true;
-  const bell = blob(c.a, .5, .42, .5, 0, 1.15, 0, body, { emissive: c.a, ei: .35, rough: .25 }); R.bell = bell;
+  // a real bell: domed, flaring to a scalloped rim, see-through with a glowing edge
+  const prof = [[0, 1.7], [.35, 1.65], [.65, 1.5], [.85, 1.25], [.97, .95], [1.02, .6], [1.05, .3], [1.08, .1], [1.0, 0], [.86, .06]].map(p => new THREE.Vector2(p[0], p[1]));
+  const bg = new THREE.LatheGeometry(prof, 48), bp = bg.attributes.position;
+  for (let i = 0; i < bp.count; i++) { const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i), ph = Math.atan2(x, z), k = y < .4 ? 1 + .08 * Math.pow(Math.abs(Math.sin(ph * 6)), .6) * (1 - y / .4) : 1; bp.setXYZ(i, x * k, y - (y < .4 ? .06 * (1 - Math.abs(Math.sin(ph * 6))) * (1 - y / .4) : 0), z * k); }
+  bg.computeVertexNormals();
+  const bell = new THREE.Mesh(bg, M(c.a, { emissive: c.a, ei: .35, rough: .2, opacity: .82, side: THREE.DoubleSide }));
+  bell.scale.set(.5, .42, .5); bell.position.y = .86; body.add(bell); R.bell = bell; bell.userData.jellyGlow = true;
   blob(c.b, .36, .26, .36, 0, 1.32, 0, body, { emissive: '#fff8c0', ei: .6, opacity: .75, noShadow: true });
-  const head = new THREE.Group(); head.position.set(0, 1.08, .38); body.add(head); R.head = head;
+  // glowing canals running from the crown down to the rim
+  const canalM = M(c.c, { emissive: c.c, ei: .9 });
+  for (let i = 0; i < 8; i++) { const ph = i / 8 * Math.PI * 2, pts = [];
+    for (let k = 0; k <= 8; k++) { const t = k / 8, y = 1.6 - t * 1.45, r = prof.reduce((a, p, j) => (j && y <= prof[j - 1].y && y >= p.y) ? prof[j - 1].x + (p.x - prof[j - 1].x) * (prof[j - 1].y - y) / (prof[j - 1].y - p.y) : a, .9) * .93; pts.push(new THREE.Vector3(Math.sin(ph) * r * .5, .86 + y * .42, Math.cos(ph) * r * .5)); }
+    const cn = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, .008, 4), canalM); cn.castShadow = false; body.add(cn); }
+  const head = new THREE.Group(); head.position.set(0, 1.08, .44); body.add(head); R.head = head;
   R.eyes = [eye(head, -.15, .05, 0, .085, '#3a2aa0', -.3), eye(head, .15, .05, 0, .085, '#3a2aa0', .3)];
   blob('#5a3a2a', .06, .025, .02, 0, -.1, .06, head);
-  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; blob(c.c, .06, .06, .06, Math.cos(a) * .5, 1.05, Math.sin(a) * .5, body, { emissive: c.c, ei: 1.2, noShadow: true }); }
+  // glowing nodes along the scalloped rim
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + Math.PI / 12; blob(c.c, .035, .035, .035, Math.sin(a) * .56, .87, Math.cos(a) * .56, body, { emissive: c.c, ei: 1.3, noShadow: true, lo: true }); }
+  // long fine tentacles from the rim, and frilly arms in the middle
   R.tendrils = [];
-  for (let i = 0; i < 7; i++) {
-    const a = i / 7 * Math.PI * 2;
-    const t = chain(i % 2 ? c.c : c.a, [[Math.cos(a) * .28, .9, Math.sin(a) * .28], [Math.cos(a) * .32, .6, Math.sin(a) * .32], [Math.cos(a) * .26, .3, Math.sin(a) * .26]], .06, .025, body, { emissive: i % 2 ? c.c : c.a, ei: .6 }, 8);
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2 + .2, r = .5, len = .55 + (i % 3) * .1;
+    const t = chain(i % 2 ? c.c : c.a, [[Math.sin(a) * r, .86, Math.cos(a) * r], [Math.sin(a) * r * 1.05, .86 - len * .45, Math.cos(a) * r * 1.05], [Math.sin(a) * r * .9, .86 - len, Math.cos(a) * r * .9]], .022, .007, body, { emissive: i % 2 ? c.c : c.a, ei: .7, tiny: true }, 8);
     t.userData.phase = a; R.tendrils.push(t);
   }
+  R.tails = [];
+  const armM = M(c.b, { emissive: c.b, ei: .5, opacity: .8, side: THREE.DoubleSide });
+  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + .4, g = new THREE.Group(); body.add(g); const pts = [];
+    for (let k = 0; k <= 12; k++) { const t = k / 12, w = Math.sin(t * 12 + i) * .05 * (1 + t); pts.push(new THREE.Vector3(Math.sin(a) * (.08 + w), .95 - t * .6, Math.cos(a) * (.08 + w) + Math.cos(t * 12 + i) * .04)); }
+    const arm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, .028, 5), armM); arm.scale.set(1, 1, .5); g.add(arm); R.tails.push(g); }
+  // little crackles of static that flicker around the bell
+  R.sparks = [];
+  const spM = M('#fffbe0', { emissive: '#fff4a0', ei: 2 });
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2, pts = [], r0 = .58;
+    for (let k = 0; k <= 4; k++) pts.push(new THREE.Vector3(Math.sin(a + k * .08) * (r0 + (k % 2) * .06), 1.1 + k * .06 + (i % 2) * .15, Math.cos(a + k * .08) * (r0 + (k % 2) * .06)));
+    const sp = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), 8, .007, 3), spM); sp.castShadow = false; sp.visible = false; body.add(sp); R.sparks.push(sp); }
   R.height = 1.7;
 };
 // a splayed webbed foot: toes fanned forward with round sticky pads and thin webbing between them
@@ -613,6 +637,12 @@ export function buildCreature(spId) {
   // give each creature its own materials so flashes and fades affect only it
   const furAmt = { jelly: .03, wisp: .03, turtle: .1, snail: .07, frog: .06, bird: .09, moth: .08 }[sp.shape] ?? .12;
   root.traverse(o => { if (o.isMesh) { own(o); const m = o.material; if (!m.transparent) addRim(m, .32, '1.0, 0.94, 0.82', (m.roughness < .3 || m.emissiveIntensity > .9 && m.emissive.getHex()) ? 0 : furAmt); } });
+  // see-through jelly bell: brighter at the edges, like light caught in glass
+  root.traverse(o => { if (!o.isMesh || !o.userData.jellyGlow) return; const m = o.material, cg = new THREE.Color(sp.col.a);
+    m.onBeforeCompile = (shd) => { shd.fragmentShader = shd.fragmentShader.replace('#include <lights_fragment_begin>', `
+      { float jf = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.2); totalEmissiveRadiance += vec3(${cg.r.toFixed(3)}, ${cg.g.toFixed(3)}, ${cg.b.toFixed(3)}) * jf * 1.4; diffuseColor.a = mix(diffuseColor.a * 0.7, 1.0, jf); }
+      #include <lights_fragment_begin>`); };
+    m.customProgramCacheKey = () => 'jelly1'; });
   // pebbly scales on scaly skin: small cells with darker seams and a slight tint change per scale
   if (R.scaly) { const sc = new THREE.Color(R.scaly).getHex(), skin = new THREE.Color(R.scaly).multiplyScalar(.88).getHex();
     root.traverse(o => { if (!o.isMesh || o.userData.isShadow) return; const m = o.material; if (!m.color || (m.color.getHex() !== sc && m.color.getHex() !== skin)) return;
@@ -688,6 +718,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.flame) { const f = 1 + Math.sin(t * 17) * .12 + Math.sin(t * 29) * .06; R.flame.scale.set(1 / f, f, 1 / f); }
   if (R.tendrils) R.tendrils.forEach(g => { g.userData.segs.forEach((s, j) => { s.position.x += Math.sin(t * 3 + g.userData.phase + j * .5) * .0015; }); g.rotation.y = Math.sin(t * .9) * .2; });
   if (R.bell) { const s = 1 + Math.sin(t * 3) * .05; R.bell.scale.set(.5 * s, .42 / s, .5 * s); }
+  if (R.sparks) R.sparks.forEach((sp, i) => { sp.visible = Math.sin(t * 19 + i * 7.1) * Math.sin(t * 7.3 + i * 2.3) > .55; });
   if (R.throat) { const s = 1 + Math.max(0, Math.sin(t * 2.5)) * .5; R.throat.scale.set(.2 * s, .15 * s, .15 * s); }
   if (R.lamp) { R.lamp.position.y = 1.0 + Math.sin(t * 2.2) * .08; }
   if (R.tails) R.tails.forEach((g, i) => { g.rotation.y = Math.sin(t * 2 + i) * .3; });
