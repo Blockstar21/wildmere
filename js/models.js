@@ -164,12 +164,37 @@ B.otter = (c, R) => {
   blob('#bfe8ff', .12, .1, .12, 0, 1.5, .05, body, { opacity: .55, rough: .05, noShadow: true });
   R.height = 1.5;
 };
+// a leaf: length along +y, width along x, gently cupped and curled, with a pale midrib, side veins
+// and a slightly toothed edge, coloured per vertex
+function leafGeo(len, wid, cBase, cTip, curl = .2) {
+  const NU = 10, NV = 6, pos = [], col = [], idx = [], A = new THREE.Color(cBase), Tc = new THREE.Color(cTip), t = new THREE.Color();
+  for (let i = 0; i <= NU; i++) {
+    const u = i / NU, w = wid * Math.pow(Math.sin(Math.PI * Math.min(1, u * .95 + .05)), .8) * (1 + .07 * Math.sin(u * 44));
+    for (let j = 0; j <= NV; j++) {
+      const v = j / NV * 2 - 1;
+      pos.push(v * w, u * len, curl * u * u * len + Math.abs(v) * w * .35);
+      t.copy(A).lerp(Tc, u * .8);
+      const rib = Math.abs(v) < .2 ? 1.25 : 1, vein = (Math.abs(((u * 7 - Math.abs(v) * 2.2) % 1 + 1) % 1 - .5) < .07 && Math.abs(v) > .2) ? 1.12 : 1, edge = Math.abs(v) > .85 ? .82 : 1;
+      const k = rib * vein * edge; col.push(Math.min(1, t.r * k), Math.min(1, t.g * k), Math.min(1, t.b * k));
+    }
+  }
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + NV + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+const leafMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .55 });
 B.fawn = (c, R) => {
   const body = R.body;
   blob(c.a, .36, .34, .56, 0, .82, 0, body);
-  for (let i = 0; i < 5; i++) blob(c.b, .06, .06, .06, (i % 2 ? .18 : -.16), .98 + (i % 3) * .05, -.25 + i * .12, body);
+  // dappled spots lying flat on the back in two rows
+  for (let i = 0; i < 8; i++) { const sx = i % 2 ? .13 : -.13, z = -.34 + i * .09, y0 = .82, nrm = new THREE.Vector3(sx / .36 / .36, .55 / .34 / .34, z / .56 / .56).normalize();
+    const py = y0 + .34 * Math.sqrt(Math.max(0, 1 - (sx / .36) ** 2 - (z / .56) ** 2)) - .005;
+    const sp = blob(c.b, .055 - (i % 3) * .008, .012, .045, sx, py, z, body, { noShadow: true, lo: true }); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), nrm); }
   blob(c.b, .24, .24, .22, 0, .8, .32, body);
   const neck = cap(c.a, .13, .25, 0, 1.08, .4, body); neck.rotation.x = .4;
+  // a collar of leaves around the base of the neck
+  const lc = new THREE.Color(c.c), lcD = lc.clone().multiplyScalar(.72).getStyle(), lcL = lc.clone().lerp(new THREE.Color('#e8f4a0'), .25).getStyle();
+  const collar = []; for (let k = 0; k < 11; k++) { const a = (k / 11) * Math.PI * 2; const g = leafGeo(.15, .05, lcD, lcL, .3); g.rotateX(.5 + Math.cos(a) * .35); g.rotateY(a); g.translate(Math.sin(a) * .15, .92 + Math.cos(a) * .04, .4 + Math.cos(a) * .11); collar.push(g); }
+  const cm = new THREE.Mesh(mergeGeometries(collar), leafMat()); cm.castShadow = true; body.add(cm);
   const head = new THREE.Group(); head.position.set(0, 1.35, .55); body.add(head); R.head = head;
   blob(c.a, .27, .26, .3, 0, 0, 0, head);
   blob(c.b, .15, .13, .17, 0, -.08, .22, head);
@@ -180,19 +205,23 @@ B.fawn = (c, R) => {
     const e = new THREE.Group(); e.position.set(s * .25, .1, -.05); e.rotation.z = -s * 1.1; head.add(e);
     blob(c.a, .07, .17, .04, 0, .14, 0, e); blob(c.b, .04, .12, .02, 0, .14, .025, e); R.ears.push(e);
   }
-  // leaf antlers
+  // branching twig antlers with real leaves and a small bud at the tip
   R.leaves = [];
+  const lm = leafMat();
   for (const s of [-1, 1]) {
     const st = new THREE.Group(); st.position.set(s * .1, .22, -.02); head.add(st);
-    chain('#6a4a2a', [[0, 0, 0], [s * .06, .16, 0], [s * .14, .3, -.02]], .025, .018, st, {}, 6);
-    for (let k = 0; k < 3; k++) {
-      const lf = blob(c.c, .05, .12, .025, s * (.08 + k * .04), .18 + k * .07, 0, st);
-      lf.rotation.z = -s * (.6 + k * .3); R.leaves.push(lf);
-    }
+    chain('#6a4a2a', [[0, 0, 0], [s * .06, .16, 0], [s * .14, .3, -.02]], .025, .014, st, { lo: true }, 6);
+    chain('#6a4a2a', [[s * .05, .13, 0], [s * .0, .24, -.06], [s * -.02, .32, -.1]], .014, .009, st, { lo: true }, 4);
+    blob('#f6b8d0', .022, .028, .022, s * .14, .315, -.02, st, { lo: true, noShadow: true });
+    const spots = [[s * .03, .08, 0, -s * .9, .2], [s * .07, .17, 0, -s * 1.3, .25], [s * .1, .23, -.01, -s * .5, .3], [s * .0, .25, -.07, s * .3, .22], [s * .13, .29, -.02, -s * .2, .18]];
+    for (const [x, y, z, rz, L] of spots) { const lf = new THREE.Mesh(leafGeo(L * .55, L * .22, lcD, lcL, .25), lm); lf.position.set(x, y, z); lf.rotation.set(-.3, s * .3, rz); lf.castShadow = true; st.add(lf); R.leaves.push(lf); }
   }
   R.legs = legs4(body, c.a, '#3a2a1c', .17, .34, .66, .055, .5);
+  for (const l of R.legs) { const cl = blob('#120c08', .006, .04, .03, 0, -.56, .085, l, { noShadow: true, tiny: true }); cl.rotation.x = .25; }
   const tail = new THREE.Group(); tail.position.set(0, .98, -.54); body.add(tail); R.tail = tail;
   blob(c.b, .08, .11, .07, 0, .02, 0, tail);
+  const tl = []; for (let k = 0; k < 3; k++) { const g = leafGeo(.16, .05, lcD, lcL, .3); g.rotateX(-2.4); g.rotateZ((k - 1) * .5); g.translate(0, .06, -.02); tl.push(g); }
+  const tm = new THREE.Mesh(mergeGeometries(tl), leafMat()); tm.castShadow = true; tail.add(tm);
   R.height = 1.75;
 };
 B.bunny = (c, R) => {
