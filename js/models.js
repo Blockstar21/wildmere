@@ -1410,6 +1410,7 @@ export function buildPerson(look) {
     const pc = new THREE.Mesh(new THREE.TorusGeometry(.072, .016, 8, 20), M(L.skirt ? L.skin : new THREE.Color(L.pants).multiplyScalar(.85).getStyle())); pc.rotation.x = Math.PI / 2; pc.position.y = -.33; kn.add(pc);
     cap(L.skirt ? L.skin : L.pants, .07, .3, 0, -.18, 0, kn);
     // shoe: shaped upper, toe cap, heel counter, padded collar, tongue, crossed laces and a real footprint sole
+    const shoeStart = kn.children.length;
     const shoeDk = new THREE.Color(L.shoes).multiplyScalar(.72).getStyle(), shoeLt = new THREE.Color(L.shoes).lerp(new THREE.Color('#ffffff'), .18).getStyle();
     blob(L.shoes, .078, .068, .13, 0, -.395, .05, kn);
     blob(shoeLt, .07, .05, .065, 0, -.41, .14, kn, { lo: true });
@@ -1421,6 +1422,9 @@ export function buildPerson(look) {
       SOLE_G = new THREE.ExtrudeGeometry(fp, { depth: .022, bevelEnabled: true, bevelThickness: .008, bevelSize: .008, bevelSegments: 2, curveSegments: 4 }); SOLE_G.rotateX(Math.PI / 2); }
     const sole = new THREE.Mesh(SOLE_G, M('#2a221c', { rough: .95 })); sole.position.y = -.44; kn.add(sole);
     const welt = new THREE.Mesh(SOLE_G, M('#f4f1ea', { rough: .8 })); welt.scale.set(1.02, .35, 1.01); welt.position.y = -.432; kn.add(welt);
+    // the shoe hangs from an ankle joint, so the foot can roll from heel to toe as people walk
+    { const ank = new THREE.Group(); ank.position.y = -.36; const parts = kn.children.slice(shoeStart); kn.add(ank);
+      for (const c of parts) { kn.remove(c); c.position.y += .36; ank.add(c); } hp.userData.ankle = ank; }
     // soft folds where the trousers bunch above the shoe and behind the knee
     if (!L.skirt) for (let k = 0; k < 2; k++) { const fo = new THREE.Mesh(new THREE.TorusGeometry(.071 - k * .002, .011, 6, 18), M(new THREE.Color(L.pants).multiplyScalar(.9).getStyle())); fo.rotation.set(Math.PI / 2 + (k ? .25 : -.2), 0, k * .8); fo.position.set(0, -.26 - k * .035, 0); kn.add(fo); }
     if (L.mask) { const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.078, .07, .16, 18, 1, true), M(L.shoes, { rough: .5, side: THREE.DoubleSide })); shaft.position.y = -.27; kn.add(shaft);
@@ -1539,7 +1543,8 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const armAmp = .6 * a;
   P.arms[0].rotation.x = -sw * armAmp; P.arms[1].rotation.x = sw * armAmp;
   P.arms[0].rotation.z = -.08 - (1 - a) * .02; P.arms[1].rotation.z = .08 + (1 - a) * .02;
-  P.arms.forEach(arm => arm.userData.elbow.rotation.x = -.25 - a * .5);
+  // elbows bend more on the forward swing and open out on the back swing
+  P.arms.forEach((arm, i) => arm.userData.elbow.rotation.x = -.25 - a * (.32 + .5 * Math.max(0, i ? -sw : sw)));
   // standing still: breathing, a slow shift of weight from foot to foot, relaxed arm sway
   const idle = 1 - a, t = P.t, ph = P.phase ?? (P.phase = Math.random() * 6.28);
   const shift = Math.sin(t * .45 + ph);
@@ -1553,6 +1558,10 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     P.arms[0].rotation.x += Math.sin(t * 1.1 + ph) * .035 * idle; P.arms[1].rotation.x += Math.sin(t * 1.1 + ph + 1.3) * .035 * idle;
     P.arms[0].rotation.z -= (Math.sin(t * 1.7) * .5 + .5) * .02 * idle; P.arms[1].rotation.z += (Math.sin(t * 1.7) * .5 + .5) * .02 * idle;
   }
+  // feet: kept level with the ground at rest; walking, the toe lifts as the heel strikes in front
+  // and the heel peels up to push off behind
+  P.legs.forEach(lg => { const an = lg.userData.ankle; if (!an) return; const hr = lg.rotation.x, kr = lg.userData.knee.rotation.x;
+    an.rotation.x = -(hr + kr) * .75 + a * (.28 * Math.max(0, -hr) / .7 - .42 * Math.max(0, hr) / .7 * (1 - Math.min(1, kr * 1.5))); });
   // things that swing a beat behind the body: hair locks, a bun, the backpack, coat and skirt hems
   const hTurn = (P.head.rotation.y - (P.prevHeadY ?? P.head.rotation.y)) / Math.max(dt, 1e-3); P.prevHeadY = P.head.rotation.y;
   P.hairSwing = (P.hairSwing || 0) + ((-hTurn * .04) - (P.hairSwing || 0)) * Math.min(1, dt * 6);
