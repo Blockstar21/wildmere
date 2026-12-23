@@ -1260,6 +1260,8 @@ function clothMat(src, kind) {
   _clothCache.set(key, m); return m;
 }
 const WATCH = { player: '#3a2a20', hazel: '#2a3a4a', trader: '#6a4a2a', rival: '#222228' };
+const CANE_LEN = 1.06;
+const JEWEL = { mom: { ear: 'stud', pendant: 'locket' }, picnic: { ear: 'stud', pendant: 'flower' }, maren: { ear: 'hoop' } };
 export function buildPerson(look) {
   const L = typeof look === 'string' ? LOOKS[look] : look; const lookId = typeof look === 'string' ? look : '';
   MID = true;
@@ -1273,6 +1275,15 @@ export function buildPerson(look) {
   const torsoG = new THREE.LatheGeometry(prof, 28);
   const torso = new THREE.Mesh(torsoG, M(L.shirt)); torso.scale.z = .72; torso.castShadow = true; hips.add(torso); P.torso = torso;
   const chest = new THREE.Group(); chest.position.y = .5; hips.add(chest); P.chest = chest;
+  // a fine chain necklace lying on the chest, with a locket or a little flower pendant
+  { const J = JEWEL[typeof look === 'string' ? look : '']; if (J && J.pendant) {
+    const half = (sx) => [V3w(sx * .1, .665, .05), V3w(sx * .09, .62, .207), V3w(sx * .05, .58, .257), V3w(0, .565, .272)];
+    const pts = half(-1).concat(half(1).reverse().slice(1));
+    const chain = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, .0028, 4), M('#d9b45a', { metal: .85, rough: .25 })); chain.castShadow = false; torso.add(chain);
+    if (J.pendant === 'locket') { const lk = new THREE.Mesh(new THREE.CylinderGeometry(.016, .016, .006, 18), M('#d9b45a', { metal: .85, rough: .2 })); lk.rotation.x = Math.PI / 2 - .25; lk.position.set(0, .548, .276); torso.add(lk); }
+    else { for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; const pt = blob('#ffffff', .007, .009, .004, Math.sin(a) * .008, .55 + Math.cos(a) * .008, .277, torso, { noShadow: true, tiny: true }); pt.rotation.z = -a; }
+      blob('#f2c94a', .005, .005, .004, 0, .55, .28, torso, { noShadow: true, tiny: true }); }
+  } }
   blob(L.shirt2, .2, .08, .09, 0, .1, .1, chest);
   const coatC = L.coat === true ? '#f6f4ee' : (L.coat || L.jacket);
   if (L.coat) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.27, .34, .62, 26, 1, true), M(coatC, { side: THREE.DoubleSide })); c.scale.z = .78; c.position.y = .02; c.castShadow = true; hips.add(c); P.coatM = c; }
@@ -1370,7 +1381,23 @@ export function buildPerson(look) {
       const sl = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(sx * .042, .075, .196), V3w(sx * .068, .045, .19), V3w(sx * .07, .012, .182)), 6, .003, 3), wm); head.add(sl);
     }
   }
-  if (L.glasses) { for (const s of [-1, 1]) { const g = new THREE.Mesh(new THREE.TorusGeometry(.045, .008, 6, 20), M('#3a3a3a', { metal: .5 })); g.position.set(s * .07, .13, .2); head.add(g); } }
+  if (L.glasses) {
+    // reading glasses: thin rounded rims, clear lenses that catch the light, a bridge, hinges and arms back to the ears
+    const fm = M('#4a3a30', { metal: .35, rough: .35 }), lm = new THREE.MeshStandardMaterial({ color: '#dfe8ee', roughness: .04, metalness: .1, transparent: true, opacity: .2, depthWrite: false });
+    for (const s of [-1, 1]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(.04, .0045, 6, 24), fm); rim.scale.set(1.12, .86, 1); rim.position.set(s * .072, .13, .202); rim.rotation.y = s * .12; head.add(rim);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(.04, 20), lm); lens.scale.set(1.12, .86, 1); lens.position.set(s * .072, .13, .2015); lens.rotation.y = s * .12; lens.renderOrder = 2; lens.castShadow = false; head.add(lens);
+      blob('#4a3a30', .006, .007, .006, s * .118, .135, .193, head, { noShadow: true, tiny: true, metal: .35 });
+      const arm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3w(s * .118, .135, .19), V3w(s * .19, .132, .12), V3w(s * .205, .128, .03), V3w(s * .198, .1, -.012)]), 10, .003, 4), fm); arm.castShadow = false; head.add(arm);
+    }
+    const br = new THREE.Mesh(new THREE.TorusGeometry(.017, .0035, 5, 12, Math.PI), fm); br.position.set(0, .132, .205); head.add(br);
+  }
+  // small jewellery for some townsfolk: pearl studs or silver hoops in the ears
+  const J = JEWEL[lookId];
+  if (J && J.ear) for (const s of [-1, 1]) {
+    if (J.ear === 'hoop') { const h = new THREE.Mesh(new THREE.TorusGeometry(.012, .0025, 5, 16), M('#d8dde3', { metal: .85, rough: .2 })); h.position.set(s * .202, .04, .006); h.rotation.y = Math.PI / 2; head.add(h); }
+    else blob('#f6f1e6', .008, .008, .008, s * .204, .052, .006, head, { noShadow: true, tiny: true, rough: .15 });
+  }
   if (L.mask) {
     // Hush half mask: shaped over nose and mouth, with two round filters and vent slits
     const mk = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 10, Math.PI / 2 - .95, 1.9, 1.5, .9), M('#1a1a22', { rough: .45, side: THREE.DoubleSide }));
@@ -1576,6 +1603,13 @@ export function buildPerson(look) {
   root.add(contactShadow(.5 * sc, .34));
   MID = false;
   root.userData.rig = P;
+  // the old ranger leans on a carved wooden walking cane held in the left hand
+  if (lookId === 'elder') { const el = P.arms[0].userData.elbow, cane = new THREE.Group(); cane.position.set(0, -.25, .035); el.add(cane); P.cane = cane;
+    const wood = M('#6a4a2e', { rough: .7 });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.013, .011, CANE_LEN, 8), wood); shaft.position.y = -CANE_LEN / 2 + .02; cane.add(shaft);
+    const crook = new THREE.Mesh(new THREE.TorusGeometry(.04, .013, 6, 14, Math.PI * 1.1), wood); crook.position.set(0, .03, .035); crook.rotation.y = Math.PI / 2; cane.add(crook);
+    for (let k = 0; k < 3; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(.0135, .003, 4, 12), M('#4a3220', { rough: .6 })); ring.rotation.x = Math.PI / 2; ring.position.y = -.12 - k * .2; cane.add(ring); }
+    blob('#2a2420', .014, .012, .014, 0, -CANE_LEN + .02, 0, cane, { noShadow: true, tiny: true }); }
   P.hasWatch = !!(WATCH[lookId] && !L.gloves);
   return P;
 }
