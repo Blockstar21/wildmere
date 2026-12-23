@@ -11,7 +11,7 @@ export const TOWNS = {
   cobblereach: { name: 'Cobblereach', x: 0, z: -128, r: 40, h: 3.0 },
 };
 export const LAKE = { x: 100, z: 60, r: 32 };
-const PATHS = [
+export const PATHS = [
   [[0, 150], [0, 110], [6, 80], [14, 55], [6, 30], [-8, 10], [-6, -15], [8, -40], [10, -60], [2, -85], [0, -110], [0, -150]],
   [[4, 116], [30, 112], [55, 95], [72, 82]],
   [[-8, 10], [-35, 5], [-65, 0], [-95, -5], [-112, -18]],
@@ -24,7 +24,7 @@ export const PATCHES = [
   [-58, 14, 7, 'duskwood'], [-80, -14, 9, 'duskwood'], [-100, 12, 8, 'duskwood'], [-124, -2, 8, 'duskwood'], [-100, -38, 8, 'duskwood'], [-84, 26, 7, 'duskwood'],
   [60, -144, 8, 'rimecrest'], [80, -122, 8, 'rimecrest'], [96, -162, 9, 'rimecrest'], [118, -132, 8, 'rimecrest'], [124, -166, 7, 'rimecrest'],
 ];
-const BOUNDS = { x0: -170, x1: 170, z0: -205, z1: 168 };
+export const BOUNDS = { x0: -170, x1: 170, z0: -205, z1: 168 };
 
 function segDist(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az; const l = dx * dx + dz * dz;
@@ -987,8 +987,8 @@ export function buildWorld(scene, quality = 1) {
   signAt(-3, 100, Math.PI, 'Fernhollow', 'Where journeys take root', ['Fernhollow: where every journey takes root.', 'North: Mossy Trail to Cobblereach. East: Glassmere.']);
   signAt(-4, -92, Math.PI, 'Cobblereach', 'Town of the Stone Circle', ['Cobblereach: town of the Stone Circle.', 'Warden Bram guards the Cobble Crest at the north end.']);
   signAt(-14, 8, Math.PI, 'Duskwood', 'West: deep woods', ['West: Duskwood. Mind the shadows.', 'North: Cobblereach.']);
-  signAt(36, 106, -Math.PI / 2, 'Glassmere', 'East: the lake', ['East: Glassmere shore. Creatures love the water here.']);
-  signAt(20, -120, -Math.PI / 2, 'Rimecrest', 'East: snowy slope', ['East: Rimecrest Slope. Strong creatures live in the snow.']);
+  signAt(36, 106, -Math.PI / 2, 'Glassmere', 'East: the lake', ['East: Glassmere shore. Wildkin love the water here.']);
+  signAt(20, -120, -Math.PI / 2, 'Rimecrest', 'East: snowy slope', ['East: Rimecrest Slope. Strong Wildkin live in the snow.']);
 
   W.small = SMALL; W.height = height; W.patchAt = patchAt; W.bounds = BOUNDS; W.grassMat = grassMat; W.lake = LAKE;
   return W;

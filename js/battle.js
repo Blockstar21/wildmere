@@ -541,7 +541,7 @@ export async function runBattle(G, opts) {
   } else if (result === 'win') { audio.music('victory'); if (stage.ally && stage.wait && team[ai] && team[ai].hp > 0) { stage.ally.happy = true; await stage.wait(1.2); stage.ally.happy = false; } }
   if (result === 'lose') {
     ui.hud(null);
-    await ui.say(['You have no creatures left who can battle!', 'You hurried back to the last Rest Spring to recover...']);
+    await ui.say(['You have no Wildkin left who can battle!', 'You hurried back to the last Rest Spring to recover...']);
   }
   // creatures that reached their growing level can grow now (the player can say not yet; it asks again next level)
   if (result !== 'lose') for (const m of growQ) {

@@ -134,11 +134,11 @@ export const ZONES = {
 };
 
 export const ITEMS = {
-  pod:   {name:'Lumen Pod', price:150, desc:'Throw at a weakened wild creature to befriend it.'},
-  salve: {name:'Salve',     price:120, desc:'Restores 25 HP to one creature.'},
-  tonic: {name:'Tonic',     price:300, desc:'Restores 60 HP to one creature.'},
-  glowpod:{name:'Glow Pod', price:400, crest:1, desc:'A brighter pod that befriends wild creatures far more easily.'},
-  sprig: {name:'Revive Sprig', price:550, crest:1, desc:'Wakes a fainted creature with half its HP.'},
+  pod:   {name:'Lumen Pod', price:150, desc:'Throw at a weakened wild Wildkin to befriend it.'},
+  salve: {name:'Salve',     price:120, desc:'Restores 25 HP to one Wildkin.'},
+  tonic: {name:'Tonic',     price:300, desc:'Restores 60 HP to one Wildkin.'},
+  glowpod:{name:'Glow Pod', price:400, crest:1, desc:'A brighter pod that befriends wild Wildkin far more easily.'},
+  sprig: {name:'Revive Sprig', price:550, crest:1, desc:'Wakes a fainted Wildkin with half its HP.'},
 };
 
 // Trainers. team: [species, level]. reward: coins
@@ -150,7 +150,7 @@ export const TRAINERS = {
           intro:['My Mossnail and I were having lunch.','A battle sounds like dessert!'],
           lose:'Okay, okay. You earned the last sandwich.'},
   dorran:{name:'Hiker Dorran', look:'hiker', team:[['pebbuck',6],['pebbuck',7]], reward:180,
-          intro:['These hills are full of stone creatures.','Mine are the toughest of them all!'],
+          intro:['These hills are full of stone Wildkin.','Mine are the toughest of them all!'],
           lose:'Hah! You cracked my rock-solid plan.'},
   tavi:  {name:'Rival Tavi', look:'rival', team:'rival', reward:240,
           intro:['There you are! I picked my partner right after you.','Let us find out whose pick was smarter!'],
@@ -171,8 +171,8 @@ export const TRAINERS = {
 
 export const STORY = {
   intro: [
-    'Welcome to Wildmere, a land of tall grass, old springs and wild creatures.',
-    'People here who travel with creatures are called rangers.',
+    'Welcome to Wildmere, a land of tall grass, old springs and the wild beings we call Wildkin.',
+    'People here who travel with Wildkin are called rangers.',
     'Every ranger dreams of earning the eight Crests from the Wardens,',
     'and standing before the Summit Council at Highmere Peak.',
     'Your journey starts in the quiet town of Fernhollow.',
@@ -185,7 +185,7 @@ export const STORY = {
   ],
   hazelAfter: [
     'Wonderful choice! Take these Lumen Pods and Salves too.',
-    'Walk through tall grass and wild creatures will jump out. Weaken one, then throw a pod.',
+    'Walk through tall grass and wild Wildkin will jump out. Weaken one, then throw a pod.',
     'Rest at any Rest Spring to heal your team.',
     'Head north along the Mossy Trail to Cobblereach. Warden Bram waits at the Stone Circle.',
   ],

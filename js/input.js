@@ -15,7 +15,7 @@ export class Input {
   emit(e) { this.events.push(e); }
   take() { const e = this.events; this.events = []; return e; }
   bind() {
-    const map = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', Space: 'ok', KeyE: 'ok', KeyZ: 'ok', Escape: 'back', Backspace: 'back', KeyX: 'back', KeyQ: 'back', KeyM: 'menu', Tab: 'menu' };
+    const map = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', Space: 'ok', KeyE: 'ok', KeyZ: 'ok', Escape: 'back', Backspace: 'back', KeyX: 'back', KeyQ: 'back', KeyM: 'menu', Tab: 'menu', KeyN: 'map' };
     addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT')) return;
       this.usingPad = false; this.usingTouch = false; document.body.classList.remove('touch');
@@ -103,9 +103,9 @@ export class Input {
       const now = {};
       const nin = this.nintendo(p);
       const okB = nin ? 1 : 0, backB = nin ? 0 : 1;
-      now.ok = B(okB); now.back = B(backB); now.menu = B(9) || B(8) || B(3) && false;
+      now.ok = B(okB); now.back = B(backB); now.menu = B(9); now.map = B(8);
       now.up = B(12); now.down = B(13); now.left = B(14); now.right = B(15);
-      for (const k of ['ok', 'back', 'menu', 'up', 'down', 'left', 'right']) if (now[k] && !prev[k]) { this.emit(k); this.usingPad = true; }
+      for (const k of ['ok', 'back', 'menu', 'map', 'up', 'down', 'left', 'right']) if (now[k] && !prev[k]) { this.emit(k); this.usingPad = true; }
       if (now.back || B(2) || B(7)) run = true;
       this.padPrev[p.index] = now; this.lastPadId = p.id;
       if (uiActive) { if (ay < -.6) navDir = 'up'; else if (ay > .6) navDir = 'down'; else if (ax < -.6) navDir = 'left'; else if (ax > .6) navDir = 'right'; }
@@ -133,7 +133,7 @@ export class Input {
       const B = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
       if (h === 'left') {
         if (Math.abs(ax) > .15 || Math.abs(ay) > .15) { mx = ax; my = -ay; }
-        now.menu = B(5) || B(4); now.ok = B(0);
+        now.menu = B(5); now.map = B(4); now.ok = B(0);
         now.up = ay < -.6; now.down = ay > .6; now.left = ax < -.6; now.right = ax > .6;
         if (B(3) || B(1)) this.run = true;
       } else {
@@ -141,7 +141,7 @@ export class Input {
         now.tl = ax < -.6; now.tr = ax > .6; now.up = ay < -.6; now.down = ay > .6;
         if (now.tl && !prev.tl) this.xrTurn = -1; if (now.tr && !prev.tr) this.xrTurn = 1;
       }
-      for (const k of ['ok', 'back', 'menu', 'up', 'down', 'left', 'right']) if (now[k] && !prev[k]) this.emit(k);
+      for (const k of ['ok', 'back', 'menu', 'map', 'up', 'down', 'left', 'right']) if (now[k] && !prev[k]) this.emit(k);
       this.xrPrev[h] = now;
     }
     this.move.x = mx; this.move.y = my;

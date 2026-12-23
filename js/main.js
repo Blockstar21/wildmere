@@ -9,8 +9,9 @@ import { UI } from './ui.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
+import { WorldMap } from './map.js';
 
-export const UPDATE = 76;
+export const UPDATE = 77;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -54,6 +55,16 @@ const ui = new UI(audio); scene.add(ui.panel);
 const input = new Input(); input.layout = settings.layout;
 const saves = new Saves();
 const world = buildWorld(scene, quality);
+// the world map: full map screen with zoom and a waypoint pin, a corner minimap, and the pin standing in the world
+const wmap = new WorldMap({ scene, springs: world.springs, onToast: (t) => ui && ui.toast(t) });
+wmap.onPin = (p) => { const s = G.state; if (s) s.waypoint = p ? { x: p.x, z: p.z } : null; };
+wmap.onMiniTap = () => openMap();
+async function openMap(fromMenu) {
+  if (wmap.open || (mode !== 'world')) return; if (!fromMenu && (busy || ui.active())) return;
+  const was = busy; busy = true; audio.blip && audio.blip();
+  await wmap.show(renderer.xr.isPresenting, camera);
+  busy = fromMenu ? was : false;
+}
 const G = { scene, camera, world, ui, audio, state: null, stage: null };
 const stage = new Stage(G); G.stage = stage;
 
@@ -69,9 +80,9 @@ const npcDefs = [
   { id: 'mom', look: 'mom', x: -12.5, z: 136.5, ry: Math.PI * .8, talk: (s) => s.flags.starter ? ['Your partner looks so happy! Do not forget to rest at the spring.', 'Come home safe, okay?'] : ['Dr. Hazel was looking for you!', 'Her field lab is the round building with the glass dome, east of the spring.'] },
   { id: 'hazel', look: 'hazel', x: 10.2, z: 115.6, ry: -Math.PI / 2, talk: null },
   { id: 'kid', look: 'kid', x: -2, z: 128, ry: 0, wander: 4, talk: () => ['I saw a wild Fluffin bounce right out of the tall grass!', 'You have to walk through the grass to find them.'] },
-  { id: 'elder', look: 'elder', x: 10, z: 140, ry: Math.PI, talk: (s) => ['The springs of Wildmere have always kept rangers and creatures healthy.', 'Lately some have gone quiet. Strange times.', 'And keep an eye on the grass after dark. Some creatures, like the little Gloamkit, only come out at night.'] },
-  { id: 'c_elder', look: 'elder', x: -16, z: -104, ry: 0, talk: (s) => s.flags.crest1 ? ['The Cobble Crest! Bram does not hand those out lightly.', 'Your next Warden is Maren, on the dock at Glassmere. Her creatures love the water, so Volt and Leaf moves help.'] : ['Warden Bram uses Stone creatures. Tide and Leaf moves crack stone easily.'] },
-  { id: 'c_kid', look: 'kid', x: 6, z: -122, ry: 0, wander: 5, talk: () => ['Up the east road is Rimecrest. It snows up there all year!', 'The creatures there are really strong.'] },
+  { id: 'elder', look: 'elder', x: 10, z: 140, ry: Math.PI, talk: (s) => ['The springs of Wildmere have always kept rangers and Wildkin healthy.', 'Lately some have gone quiet. Strange times.', 'And keep an eye on the grass after dark. Some Wildkin, like the little Gloamkit, only come out at night.'] },
+  { id: 'c_elder', look: 'elder', x: -16, z: -104, ry: 0, talk: (s) => s.flags.crest1 ? ['The Cobble Crest! Bram does not hand those out lightly.', 'Your next Warden is Maren, on the dock at Glassmere. Her Wildkin love the water, so Volt and Leaf moves help.'] : ['Warden Bram uses Stone Wildkin. Tide and Leaf moves crack stone easily.'] },
+  { id: 'c_kid', look: 'kid', x: 6, z: -122, ry: 0, wander: 5, talk: () => ['Up the east road is Rimecrest. It snows up there all year!', 'The Wildkin there are really strong.'] },
   { id: 'trader', look: 'trader', x: 12, z: -112.6, ry: 0, talk: null, shop: true },
   { id: 'lake', look: 'picnic', x: 70, z: 80, ry: Math.PI / 2, talk: () => ['Glassmere is so calm. Puddlop croak along the shore at dusk.', 'I once saw a Driblet slide right past my blanket!', 'Warden Maren keeps the dock just up the shore. She only battles rangers who hold a Crest.'] },
   { id: 'lyle', look: 'camper', x: 4, z: 58, ry: Math.PI * .1, trainer: 'lyle' },
@@ -256,7 +267,7 @@ function applyTime(t) {
 function newState(name) {
   return {
     v: 1, name, slot: 1, pos: { x: -16, z: 137 }, heading: Math.PI, team: [], box: [], bag: { pod: 0, salve: 0, tonic: 0, glowpod: 0, sprig: 0 }, coins: 300,
-    flags: {}, beaten: [], crests: [], dex: { seen: [], caught: [] }, playtime: 0, respawn: { x: -8, z: 125.5 }, update: UPDATE,
+    flags: {}, beaten: [], crests: [], dex: { seen: [], caught: [] }, playtime: 0, respawn: { x: -8, z: 125.5 }, update: UPDATE, waypoint: null,
   };
 }
 // older or damaged saves: fill anything missing with a starting value, never throw anything away
@@ -284,6 +295,7 @@ function migrate(d) {
   if (!d.pos || !fin(d.pos.x) || !fin(d.pos.z)) d.pos = base.pos;
   if (!d.respawn || !fin(d.respawn.x) || !fin(d.respawn.z)) d.respawn = base.respawn;
   if (!fin(d.coins)) d.coins = base.coins; if (!fin(d.playtime)) d.playtime = 0; if (!fin(d.heading)) d.heading = Math.PI;
+  if (d.waypoint && !(fin(d.waypoint.x) && fin(d.waypoint.z))) d.waypoint = null;
   d.team.forEach(fixMon); d.box.forEach(fixMon);
   // a creature this version doesn't know stays saved in the Box instead of the team
   for (let i = d.team.length - 1; i >= 0; i--) if (!d.team[i] || !SPECIES[d.team[i].sp]) d.box.push(d.team.splice(i, 1)[0]);
@@ -384,7 +396,7 @@ function goFullscreen() {
 async function startGame(n, data, name) {
   slotN = n; G.state = data ? migrate(data) : newState(name); G.state.slot = n;
   const s = S();
-  restoreWorld();
+  restoreWorld(); wmap.pin = s.waypoint ? { x: s.waypoint.x, z: s.waypoint.z } : null;
   P.pos.set(s.pos.x, 0, s.pos.z); P.heading = s.heading || Math.PI; camYaw = P.heading + Math.PI;
   DAY.t = typeof s.time === 'number' ? s.time : .12;
   show('slots', false); show('hud', true); document.body.classList.add('playing');
@@ -430,13 +442,14 @@ async function pauseMenu() {
   busy = true;
   for (; ;) {
     const s = S();
-    const items = [{ label: 'Team', right: s.team.length + '/6' }, { label: 'Field Journal', right: `${s.dex.caught.length} caught` }, { label: 'Bag' }, { label: 'Save' }, { label: 'Settings' }, { label: 'Controls' }];
+    const items = [{ label: 'Map', right: s.waypoint ? 'pin set' : '' }, { label: 'Team', right: s.team.length + '/6' }, { label: 'Field Journal', right: `${s.dex.caught.length} caught` }, { label: 'Bag' }, { label: 'Save' }, { label: 'Settings' }, { label: 'Controls' }];
     if (navigator.xr && !renderer.xr.isPresenting) items.push({ label: 'Enter VR' });
     if (renderer.xr.isPresenting) items.push({ label: 'Exit VR' });
     items.push({ label: 'Quit to title' });
     const i = await ui.choose(`${s.name} · ${s.coins} coins · ${s.crests.length} Crest${s.crests.length === 1 ? '' : 's'}`, items);
     const lab = items[i]?.label;
     if (i < 0) break;
+    if (lab === 'Map') { await openMap(true); continue; }
     if (lab === 'Team') await teamMenu();
     else if (lab === 'Field Journal') await journal();
     else if (lab === 'Bag') await bagMenu();
@@ -452,8 +465,8 @@ async function pauseMenu() {
 function controlsText() {
   return ['Move: left stick, WASD or arrow keys, or drag on the left side of the screen.',
     'Run: hold B on a controller, Shift on a keyboard, or the Run button. Camera: right stick, mouse drag or drag on the right side.',
-    'Talk or confirm: A, Enter, Space or E. Back: B, Esc or X. Menu: Start, M or the menu button.',
-    'Quest VR: left stick moves, right stick turns, A or trigger confirms, B goes back, Y opens the menu.'];
+    'Talk or confirm: A, Enter, Space or E. Back: B, Esc or X. Menu: Start, M or the menu button. Map: N, Select (View or minus) or tap the corner map; drag or use the stick to look around, pinch, scroll, +/- or triggers to zoom, tap or A to drop a waypoint pin.',
+    'Quest VR: left stick moves, right stick turns, A or trigger confirms, B goes back, Y opens the menu, X opens the map.'];
 }
 async function teamMenu() {
   for (; ;) {
@@ -480,7 +493,7 @@ async function bagMenu() {
     const s = S(); const ids = Object.keys(ITEMS);
     const i = await ui.choose('Bag', ids.map(id => ({ label: ITEMS[id].name, right: 'x' + (s.bag[id] || 0), sub: ITEMS[id].desc, disabled: !(s.bag[id] > 0) })));
     if (i < 0) return;
-    const id = ids[i]; if (id === 'pod' || id === 'glowpod') { await ui.say(`Throw a ${ITEMS[id].name} during a battle with a wild creature.`); continue; }
+    const id = ids[i]; if (id === 'pod' || id === 'glowpod') { await ui.say(`Throw a ${ITEMS[id].name} during a battle with a wild Wildkin.`); continue; }
     const rev = id === 'sprig';
     const t = await ui.choose(`Use ${ITEMS[id].name} on?`, s.team.map(m => ({ label: nameOf(m), sub: m.hp <= 0 ? 'Fainted' : `${m.hp}/${stats(m).maxhp}`, bar: m.hp / stats(m).maxhp, disabled: rev ? m.hp > 0 : (m.hp <= 0 || m.hp >= stats(m).maxhp) })));
     if (t < 0) continue;
@@ -626,13 +639,13 @@ async function afterBattle(r, n) {
     if (n.trainer === 'bram' && !s.crests.includes('cobble')) {
       s.crests.push('cobble'); s.flags.crest1 = true; audio.levelUp();
       await ui.say(['You received the Cobble Crest!', 'Its stone face glows warm in your hand.']);
-      await ui.say(['With this Crest, creatures up to level 20 will listen to you anywhere.', 'Seven more Wardens wait across Wildmere. Go find them!'], { who: 'Warden Bram' });
+      await ui.say(['With this Crest, Wildkin up to level 20 will listen to you anywhere.', 'Seven more Wardens wait across Wildmere. Go find them!'], { who: 'Warden Bram' });
       await ui.say(STORY.afterCrest, { who: 'Dr. Hazel (field radio)' });
     }
     if (n.trainer === 'maren' && !s.crests.includes('ripple')) {
       s.crests.push('ripple'); s.flags.crest2 = true; audio.levelUp();
       await ui.say(['You received the Ripple Crest!', 'It shimmers like sunlight on the lake.']);
-      await ui.say(['With two Crests, creatures up to level 30 will listen to you anywhere.', 'Six more Wardens to go. Keep moving like water, ranger.'], { who: 'Warden Maren' });
+      await ui.say(['With two Crests, Wildkin up to level 30 will listen to you anywhere.', 'Six more Wardens to go. Keep moving like water, ranger.'], { who: 'Warden Maren' });
       await ui.say(STORY.afterCrest2, { who: 'Dr. Hazel (field radio)' });
     }
     if (n.trainer === 'grunt1') {
@@ -787,11 +800,15 @@ function updateWorld(dt) {
   for (const ev of input.take()) {
     if (ui.active()) { ui.handle(ev); continue; }
     if (mode === 'title') { titleNav(ev); continue; }
+    if (wmap.open) { wmap.handle(ev); continue; }
     if (mode !== 'world' || busy) continue;
+    if (ev === 'map') { openMap(); continue; }
     if (ev === 'ok') { const fn = nearestInteract(); if (fn) { busy = true; Promise.resolve(fn()).finally(() => { if (mode === 'world') busy = false; }); } }
     if (ev === 'menu') pauseMenu();
   }
   if (mode !== 'world') return;
+  { let vy = camYaw; if (vr) { const q = new THREE.Quaternion(); camera.getWorldQuaternion(q); vy = new THREE.Euler().setFromQuaternion(q, 'YXZ').y; } wmap.player.x = P.pos.x; wmap.player.z = P.pos.z; wmap.player.h = P.heading; wmap.player.viewH = vy - Math.PI; }
+  wmap.update(dt, input, vr ? renderer.xr.getSession() : null);
   s.playtime = (s.playtime || 0) + dt;
   // movement
   let mx = input.move.x, my = input.move.y;
@@ -878,9 +895,10 @@ function updateWorld(dt) {
   }
   // camera
   if (vr) {
-    if (input.xrTurn) { rig.rotation.y -= input.xrTurn * Math.PI / 6; }
+    if (input.xrTurn && !wmap.open) { rig.rotation.y -= input.xrTurn * Math.PI / 6; }
     rig.position.set(P.pos.x, P.pos.y, P.pos.z);
   } else {
+    if (wmap.open) { input.look.x = 0; input.look.y = 0; }
     camYaw -= input.look.x; camPitch += (settings.invert ? -1 : 1) * input.look.y;
     camPitch = Math.max(.08, Math.min(1.1, camPitch));
     if (Math.abs(input.look.x) + Math.abs(input.look.y) > .0005) lastLook = 0; else lastLook += dt;
@@ -1039,4 +1057,4 @@ addEventListener('pointerdown', () => audio.init(), { once: true });
 addEventListener('keydown', () => audio.init(), { once: true });
 saves.init().then(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
 saves.onChange(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
-window.__wm = { G, P, npcs, stage, saves, world, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
+window.__wm = { G, P, npcs, stage, saves, world, wmap, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
