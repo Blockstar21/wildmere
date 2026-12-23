@@ -824,6 +824,52 @@ export function buildCreature(spId) {
     if (R.head) { root.updateMatrixWorld(true); const hb = new THREE.Box3().setFromObject(R.head); const top = R.head.worldToLocal(new THREE.Vector3((hb.min.x + hb.max.x) / 2, hb.max.y, (hb.min.z + hb.max.z) / 2));
       for (let i = 0; i < 3; i++) { const t = blob(i === 1 ? sp.col.c : sp.col.a, .07 - i * .012, .16 - i * .03, .07 - i * .012, 0, top.y + .06 - i * .03, top.z - .05 - i * .09, R.head); t.rotation.x = -.5 - i * .25; } }
   }
+  // grown forms get features of their own, not just a bigger body
+  if (sp.grownFrom) {
+    const c = sp.col, body = R.body;
+    const bodyBox = () => { const bb = new THREE.Box3(); for (const ch of body.children) if (ch.isMesh) { ch.geometry.computeBoundingBox(); bb.union(ch.geometry.boundingBox.clone().applyMatrix4(ch.matrix)); } return bb; };
+    if (spId === 'pyrevix' && R.head) {
+      // a thick flowing mane around the neck, turning to the flame colour at the tips
+      const hp = R.head.position; const tipC = new THREE.Color(c.c || c.b).getStyle();
+      const mane = new THREE.Mesh(furCoatGeo(0, hp.y - .14, hp.z - .14, .27, .26, .24, 150, .17, .05, new THREE.Color(c.a).multiplyScalar(.9).getStyle(), tipC, 21, n => n.z > .4 || n.y < -.55), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, side: THREE.DoubleSide })); mane.castShadow = true; body.add(mane);
+    }
+    if (spId === 'torrentail') {
+      // a tall dorsal fin of thin rays joined by a see-through membrane, running down the back
+      const bb = bodyBox(), N = 9, pos = [], idx = [];
+      for (let i = 0; i < N; i++) { const u = i / (N - 1), z = bb.max.z * .25 + (bb.min.z * .75 - bb.max.z * .25) * u, top = bb.max.y - .03 - u * u * .05, h = .22 * Math.sin(Math.PI * Math.min(1, u * 1.15 + .08));
+        pos.push(0, top, z, -.002, top + h, z - .05 * u - .04); }
+      for (let i = 0; i < N - 1; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.setIndex(idx); fg.computeVertexNormals();
+      const fin = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: new THREE.Color(c.b).lerp(new THREE.Color(c.a), .3), roughness: .3, transparent: true, opacity: .7, side: THREE.DoubleSide })); fin.castShadow = false; body.add(fin);
+      const rayM = M(new THREE.Color(c.a).multiplyScalar(.75).getStyle(), { rough: .5 });
+      for (let i = 1; i < N - 1; i++) { const b0 = new THREE.Vector3(pos[i * 6], pos[i * 6 + 1], pos[i * 6 + 2]), t0 = new THREE.Vector3(pos[i * 6 + 3], pos[i * 6 + 4], pos[i * 6 + 5]);
+        const len = b0.distanceTo(t0); if (len < .02) continue; const ray = new THREE.Mesh(new THREE.CylinderGeometry(.003, .008, len, 4), rayM); ray.position.copy(b0).lerp(t0, .5); ray.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), t0.clone().sub(b0).normalize()); body.add(ray); }
+    }
+    if (spId === 'bramblehart' && R.head) {
+      // a shaggy mossy beard hanging from the chin, with a few tiny white flowers in it
+      const mossC = ['#4f6b2e', '#5f7d36', '#3f5a26'];
+      for (let k = 0; k < 9; k++) { const a = (k / 8 - .5) * 1.6, x0 = Math.sin(a) * .1, z0 = .2 + Math.cos(a) * .06, L = .12 + (k % 3) * .04;
+        const pts = [V3w(x0, -.14, z0), V3w(x0 * 1.1, -.14 - L * .5, z0 - .01), V3w(x0 * 1.05 + Math.sin(k) * .01, -.14 - L, z0 - .02)];
+        const st = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 5, .014 - (k % 2) * .003, 5), M(mossC[k % 3], { rough: .95 })); st.castShadow = false; R.head.add(st); }
+      for (let k = 0; k < 4; k++) blob('#fbf7ea', .012, .006, .012, (k - 1.5) * .05, -.2 - (k % 2) * .04, .23, R.head, { noShadow: true, tiny: true });
+    }
+    if (spId === 'gustwing') {
+      // two long streamer feathers trailing from the tail and a crest of three tall plumes
+      const tipC = new THREE.Color(c.c).multiplyScalar(.72).getStyle();
+      if (R.tail) featherMesh([-1, 1].map(s2 => placeFeather(featherGeo(.85, .045, c.a, tipC, 1, true, -.08), s2 * .03, -.01, 0, .08, s2 * .12)), R.tail);
+      if (R.head) featherMesh([-1, 0, 1].map(k2 => placeFeather(featherGeo(.26 - Math.abs(k2) * .05, .035, c.a, tipC, 1, false, .2), k2 * .03, .2, -.02, -2.3 + Math.abs(k2) * .2, k2 * .3)), R.head);
+    }
+    if (spId === 'grovesnail' && R.shell) {
+      // little mushrooms growing on the shell, with spotted caps and pale gills
+      R.shell.updateMatrixWorld(true); const sb = new THREE.Box3(); R.shell.children.forEach(ch => { if (ch.isMesh) { ch.geometry.computeBoundingBox(); sb.union(ch.geometry.boundingBox.clone().applyMatrix4(ch.matrix)); } });
+      const capC = '#b5482e', stemC = '#efe6d2';
+      [[.0, .0, 1], [.08, -.06, .75], [-.07, .05, .6]].forEach(([dx, dz, sc]) => { const g = new THREE.Group(); g.position.set((sb.min.x + sb.max.x) / 2 + dx, sb.max.y - .03, (sb.min.z + sb.max.z) / 2 + dz); g.scale.setScalar(sc); R.shell.add(g);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(.018, .024, .1, 10), M(stemC, { rough: .8 })); stem.position.y = .05; g.add(stem);
+        const prof = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI * .5; prof.push(new THREE.Vector2(Math.sin(a) * .065 + .001, Math.cos(a) * .045)); } prof.push(new THREE.Vector2(.02, .002));
+        const cap = new THREE.Mesh(new THREE.LatheGeometry(prof, 18), M(capC, { rough: .55, side: THREE.DoubleSide })); cap.position.y = .095; g.add(cap);
+        for (let k = 0; k < 5; k++) { const a = k * 1.3, r = .028 + (k % 2) * .012; blob('#fbf2dc', .009, .004, .009, Math.cos(a) * r, .095 + Math.sqrt(Math.max(0, .045 * .045 * (1 - (r * r) / (.065 * .065)))) + .002, Math.sin(a) * r, g, { noShadow: true, tiny: true }); } });
+    }
+  }
   // a little smile and blush on the friendlier faces
   const face = { fox: [.0, -.13, .3, .07], otter: [0, -.17, .33, .06], fawn: [0, -.12, .34, .05], bunny: [0, -.12, .29, .05], ferret: [0, -.1, .3, .05], turtle: [0, -.1, .24, .05], jelly: [0, -.12, .07, .06], wisp: [0, -.1, .02, .06], moth: [0, -.06, .17, .04] }[sp.shape];
   if (face && R.head) {
@@ -1028,7 +1074,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.lamp) { R.lamp.position.y = (R.lamp.userData.y0 ?? 1.0) + Math.sin(t * 2.2) * .08; if (R.lamp.userData.y0 !== undefined) { R.lamp.rotation.z = Math.sin(t * 1.9) * .18; R.lamp.rotation.x = Math.sin(t * 1.3 + 1) * .1; } }
   if (R.shadeT) { R.shadeT.value = t; if (R.smoke) R.smoke.forEach(m => { const u = m.material.uniforms; if (u && u.uT) u.uT.value = t; }); }
   if (R.lampFlame) { const f = .85 + Math.sin(t * 13) * .08 + Math.sin(t * 7.3) * .07; R.lampFlame.scale.set(.028 * f, .042 * f * (1 + Math.sin(t * 9) * .1), .028 * f); }
-  if (R.arms) R.arms.forEach((g, i) => { const sx = g.userData.sx; g.rotation.z = sx * (.12 + Math.sin(t * 1.6 + i * 2) * .14); g.rotation.x = Math.sin(t * 1.3 + i) * .15; });
+  if (R.arms) R.arms.forEach((g, i) => { const sx = g.userData.sx; if (sx === undefined) { g.rotation.x = moving ? Math.sin(t * k + i * Math.PI) * .45 : Math.sin(t * 1.2 + i) * .05; return; } g.rotation.z = sx * (.12 + Math.sin(t * 1.6 + i * 2) * .14); g.rotation.x = Math.sin(t * 1.3 + i) * .15; });
   if (R.curl) R.curl.rotation.x = Math.sin(t * 1.4) * .12;
   if (R.motes) R.motes.forEach((m, k) => { const ph = (t * .22 + m.userData.ph) % 1; const a = k * 2.4 + t * .5; m.position.set(Math.sin(a) * (.45 + .2 * ph), .45 + ph * 1.5, Math.cos(a) * (.45 + .2 * ph) - .1); m.scale.setScalar(.016 * (1 - ph * .85)); });
   if (R.tails) R.tails.forEach((g, i) => { g.rotation.y = Math.sin(t * 2 + i) * .3; });
