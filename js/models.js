@@ -269,7 +269,7 @@ B.fawn = (c, R) => {
 // a coat of soft fur clumps over an ellipsoid: each clump is a small cone leaning outward and a little
 // down, pale at the root and lighter at the tip, merged into one mesh so it stays cheap to draw
 function furCoatGeo(cx, cy, cz, rx, ry, rz, n, len, rad, cRoot, cTip, seed, skip) {
-  const pos = [], col = [], idx = []; const A = new THREE.Color(cRoot), T = new THREE.Color(cTip);
+  const pos = [], col = [], idx = [], tips = []; const A = new THREE.Color(cRoot), T = new THREE.Color(cTip);
   const rnd = (k) => { const x = Math.sin(seed * 91.7 + k * 12.9898) * 43758.5453; return x - Math.floor(x); };
   const nrm = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3(), fwd = new THREE.Vector3();
   let k = 0;
@@ -285,10 +285,11 @@ function furCoatGeo(cx, cy, cz, rx, ry, rz, n, len, rad, cRoot, cTip, seed, skip
     const tint = .94 + rnd(i * 11) * .08;
     for (let s2 = 0; s2 < 5; s2++) { const a = s2 / 5 * Math.PI * 2; const p = base.clone().addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r); pos.push(p.x, p.y, p.z); col.push(A.r * tint, A.g * tint, A.b * tint); }
     const tip = base.clone().addScaledVector(fwd, L); pos.push(tip.x, tip.y, tip.z); col.push(T.r, T.g, T.b);
+    for (let s2 = 0; s2 < 5; s2++) tips.push(0); tips.push(1);
     for (let s2 = 0; s2 < 5; s2++) idx.push(o + s2, o + (s2 + 1) % 5, o + 5);
     k++;
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aFurTip', new THREE.Float32BufferAttribute(tips, 1)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 B.bunny = (c, R) => {
   const body = R.body; const cloud = R.sp === 'cloudhop';
@@ -348,7 +349,7 @@ B.bunny = (c, R) => {
 // slight downward curl, coloured base to tip with a darker shaft and vane edge
 const _fq = new THREE.Quaternion(), _fs = new THREE.Vector3(1, 1, 1), _fm = new THREE.Matrix4();
 function featherGeo(len, wid, cBase, cTip, side = 1, flat = false, curl = .12) {
-  const NU = 8, NV = 4, pos = [], col = [], idx = [];
+  const NU = 8, NV = 4, pos = [], col = [], idx = [], tips = [];
   const A = new THREE.Color(cBase), Bc = new THREE.Color(cTip), tmp = new THREE.Color();
   for (let i = 0; i <= NU; i++) {
     const u = i / NU, w = wid * Math.pow(Math.sin(Math.PI * Math.min(1, u * .92 + .08)), .7) * (u < .15 ? .55 + u * 3 : 1);
@@ -359,12 +360,12 @@ function featherGeo(len, wid, cBase, cTip, side = 1, flat = false, curl = .12) {
       else pos.push(ridge * side, across + down, -u * len);
       tmp.copy(A).lerp(Bc, Math.pow(u, 1.4));
       const sh = (Math.abs(v) < .3 ? .78 : 1) * (Math.abs(v) > .85 ? .86 : 1) * (.92 + .08 * Math.sin(u * 23 + v * 3));
-      col.push(tmp.r * sh, tmp.g * sh, tmp.b * sh);
+      col.push(tmp.r * sh, tmp.g * sh, tmp.b * sh); tips.push(u * u * .6);
     }
   }
   for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + NV + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aFurTip', new THREE.Float32BufferAttribute(tips, 1));
   g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 function placeFeather(g, x, y, z, rx, ry = 0, rz = 0) {
@@ -883,7 +884,7 @@ export function buildCreature(spId) {
     const hb = new THREE.Box3(); for (const ch of R.head.children) if (ch.isMesh) hb.expandByObject(ch); const hmin = R.head.worldToLocal(hb.min.clone()), hmax = R.head.worldToLocal(hb.max.clone());
     const hs = Math.max(.12, (hmax.x - hmin.x) / 2), hy = (hmin.y + hmax.y) / 2, hz = (hmin.z + hmax.z) / 2;
     const furA = new THREE.Color(sp.col.a).lerp(new THREE.Color('#ffffff'), .08).getStyle(), furB = sp.col.b;
-    const tuft = (col, r, h, x, y, z, rx, rz, parent) => { const t = cone(col, r, h, x, y, z, parent, { rough: .9 }); t.rotation.set(rx, 0, rz); t.castShadow = false; return t; };
+    const tuft = (col, r, h, x, y, z, rx, rz, parent) => { const t = cone(col, r, h, x, y, z, parent, { rough: .9 }); t.rotation.set(rx, 0, rz); t.castShadow = false; t.userData.r0 = t.rotation.clone(); (R.tufts || (R.tufts = [])).push(t); return t; };
     for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) tuft(k === 1 ? furB : furA, hs * .14, hs * .42, sx * hs * (.9 - k * .04), hy - hs * (.12 + k * .14), hz + hs * (.12 - k * .08), .2 + k * .2, sx * -(1.9 + k * .25), R.head);
     for (let k = -1; k <= 1; k++) tuft(furA, hs * .12, hs * .4, k * hs * .14, hmax.y - hs * .1, hz - hs * .1, -.5, k * -.35, R.head);
     if (sp.shape !== 'bunny') { const neckY = R.head.position.y + hmin.y + hs * .1, neckZ = R.head.position.z + hz * .6;
@@ -908,6 +909,15 @@ export function buildCreature(spId) {
   // give each creature its own materials so flashes and fades affect only it
   const furAmt = { jelly: .03, wisp: .03, turtle: .1, snail: .07, frog: .06, bird: .09, moth: .08 }[sp.shape] ?? .12;
   root.traverse(o => { if (o.isMesh) { own(o); const m = o.material; if (!m.transparent) addRim(m, .32, '1.0, 0.94, 0.82', (m.roughness < .3 || m.emissiveIntensity > .9 && m.emissive.getHex()) ? 0 : furAmt); } });
+  // fur clumps and feather tips stir in the breeze, ruffle more on the move and fly about in a shake
+  R.furU = { uT: { value: 0 }, uA: { value: .006 } };
+  root.traverse(o => { if (!o.isMesh || !o.geometry.attributes.aFurTip) return; const m = o.material; if (m.userData.fur1) return; m.userData.fur1 = true;
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r); shd.uniforms.uFT = R.furU.uT; shd.uniforms.uFA = R.furU.uA;
+      shd.vertexShader = 'attribute float aFurTip;\nuniform float uFT;\nuniform float uFA;\n' + shd.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        { vec3 p = position * 9.0; float g = 0.65 + 0.35 * sin(uFT * 0.45 + p.x * 0.2);
+          transformed += vec3(sin(uFT * 2.3 + p.x + p.z * 0.8), 0.35 * sin(uFT * 3.4 + p.y * 1.3), cos(uFT * 1.9 + p.z + p.y * 0.6)) * uFA * g * aFurTip; }`); };
+    const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_fur1'; });
   // see-through jelly bell: brighter at the edges, like light caught in glass
   root.traverse(o => { if (!o.isMesh || !o.userData.jellyGlow) return; const m = o.material, cg = new THREE.Color(sp.col.a);
     m.onBeforeCompile = (shd) => { shd.fragmentShader = shd.fragmentShader.replace('#include <lights_fragment_begin>', `
@@ -1040,6 +1050,8 @@ function zzzTex() {
 }
 export function animateCreature(R, dt, state = 'idle', speed = 0) {
   R.t += dt; const t = R.t;
+  if (R.furU) { R.furU.uT.value = t; const fa = .006 + (state === 'walk' ? .012 + speed * .012 : 0) + (state === 'happy' ? .012 : 0) + (R.act === 'shake' ? .045 : 0) + (R.fly ? .006 : 0) - (R.napK || 0) * .003; R.furU.uA.value += (fa - R.furU.uA.value) * Math.min(1, dt * 5); }
+  if (R.tufts && R.furU) { const ta = R.furU.uA.value * 6; R.tufts.forEach((tf, i) => { const r0 = tf.userData.r0; tf.rotation.x = r0.x + Math.sin(t * 2.4 + i * 1.7) * ta; tf.rotation.z = r0.z + Math.cos(t * 2.1 + i * 2.3) * ta; }); }
   const b = R.body;
   const moving = state === 'walk';
   const k = moving ? 10 + speed * 6 : 2.2;
