@@ -1920,7 +1920,13 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   if (P.nodT > 0) { P.nodT -= dt; const nk = 1 - Math.max(0, P.nodT) / .65; P.head.rotation.x += Math.sin(nk * Math.PI) * .2; }
   // now and then, standing still: a stretch, rubbing the neck, shading the eyes to look far off,
   // a glance at the watch, or folding the arms for a while
-  const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5;
+  // shivering in the cold on Rimecrest: arms hugged tight and rubbing, shoulders hunched, a fine tremble
+  { const wp = P.root.position, cold = Math.max(0, Math.min(1, (60 - Math.hypot(wp.x - 100, wp.z + 150)) / 25));
+    const want = cold > .3 && idle > .8 && !extra.talk && extra.throw == null && !extra.wave ? cold : 0; P.shiverK = (P.shiverK || 0) + (want - (P.shiverK || 0)) * Math.min(1, dt * 3);
+    const k = P.shiverK; if (k > .01) { const L0 = P.arms[0], R1 = P.arms[1], e0 = L0.userData.elbow, e1 = R1.userData.elbow, rub = Math.sin(t * 8.5) * .1;
+      L0.rotation.x -= .55 * k; L0.rotation.z += .42 * k; e0.rotation.x -= (1.85 + rub) * k; R1.rotation.x -= .5 * k; R1.rotation.z -= .42 * k; e1.rotation.x -= (1.85 - rub) * k;
+      P.hips.rotation.z += Math.sin(t * 47) * .007 * k; P.head.rotation.x += .1 * k; P.head.rotation.z += Math.sin(t * 43) * .012 * k; } }
+  const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
     if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
