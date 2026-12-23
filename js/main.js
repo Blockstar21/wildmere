@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 87;
+export const UPDATE = 88;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -744,6 +744,35 @@ function musicFor() { const a = areaName(P.pos.x, P.pos.z); return (a === 'Fernh
 
 // ---------- little effects under your feet --------------------------------------------------------------
 let footSide = 1;
+// footprints: shoe prints pressed into snow on Rimecrest, wet sand at the lake shore and the dirt of the trails; they fade after a while
+const prints = (() => {
+  const N = 90, sole = [];
+  const ball = new THREE.CircleGeometry(1, 14); ball.scale(.05, .075, 1); ball.translate(0, .055, 0); sole.push(ball);
+  const heel = new THREE.CircleGeometry(1, 12); heel.scale(.042, .05, 1); heel.translate(0, -.075, 0); sole.push(heel);
+  const pos = [], idx = []; let off = 0; for (const g of sole) { const p = g.attributes.position.array; for (let i = 0; i < p.length; i++) pos.push(p[i]); const ix = g.index.array; for (let i = 0; i < ix.length; i++) idx.push(ix[i] + off); off += g.attributes.position.count; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.rotateX(-Math.PI / 2); geo.rotateY(Math.PI);
+  const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .42, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const im = new THREE.InstancedMesh(geo, mat, N); im.frustumCulled = false; im.renderOrder = 1; scene.add(im);
+  const L = []; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V(0, 1, 0), nrm = V(), sc = V(), p0 = V(), yq = new THREE.Quaternion();
+  for (let i = 0; i < N; i++) { L.push({ age: 99, x: 0, z: 0, y: -99, h: 0, side: 1, nx: 0, ny: 1, nz: 0 }); im.setMatrixAt(i, m4.makeScale(0, 0, 0)); im.setColorAt(i, new THREE.Color('#000')); }
+  let next = 0;
+  const C = { snow: new THREE.Color('#8fa6b8'), sand: new THREE.Color('#9c7f55'), dirt: new THREE.Color('#5e4630') };
+  function surface(x, z) {
+    if (Math.hypot(x - 100, z + 150) < 50) return 'snow';
+    const ld = Math.hypot(x - LAKE.x, z - LAKE.z); if (ld > LAKE.r - .5 && ld < LAKE.r + 6) return 'sand';
+    if (pathDist(x, z) < 2.2) return 'dirt'; return null;
+  }
+  return {
+    add(x, z, h, side) { const kind = surface(x, z); if (!kind) return; const e = L[next]; next = (next + 1) % N;
+      const y = height(x, z), dx = height(x + .3, z) - height(x - .3, z), dz = height(x, z + .3) - height(x, z - .3); nrm.set(-dx / .6, 1, -dz / .6).normalize();
+      Object.assign(e, { age: 0, x, z, y: y + .025, h, side, nx: nrm.x, ny: nrm.y, nz: nrm.z, life: kind === 'snow' ? 22 : kind === 'sand' ? 14 : 9 }); im.setColorAt(L.indexOf(e), C[kind]); im.instanceColor.needsUpdate = true; },
+    active() { return L.filter(e => e.age < 90).length; },
+    update(dt) { let dirty = false;
+      for (let i = 0; i < N; i++) { const e = L[i]; if (e.age > 90) continue; e.age += dt; const k = e.age < e.life ? 1 : Math.max(0, 1 - (e.age - e.life) / 4); if (e.age > e.life + 4) e.age = 99;
+        q.setFromUnitVectors(up, nrm.set(e.nx, e.ny, e.nz)); yq.setFromAxisAngle(up, e.h); q.multiply(yq); sc.set(e.side * k, 1, k); m4.compose(p0.set(e.x, e.y, e.z), q, sc); im.setMatrixAt(i, m4); dirty = true; }
+      if (dirty) im.instanceMatrix.needsUpdate = true; },
+  };
+})();
 // ---------- fish that leap out of Glassmere now and then ------------------------------------------------------
 const fish = (() => {
   const g = new THREE.Group(); const body = new THREE.Mesh(new THREE.SphereGeometry(.2, 18, 12), M('#9ec8d8', { metal: .4, rough: .25 })); body.scale.set(.55, .7, 1.6); g.add(body);
@@ -775,6 +804,7 @@ function splash(p) {
 function footFx(pos, heading, run, patch) {
   footSide = -footSide;
   const foot = pos.clone().add(V(Math.cos(heading) * .15 * footSide, .05, -Math.sin(heading) * .15 * footSide));
+  prints.add(foot.x, foot.z, heading, footSide);
   const back = V(-Math.sin(heading), 0, -Math.cos(heading));
   const lakeD = Math.hypot(pos.x - LAKE.x, pos.z - LAKE.z);
   if (patch) {
@@ -889,6 +919,7 @@ function updateWorld(dt) {
   windU.uPlayer.value.copy(P.pos);
   // footsteps
   stepT += moved; if (stepT > (run ? 1.6 : 1.1)) { stepT = 0; audio.step(!!patch); footFx(P.pos, P.heading, run, patch); }
+  prints.update(dt);
   // encounters
   if (patch && moved > .001 && s.flags.starter && !busy && s.team.some(m => m.hp > 0)) {
     stepAcc += moved;
@@ -1085,4 +1116,4 @@ addEventListener('pointerdown', () => audio.init(), { once: true });
 addEventListener('keydown', () => audio.init(), { once: true });
 saves.init().then(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
 saves.onChange(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
-window.__wm = { G, P, npcs, stage, saves, world, wmap, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
+window.__wm = { G, P, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
