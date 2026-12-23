@@ -1046,12 +1046,23 @@ export function buildCreature(spId) {
       const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_shade1'; }); }
   const sh = contactShadow(R.fly ? .45 : .62, R.fly ? .22 : .38); root.add(sh); R.shadow = sh;
   if (sp.size) sh.scale.multiplyScalar(sp.size);
+  // a little living aura by type: embers rising from flames, leaves drifting off leaf types, drips falling from
+  // water types, twinkling frost crystals round frost types and swirling breeze streaks round gale types
+  const AURA = { Ember: 'ember', Leaf: 'leaf', Tide: 'drip', Frost: 'frost', Gale: 'gust' }[sp.types && sp.types[0]];
+  if (AURA) {
+    root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(body); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(); bb.applyMatrix4(inv);
+    const col = { ember: ['#ffb347', '#ff7a1a', 2.4], leaf: ['#7cc456', '#3f8a2c', .2], drip: ['#bfe8ff', '#6ac8ff', .6], frost: ['#f4fbff', '#bfe6ff', 1.6], gust: ['#ffffff', '#dff4ff', .5] }[AURA];
+    const am = new THREE.MeshStandardMaterial({ color: col[0], emissive: col[1], emissiveIntensity: col[2], roughness: .4, transparent: AURA !== 'leaf', opacity: AURA === 'gust' ? .45 : AURA === 'drip' ? .8 : 1, depthWrite: AURA === 'leaf', side: THREE.DoubleSide });
+    const n = { ember: 7, leaf: 3, drip: 4, frost: 8, gust: 5 }[AURA];
+    R.aura = { kind: AURA, top: bb.max.y, bot: bb.min.y, rad: Math.max(.18, Math.min(.6, (bb.max.x - bb.min.x) / 2)), parts: [] };
+    for (let i = 0; i < n; i++) { const m = new THREE.Mesh(SPH_TINY, am); m.castShadow = false; m.userData.off = i / n + Math.sin(i * 12.9898) * .07; m.userData.seed = (Math.sin(i * 78.233) * 43758.5453) % 1; root.add(m); R.aura.parts.push(m); }
+  }
   root.userData.rig = R;
   return R;
 }
 
 // state: 'idle' | 'walk' | 'happy'; speed 0..1
-let _zzzTex = null;
+let _zzzTex = null; const _aV = new THREE.Vector3();
 function zzzTex() {
   if (_zzzTex) return _zzzTex; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
   if (g && g.fillText) { g.font = '700 50px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = 'rgba(30,50,80,.8)'; g.strokeText('z', 32, 34); g.fillStyle = '#f4f8ff'; g.fillText('z', 32, 34); }
@@ -1234,6 +1245,18 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
       const per = pkk > .3 ? .9 : 2.2, ph = ((t + (R.sp ? R.sp.length * .37 : 0)) % per) / per, on = ph < .45 && !(R.napK > .6); R.puff.visible = on;
       if (on) { const k = ph / .45, m = R.mouthAt || new THREE.Vector3(0, -.1, .3); R.puff.position.set(m.x, m.y - .01 + k * .03, m.z + .03 + k * .22); R.puff.scale.setScalar(.03 + k * .09); R.puff.material.opacity = cold * .38 * Math.sin(Math.PI * k); }
     } else if (R.puff) R.puff.visible = false;
+  }
+  // type aura
+  if (R.aura) {
+    const A = R.aura, sl = R.napK > .5 ? .35 : 1;
+    if (A.kind === 'ember' && R.flame) { R.flame.getWorldPosition(_aV); R.root.worldToLocal(_aV); } else _aV.set(0, A.top, 0);
+    A.parts.forEach((m, i) => { const o = m.userData.off, sd = Math.abs(m.userData.seed);
+      if (A.kind === 'ember') { const ph = (t * .7 + o) % 1; m.position.set(_aV.x + Math.sin(ph * 7 + i) * .06, _aV.y + .05 + ph * .55, _aV.z + Math.cos(ph * 5 + i * 2) * .05); m.scale.setScalar(.014 * (1 - ph) * sl); }
+      else if (A.kind === 'leaf') { const ph = (t * .12 + o) % 1, a = i * 2.1 + ph * 5; m.position.set(Math.cos(a) * A.rad * (.6 + ph * .5), A.top - ph * (A.top - .02) + .05, Math.sin(a) * A.rad * (.6 + ph * .5)); m.scale.set(.034, .005, .02).multiplyScalar(Math.min(1, Math.sin(Math.PI * ph) * 3) * sl); m.rotation.set(ph * 9 + i, ph * 4, Math.sin(ph * 11) * .8); }
+      else if (A.kind === 'drip') { const ph = (t * .45 + o) % 1, a = i * 1.7 + sd * 6; m.position.set(Math.cos(a) * A.rad * .55, A.bot + (A.top - A.bot) * .35 - ph * ph * ((A.top - A.bot) * .35 + A.bot), Math.sin(a) * A.rad * .55); m.scale.set(.011, .016, .011).multiplyScalar((ph < .9 ? 1 : (1 - ph) * 10) * sl); }
+      else if (A.kind === 'frost') { const a = t * .5 + i * .785, h = A.bot + (A.top - A.bot) * (.3 + (i % 4) * .2); m.position.set(Math.cos(a) * (A.rad + .18), h + Math.sin(t * 1.3 + i) * .05, Math.sin(a) * (A.rad + .18)); m.scale.setScalar(.013 * Math.pow(Math.max(0, Math.sin(t * 3.1 + i * 1.9)), 3) * sl); }
+      else if (A.kind === 'gust') { const ph = (t * .5 + o) % 1, a = t * 3.2 + i * 1.26; const r = A.rad + .2 + Math.sin(i) * .08; m.position.set(Math.cos(a) * r, A.bot + (A.top - A.bot) * (.2 + ph * .8), Math.sin(a) * r); m.rotation.set(0, -a, 0); m.scale.set(.006, .006, .07).multiplyScalar(Math.sin(Math.PI * ph) * sl); }
+    });
   }
 }
 
