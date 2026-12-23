@@ -1219,6 +1219,34 @@ const V3w = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // hair: fine strands that follow the head, darker at the roots, with a soft sheen band
 const _hairCache = new Map();
+// fine stray hairs over the crown and at the hairline: they catch the light and stir in the breeze, more when running
+function flyaways(cap, L, P) {
+  const geos = [], N = L.hat ? 12 : 20; let seed = 0; for (const ch of String(L.hair) + (L.skin || '')) seed = (seed * 31 + ch.charCodeAt(0)) % 9973;
+  const rnd = () => { seed = (seed * 16807 + 11) % 2147483647; return (seed % 10000) / 10000; };
+  for (let i = 0; i < N; i++) {
+    const th = rnd() * Math.PI * 2, ph = L.hat ? 1.15 + rnd() * .45 : .12 + rnd() * 1.35;
+    const n = new THREE.Vector3(Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th));
+    const root = n.clone().multiplyScalar(.211), len = .045 + rnd() * .07;
+    const out = n.clone().multiplyScalar(.35 + rnd() * .5).add(new THREE.Vector3((rnd() - .5) * .8, -.35 - rnd() * .3, (rnd() - .5) * .8)).normalize();
+    const side = new THREE.Vector3().crossVectors(out, n).normalize().multiplyScalar((rnd() - .5) * .9);
+    const pts = [root, root.clone().addScaledVector(n, .006).addScaledVector(out, len * .3), root.clone().addScaledVector(out, len * .65).addScaledVector(side, len * .25), root.clone().addScaledVector(out, len).addScaledVector(side, len * .55).addScaledVector(n, -len * .15)];
+    const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 5, .0016, 3, false);
+    const cnt = g.attributes.position.count, tip = new Float32Array(cnt), sd = new Float32Array(cnt);
+    for (let v = 0; v < cnt; v++) { tip[v] = Math.floor(v / 4) / 5; sd[v] = i * 1.37; }
+    g.setAttribute('aTip', new THREE.BufferAttribute(tip, 1)); g.setAttribute('aSeed', new THREE.BufferAttribute(sd, 1)); geos.push(g);
+  }
+  const col = new THREE.Color(L.hair).lerp(new THREE.Color('#f3e2c0'), .2);
+  const m = new THREE.MeshStandardMaterial({ color: col, roughness: .55, metalness: 0 });
+  m.userData.hair = true; m.userData.uT = { value: 0 }; m.userData.uA = { value: .004 };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uT = m.userData.uT; sh.uniforms.uA = m.userData.uA;
+    sh.vertexShader = 'attribute float aTip;\nattribute float aSeed;\nuniform float uT;\nuniform float uA;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float tk = aTip * aTip;
+      transformed += vec3(sin(uT * 2.7 + aSeed * 6.0) * .5 + sin(uT * 5.3 + aSeed * 3.0) * .25, sin(uT * 3.1 + aSeed) * .3, cos(uT * 2.3 + aSeed * 5.0) * .4) * uA * tk;`);
+  };
+  m.customProgramCacheKey = () => 'fly1';
+  const mesh = new THREE.Mesh(mergeGeometries(geos), m); mesh.castShadow = false; cap.add(mesh); return mesh;
+}
 function hairMat(color) {
   if (_hairCache.has(color)) return _hairCache.get(color);
   const m = new THREE.MeshStandardMaterial({ color, roughness: .62, metalness: 0 });
@@ -1426,6 +1454,7 @@ export function buildPerson(look) {
   const hairCap = new THREE.Mesh(new THREE.SphereGeometry(.215, 22, 12, 0, Math.PI * 2, 0, Math.PI * .55), M(L.hair, { rough: .8 }));
   hairCap.position.set(0, .12, -.012); hairCap.rotation.x = -.25; hairCap.castShadow = true; head.add(hairCap);
   blob(L.hair, .19, .13, .1, 0, .08, -.12, head, { rough: .8 });
+  if (!L.hood) P.fly = flyaways(hairCap, L, P);
   if (!L.spiky && !L.hood) for (let i = 0; i < 9; i++) {
     const a = Math.PI * (.15 + i / 8 * .7); const x = Math.cos(a) * .19, z = -Math.sin(a) * .17;
     const len = (L.bun ? .16 : .12) + (i % 3) * .025;
@@ -1693,6 +1722,7 @@ export function buildPerson(look) {
 // speed: 0 stand, ~0.5 walk, 1 run
 export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.t += dt;
+  if (P.fly) { const fm = P.fly.material.userData; fm.uT.value = P.t; fm.uA.value += ((.004 + Math.min(1, speed) * .011) - fm.uA.value) * Math.min(1, dt * 3); }
   P.walk += dt * (4 + speed * 7) * (speed > .02 ? 1 : 0);
   const w = P.walk, a = Math.min(1, speed * 1.4);
   const sw = Math.sin(w);
