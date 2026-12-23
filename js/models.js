@@ -1128,6 +1128,19 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (md === 'hurt') { ey = .12; ex = 1.15; } else if (md === 'fierce') ey = Math.min(open, .6); else if (state === 'happy') ey = Math.min(open, .3);
   else if (R.act === 'yawn') ey = Math.min(open, 1 - .85 * actK); else if (R.act === 'perk') ey = Math.min(open * 1.15, 1 + .15 * actK);
   R.eyes.forEach(e => { e.scale.y = ey; e.scale.x = ex; });
+  // body language: fierce pins the ears back, drops into a forward crouch with the tail raised and lashing;
+  // hurt flattens and droops the ears, tucks the tail and flinches back with a shiver; happy pricks the ears up and wags fast
+  const bt = { f: md === 'fierce' ? 1 : 0, h: md === 'hurt' ? 1 : 0, j: state === 'happy' ? 1 : 0 };
+  R.bl = R.bl || { f: 0, h: 0, j: 0 }; const ease = Math.min(1, dt * 7);
+  for (const k of ['f', 'h', 'j']) R.bl[k] += (bt[k] - R.bl[k]) * ease;
+  const { f: fk, h: hk, j: jk } = R.bl;
+  if (fk + hk + jk > .01) {
+    R.ears.forEach((e, i) => { const s = (e.position.x || (i ? 1 : -1)) > 0 ? 1 : -1; e.rotation.x += -.55 * fk - .35 * hk + .12 * jk; e.rotation.z = (e.userData.z0 ?? (e.userData.z0 = e.rotation.z)) - s * (.35 * hk - .1 * fk); });
+    if (R.tail) { R.tail.rotation.x += -.35 * fk + .55 * hk - .2 * jk; R.tail.rotation.y = R.tail.rotation.y * (1 - fk * .6 - hk * .8) + Math.sin(t * 13) * .18 * fk + Math.sin(t * 16) * .5 * jk; }
+    if (!R.fly) { b.rotation.x += .1 * fk - .08 * hk; b.position.y -= .035 * fk + .02 * hk; b.position.z = (b.userData.z0 ?? (b.userData.z0 = b.position.z)) - .05 * hk + .03 * fk; }
+    b.rotation.z += Math.sin(t * 47) * .025 * hk;
+    const hd = R.head; if (hd) { hd.rotation.x += .1 * fk - .06 * hk; hd.rotation.z += .08 * jk * Math.sin(t * 3); }
+  } else if (b.userData.z0 !== undefined) b.position.z = b.userData.z0;
   // eyes dart between points and lead the head when it turns; locked forward and wide in a battle mood
   if (R.eyes.length) {
     if (R.eyes[0].userData.y0 === undefined) R.eyes.forEach(e => { e.userData.y0 = e.rotation.y; e.userData.x0 = e.rotation.x; });
