@@ -1048,12 +1048,12 @@ export function buildCreature(spId) {
   if (sp.size) sh.scale.multiplyScalar(sp.size);
   // a little living aura by type: embers rising from flames, leaves drifting off leaf types, drips falling from
   // water types, twinkling frost crystals round frost types and swirling breeze streaks round gale types
-  const AURA = { Ember: 'ember', Leaf: 'leaf', Tide: 'drip', Frost: 'frost', Gale: 'gust' }[sp.types && sp.types[0]];
+  const AURA = { Ember: 'ember', Leaf: 'leaf', Tide: 'drip', Frost: 'frost', Gale: 'gust', Wild: 'fluff', Stone: 'grit' }[sp.types && sp.types[0]];
   if (AURA) {
     root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(body); const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(); bb.applyMatrix4(inv);
-    const col = { ember: ['#ffb347', '#ff7a1a', 2.4], leaf: ['#7cc456', '#3f8a2c', .2], drip: ['#bfe8ff', '#6ac8ff', .6], frost: ['#f4fbff', '#bfe6ff', 1.6], gust: ['#ffffff', '#dff4ff', .5] }[AURA];
-    const am = new THREE.MeshStandardMaterial({ color: col[0], emissive: col[1], emissiveIntensity: col[2], roughness: .4, transparent: AURA !== 'leaf', opacity: AURA === 'gust' ? .45 : AURA === 'drip' ? .8 : 1, depthWrite: AURA === 'leaf', side: THREE.DoubleSide });
-    const n = { ember: 7, leaf: 3, drip: 4, frost: 8, gust: 5 }[AURA];
+    const col = { ember: ['#ffb347', '#ff7a1a', 2.4], leaf: ['#7cc456', '#3f8a2c', .2], drip: ['#bfe8ff', '#6ac8ff', .6], frost: ['#f4fbff', '#bfe6ff', 1.6], gust: ['#ffffff', '#dff4ff', .5], fluff: ['#fffaf2', '#fff3dc', .35], grit: ['#8f877c', '#000000', 0] }[AURA];
+    const am = new THREE.MeshStandardMaterial({ color: col[0], emissive: col[1], emissiveIntensity: col[2], roughness: .4, transparent: AURA !== 'leaf' && AURA !== 'grit', opacity: AURA === 'gust' ? .45 : AURA === 'drip' ? .8 : AURA === 'fluff' ? .85 : 1, depthWrite: AURA === 'leaf' || AURA === 'grit', roughness: AURA === 'grit' ? .95 : .4, side: THREE.DoubleSide });
+    const n = { ember: 7, leaf: 3, drip: 4, frost: 8, gust: 5, fluff: 5, grit: 5 }[AURA];
     R.aura = { kind: AURA, top: bb.max.y, bot: bb.min.y, rad: Math.max(.18, Math.min(.6, (bb.max.x - bb.min.x) / 2)), parts: [] };
     for (let i = 0; i < n; i++) { const m = new THREE.Mesh(SPH_TINY, am); m.castShadow = false; m.userData.off = i / n + Math.sin(i * 12.9898) * .07; m.userData.seed = (Math.sin(i * 78.233) * 43758.5453) % 1; root.add(m); R.aura.parts.push(m); }
   }
@@ -1255,6 +1255,9 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
       else if (A.kind === 'leaf') { const ph = (t * .12 + o) % 1, a = i * 2.1 + ph * 5; m.position.set(Math.cos(a) * A.rad * (.6 + ph * .5), A.top - ph * (A.top - .02) + .05, Math.sin(a) * A.rad * (.6 + ph * .5)); m.scale.set(.034, .005, .02).multiplyScalar(Math.min(1, Math.sin(Math.PI * ph) * 3) * sl); m.rotation.set(ph * 9 + i, ph * 4, Math.sin(ph * 11) * .8); }
       else if (A.kind === 'drip') { const ph = (t * .45 + o) % 1, a = i * 1.7 + sd * 6; m.position.set(Math.cos(a) * A.rad * .55, A.bot + (A.top - A.bot) * .35 - ph * ph * ((A.top - A.bot) * .35 + A.bot), Math.sin(a) * A.rad * .55); m.scale.set(.011, .016, .011).multiplyScalar((ph < .9 ? 1 : (1 - ph) * 10) * sl); }
       else if (A.kind === 'frost') { const a = t * .5 + i * .785, h = A.bot + (A.top - A.bot) * (.3 + (i % 4) * .2); m.position.set(Math.cos(a) * (A.rad + .18), h + Math.sin(t * 1.3 + i) * .05, Math.sin(a) * (A.rad + .18)); m.scale.setScalar(.013 * Math.pow(Math.max(0, Math.sin(t * 3.1 + i * 1.9)), 3) * sl); }
+      else if (A.kind === 'fluff') { const ph = (t * .1 + o) % 1, a = i * 2.5 + sd * 3; const r = A.rad * (.5 + ph * 1.6); m.position.set(Math.cos(a + ph * 1.5) * r, A.top * .8 + ph * .9 + Math.sin(t * 1.7 + i) * .05, Math.sin(a + ph * 1.5) * r); m.scale.setScalar(.022 * Math.min(1, Math.sin(Math.PI * ph) * 2.5) * sl); m.rotation.y = t + i; }
+      else if (A.kind === 'grit') { const mv = R.gritK = (R.gritK || 0) + ((state === 'walk' ? 1 : .25) - (R.gritK || 0)) * Math.min(1, dt * 2); const ph = (t * (.35 + .5 * mv) + o) % 1, a = i * 1.9 + sd * 5; const fall = Math.min(1, ph * 1.6);
+        m.position.set(Math.cos(a) * A.rad * .7, Math.max(.015, A.bot + (A.top - A.bot) * .3 * (1 - fall * fall) - fall * A.bot), Math.sin(a) * A.rad * .7); m.scale.set(.016, .011, .014).multiplyScalar((ph < .85 ? 1 : (1 - ph) / .15) * (.5 + .5 * mv) * sl); m.rotation.set(sd * 6 + ph * 3, i, 0); }
       else if (A.kind === 'gust') { const ph = (t * .5 + o) % 1, a = t * 3.2 + i * 1.26; const r = A.rad + .2 + Math.sin(i) * .08; m.position.set(Math.cos(a) * r, A.bot + (A.top - A.bot) * (.2 + ph * .8), Math.sin(a) * r); m.rotation.set(0, -a, 0); m.scale.set(.006, .006, .07).multiplyScalar(Math.sin(Math.PI * ph) * sl); }
     });
   }
