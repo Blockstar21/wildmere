@@ -1829,7 +1829,8 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross']; if (P.hasWatch) opts.push('watch', 'watch'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'cross' ? 4.5 : P.act === 'watch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+  P.yawnK = 0; P.thinkK = 0;
   if (P.act) {
     P.actP += dt / P.actLen; if (P.actP >= 1 || busyHands) { P.act = null; }
     else { const k = Math.min(1, Math.sin(Math.PI * P.actP) * 1.7) * idle, L0 = P.arms[0], R1 = P.arms[1], e0 = L0.userData.elbow, e1 = R1.userData.elbow;
@@ -1837,11 +1838,15 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       else if (P.act === 'neck') { R1.rotation.x -= 2.3 * k; R1.rotation.z += .55 * k; e1.rotation.x -= 1.75 * k; P.head.rotation.x += .14 * k; P.head.rotation.z += .14 * k; }
       else if (P.act === 'shade') { R1.rotation.x -= 2.05 * k; R1.rotation.z += .15 * k; e1.rotation.x -= 2.0 * k; P.head.rotation.y += .35 * k; P.head.rotation.x -= .06 * k; }
       else if (P.act === 'watch') { L0.rotation.x -= 1.05 * k; L0.rotation.z += .35 * k; e0.rotation.x -= 1.55 * k; P.head.rotation.x += .32 * k; P.head.rotation.y -= .22 * k; }
+      else if (P.act === 'chin') { R1.rotation.x -= 1.45 * k; R1.rotation.z += .12 * k; e1.rotation.x -= 2.25 * k; L0.rotation.x -= .5 * k; L0.rotation.z += .3 * k; e0.rotation.x -= 1.6 * k; P.head.rotation.z += .1 * k; P.head.rotation.x += .04 * k; P.head.rotation.y -= .12 * k; P.thinkK = k; }
+      else if (P.act === 'scratch') { R1.rotation.x -= 2.65 * k; R1.rotation.z += .45 * k; e1.rotation.x -= (1.95 + Math.sin(t * 15) * .14) * k; P.head.rotation.z -= .12 * k; P.head.rotation.x += .08 * k; }
+      else if (P.act === 'yawn') { R1.rotation.x -= 1.4 * k; R1.rotation.z += .08 * k; e1.rotation.x -= 2.2 * k; P.head.rotation.x -= .16 * k; P.yawnK = k; if (P.torso) P.torso.scale.y *= 1 + .02 * k; }
       else if (P.act === 'cross') { L0.rotation.x -= .45 * k; L0.rotation.z += .32 * k; e0.rotation.x -= 1.75 * k; R1.rotation.x -= .55 * k; R1.rotation.z -= .32 * k; e1.rotation.x -= 1.75 * k; }
     } }
   if (P.mouth) {
     const talk = extra.talk ? Math.max(0, Math.sin(t * 13) * .6 + Math.sin(t * 7.3) * .5) : 0;
     P.mouth.scale.set(1 - talk * .15, 1 + talk * 1.4, 1); P.mouthIn.visible = talk > .2; P.mouthIn.scale.set(.03, .012 + talk * .02, .01);
+    if (P.act === 'yawn' && P.yawnK > .05 && !extra.talk) { const yk = P.yawnK; P.mouth.scale.set(1 - yk * .3, 1 + yk * 3.2, 1); P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + yk * .03, .01); }
     if (extra.talk) { const gk = Math.sin(t * 2.2) * .5 + .5; P.arms[1].rotation.x = -.55 - gk * .35; P.arms[1].rotation.z = .25; P.arms[1].userData.elbow.rotation.x = -1.1 - gk * .2; P.head.rotation.x += Math.sin(t * 4.1) * .04; }
   }
   if (extra.throw != null) { const k = extra.throw; P.arms[1].rotation.x = -2.6 + k * 3.2; P.arms[1].rotation.z = .2; }
@@ -1872,11 +1877,12 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   else if (xe === 'chat') { browY = .006 + Math.max(0, Math.sin(P.t * 3.1)) * .012; cheek = .4; }
   const lerp = (v) => 1 + (v - 1) * xk;
   P.eyes.forEach(e => { e.scale.y = open < 1 ? open : lerp(eyeY); e.scale.x = lerp(eyeX); });
+  if (P.yawnK > .05) P.eyes.forEach(e => { e.scale.y *= 1 - .8 * P.yawnK; });
   // gaze: small quick darts between points, eyes leading where the head is about to turn
   P.sacT = (P.sacT ?? 1) - dt;
   if (P.sacT < 0) { P.sacT = .5 + Math.random() * 2; const far = extra.lookAt != null ? .06 : .2; P.gx = (Math.random() - .5) * 2 * far; P.gy = (Math.random() - .5) * far * .8; }
   const lead = extra.lookAt != null ? 0 : Math.max(-.15, Math.min(.15, ((P.lookTo || 0) * idle - (P.lookY || 0)) * .9));
-  P.eyeX = (P.eyeX || 0) + (((P.gx || 0) + lead) - (P.eyeX || 0)) * Math.min(1, dt * 22); P.eyeY = (P.eyeY || 0) + ((P.gy || 0) - (P.eyeY || 0)) * Math.min(1, dt * 22);
+  P.eyeX = (P.eyeX || 0) + (((P.gx || 0) + lead) - (P.eyeX || 0)) * Math.min(1, dt * 22); P.eyeY = (P.eyeY || 0) + ((P.gy || 0) + (P.thinkK || 0) * .11 - (P.eyeY || 0)) * Math.min(1, dt * 22);
   const ex2 = Math.max(-.26, Math.min(.26, P.eyeX)); P.eyes.forEach(e => { e.rotation.y = (e.userData.y0 || 0) + ex2; e.rotation.x = -Math.max(-.12, Math.min(.12, P.eyeY)); });
   if (P.brows) P.brows.forEach(bg => { bg.position.y = .19 + browY * xk; bg.rotation.z = bg.userData.s * browR * xk; });
   if (P.cheeks) P.cheeks.forEach(c => { c.position.y = .082 + cheek * xk * .018; c.scale.set(.042 * (1 + cheek * xk * .25), .022 * (1 + cheek * xk * .5), .02 + cheek * xk * .008); });
