@@ -1280,6 +1280,14 @@ export function buildPerson(look) {
   P.eyes = [eye(head, -.07, .13, .16, .038, L.eyes || '#3a2a1a', -.2), eye(head, .07, .13, .16, .038, L.eyes || '#3a2a1a', .2)];
   // eyes: an iris with fine streaks, a dark outer ring and a lighter inner ring; lashes along the lids
   for (const e of P.eyes) { const ir = e.children[1]; if (ir) ir.material = irisMat(L.eyes || '#3a2a1a'); }
+  // a clear wet dome over each iris, a pink inner corner and a soft line under the eye; the eyes
+  // themselves turn to look around, darting now and then and leading the head when it turns
+  const corneaM = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .03, transparent: true, opacity: .14, depthWrite: false });
+  for (const e of P.eyes) { e.userData.y0 = e.rotation.y; const ir = e.children[1];
+    const co = new THREE.Mesh(SPH_TINY, corneaM); co.scale.set(ir.scale.x * 1.06, ir.scale.y * 1.06, ir.scale.z * 1.3); co.position.copy(ir.position).add(new THREE.Vector3(0, 0, .002)); co.castShadow = false; co.renderOrder = 2; e.add(co);
+    const sx = Math.sign(e.position.x) || 1;
+    blob('#d88a8a', .007, .006, .005, sx * .036, .128, .175, head, { noShadow: true, tiny: true, rough: .3 });
+    const ll = new THREE.Mesh(new THREE.TorusGeometry(.036, .0035, 4, 14, Math.PI * .8), M(new THREE.Color(L.skin).multiplyScalar(.86).getStyle())); ll.rotation.set(.35, sx * .2, Math.PI * 1.1); ll.position.set(e.position.x, .124, .168); ll.castShadow = false; head.add(ll); }
   const lashM = M(new THREE.Color(L.hair).multiplyScalar(.45).lerp(new THREE.Color('#120c0a'), .5).getStyle(), { rough: .7 });
   for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) {
     const a = (k / 5 - .5) * 1.5, out = (a * sx + .75) / 1.5;
@@ -1655,6 +1663,12 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   else if (xe === 'chat') { browY = .006 + Math.max(0, Math.sin(P.t * 3.1)) * .012; cheek = .4; }
   const lerp = (v) => 1 + (v - 1) * xk;
   P.eyes.forEach(e => { e.scale.y = open < 1 ? open : lerp(eyeY); e.scale.x = lerp(eyeX); });
+  // gaze: small quick darts between points, eyes leading where the head is about to turn
+  P.sacT = (P.sacT ?? 1) - dt;
+  if (P.sacT < 0) { P.sacT = .5 + Math.random() * 2; const far = extra.lookAt != null ? .06 : .2; P.gx = (Math.random() - .5) * 2 * far; P.gy = (Math.random() - .5) * far * .8; }
+  const lead = extra.lookAt != null ? 0 : Math.max(-.15, Math.min(.15, ((P.lookTo || 0) * idle - (P.lookY || 0)) * .9));
+  P.eyeX = (P.eyeX || 0) + (((P.gx || 0) + lead) - (P.eyeX || 0)) * Math.min(1, dt * 22); P.eyeY = (P.eyeY || 0) + ((P.gy || 0) - (P.eyeY || 0)) * Math.min(1, dt * 22);
+  const ex2 = Math.max(-.26, Math.min(.26, P.eyeX)); P.eyes.forEach(e => { e.rotation.y = (e.userData.y0 || 0) + ex2; e.rotation.x = -Math.max(-.12, Math.min(.12, P.eyeY)); });
   if (P.brows) P.brows.forEach(bg => { bg.position.y = .19 + browY * xk; bg.rotation.z = bg.userData.s * browR * xk; });
   if (P.cheeks) P.cheeks.forEach(c => { c.position.y = .082 + cheek * xk * .018; c.scale.set(.042 * (1 + cheek * xk * .25), .022 * (1 + cheek * xk * .5), .02 + cheek * xk * .008); });
   if (P.mouth && xe && xe !== 'chat') {
