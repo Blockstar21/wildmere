@@ -1464,8 +1464,8 @@ export function buildPerson(look) {
   } }
   blob(L.shirt2, .2, .08, .09, 0, .1, .1, chest);
   const coatC = L.coat === true ? '#f6f4ee' : (L.coat || L.jacket);
-  if (L.coat) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.27, .34, .62, 26, 1, true), M(coatC, { side: THREE.DoubleSide })); c.scale.z = .78; c.position.y = .02; c.castShadow = true; hips.add(c); P.coatM = c; }
-  if (L.skirt) { const s = new THREE.Mesh(new THREE.ConeGeometry(.34, .36, 26, 1, true), M(L.pants, { side: THREE.DoubleSide })); s.position.y = -.05; s.scale.z = .8; s.castShadow = true; hips.add(s); P.skirtM = s; }
+  if (L.coat) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.27, .34, .62, 26, 4, true), M(coatC, { side: THREE.DoubleSide })); c.scale.z = .78; c.position.y = .02; c.castShadow = true; hips.add(c); P.coatM = c; }
+  if (L.skirt) { const s = new THREE.Mesh(new THREE.ConeGeometry(.34, .36, 26, 3, true), M(L.pants, { side: THREE.DoubleSide })); s.position.y = -.05; s.scale.z = .8; s.castShadow = true; hips.add(s); P.skirtM = s; }
   if (L.bag) { const bg = new THREE.Group(); bg.position.set(0, .6, -.2); hips.add(bg); P.bagG = bg;
     blob(L.bag, .18, .22, .1, 0, -.2, 0, bg); blob(L.bag, .14, .06, .08, 0, -.32, -.07, bg);
     // flap, buckle and a rolled blanket strapped on top
@@ -1779,6 +1779,19 @@ export function buildPerson(look) {
   // warm living skin on face, ears, neck, arms and hands
   const skinHex = new THREE.Color(L.skin).getHex();
   root.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.transparent || m.metalness > 0 || m.userData.noRimSwap || m.userData.cloth || m.userData.hair || m.roughness !== .62 || m.color.getHex() !== skinHex) return; o.material = skinMat(m, !!L.freckles); });
+  // coat tails and skirts ripple at the hem in the breeze and flare out more when walking or running
+  P.clothU = { uT: { value: 0 }, uA: { value: .01 } };
+  for (const cm of [P.coatM, P.skirtM]) { if (!cm || !cm.material) continue;
+    const src = cm.material, m = src.clone(); m.userData = { ...src.userData }; const prev = src.onBeforeCompile, pkey = src.customProgramCacheKey ? src.customProgramCacheKey() : '';
+    const top = cm === P.coatM ? .31 : .18, len = cm === P.coatM ? .62 : .36;
+    m.onBeforeCompile = (sh, r) => { if (prev) prev(sh, r); sh.uniforms.uCT = P.clothU.uT; sh.uniforms.uCA = P.clothU.uA;
+      sh.vertexShader = 'uniform float uCT;\nuniform float uCA;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        { float hem = clamp((${top.toFixed(2)} - position.y) / ${len.toFixed(2)}, 0.0, 1.0); hem *= hem;
+          float a = atan(position.z, position.x);
+          float w = sin(uCT * 2.4 + a * 3.0) * 0.6 + sin(uCT * 3.7 - a * 5.0) * 0.4;
+          vec2 rad = normalize(position.xz + vec2(1e-4));
+          transformed.xz += rad * (w * 0.5 + 0.6) * uCA * hem; transformed.y += w * uCA * 0.3 * hem; }`); };
+    m.customProgramCacheKey = () => pkey + '_hem1'; cm.material = m; }
   const keep = new Set(); for (const v of Object.values(P)) for (const o of [].concat(v)) if (o && o.isObject3D) keep.add(o);
   mergeStatic(root, keep);
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair && !o.material.userData.cloth && !o.material.userData.noRimSwap) o.material = rimShared(o.material); } });
@@ -1798,6 +1811,7 @@ export function buildPerson(look) {
 // speed: 0 stand, ~0.5 walk, 1 run
 export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.t += dt;
+  if (P.clothU) { P.clothU.uT.value = P.t; const ca = .008 + Math.min(1, speed) * .03; P.clothU.uA.value += (ca - P.clothU.uA.value) * Math.min(1, dt * 4); }
   if (P.fly) { const fm = P.fly.material.userData; fm.uT.value = P.t; fm.uA.value += ((.004 + Math.min(1, speed) * .011) - fm.uA.value) * Math.min(1, dt * 3); }
   P.walk += dt * (4 + speed * 7) * (speed > .02 ? 1 : 0);
   const w = P.walk, a = Math.min(1, speed * 1.4);
