@@ -1873,7 +1873,24 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     const talk = extra.talk ? Math.max(0, Math.sin(t * 13) * .6 + Math.sin(t * 7.3) * .5) : 0;
     P.mouth.scale.set(1 - talk * .15, 1 + talk * 1.4, 1); P.mouthIn.visible = talk > .2; P.mouthIn.scale.set(.03, .012 + talk * .02, .01);
     if (P.act === 'yawn' && P.yawnK > .05 && !extra.talk) { const yk = P.yawnK; P.mouth.scale.set(1 - yk * .3, 1 + yk * 3.2, 1); P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + yk * .03, .01); }
-    if (extra.talk) { const gk = Math.sin(t * 2.2) * .5 + .5; P.arms[1].rotation.x = -.55 - gk * .35; P.arms[1].rotation.z = .25; P.arms[1].userData.elbow.rotation.x = -1.1 - gk * .2; P.head.rotation.x += Math.sin(t * 4.1) * .04; }
+    // talking hands: people move between a few gestures as they speak: explaining with one hand, both hands open,
+    // a hand to the chest, offering a hand forward, and a quick shrug with raised brows and a head tilt
+    if (extra.talk) {
+      P.tgT = (P.tgT ?? 0) - dt;
+      if (P.tgT <= 0) { const G = ['explain', 'explain', 'both', 'chest', 'offer', 'shrug']; let n = G[Math.floor(Math.random() * G.length)]; if (n === P.tg) n = 'explain' === n ? 'both' : 'explain'; P.tg = n; P.tgT = n === 'shrug' ? 1.2 : 1.6 + Math.random() * 1.4; }
+      const gk = Math.sin(t * 2.2) * .5 + .5, R1 = P.arms[1], L0 = P.arms[0];
+      const TG = { explain: [[-.55 - gk * .35, .25, -1.1 - gk * .2], null], both: [[-.5 - gk * .08, .36, -1.25], [-.5 - gk * .08, -.36, -1.25]], chest: [[-.32, -.22, -1.95], null],
+        offer: [[-1.05 - gk * .12, .12, -.4], null], shrug: [[-.22, .52, -1.45], [-.22, -.52, -1.45]] }[P.tg];
+      const lr = (a, b) => a.map((v, i) => v + (b[i] - v) * Math.min(1, dt * 7));
+      P.tgR = lr(P.tgR || [R1.rotation.x, R1.rotation.z, R1.userData.elbow.rotation.x], TG[0]);
+      R1.rotation.x = P.tgR[0]; R1.rotation.z = P.tgR[1]; R1.userData.elbow.rotation.x = P.tgR[2];
+      if (P.cane) TG[1] = null; // the cane hand stays on the cane
+      P.tgLk = (P.tgLk || 0) + ((TG[1] ? 1 : 0) - (P.tgLk || 0)) * Math.min(1, dt * 7);
+      if (TG[1]) P.tgL = lr(P.tgL || TG[1], TG[1]);
+      if (P.tgL && P.tgLk > .01) { const k = P.tgLk; L0.rotation.x = L0.rotation.x * (1 - k) + P.tgL[0] * k; L0.rotation.z = L0.rotation.z * (1 - k) + P.tgL[1] * k; L0.userData.elbow.rotation.x = L0.userData.elbow.rotation.x * (1 - k) + P.tgL[2] * k; }
+      P.head.rotation.x += Math.sin(t * 4.1) * .04 + (P.tg === 'chest' ? .06 : 0);
+      P.shrugK = (P.shrugK || 0) + ((P.tg === 'shrug' ? 1 : 0) - (P.shrugK || 0)) * Math.min(1, dt * 8); P.head.rotation.z += .12 * P.shrugK;
+    } else { P.tgR = null; P.tgLk = 0; P.shrugK = 0; }
   }
   if (extra.throw != null) { const k = extra.throw; P.arms[1].rotation.x = -2.6 + k * 3.2; P.arms[1].rotation.z = .2; }
   if (extra.wave) { P.arms[1].rotation.z = 2.6 + Math.sin(P.t * 8) * .3; P.arms[1].rotation.x = 0; }
@@ -1883,7 +1900,8 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     let curl = .38 + Math.sin(t * .9 + ai * 2 + ph) * .04 * idle, spread = 0;
     if (ai === 1 && extra.throw != null) curl = extra.throw < .55 ? 1.35 : -.05;
     else if (ai === 1 && extra.wave) { curl = .05; spread = .14; }
-    else if (ai === 1 && extra.talk) { curl = .18 + Math.sin(t * 2.2) * .08; spread = .06; }
+    else if (ai === 1 && extra.talk) { if (P.tg === 'chest') { curl = .25; spread = .02; } else if (P.tg === 'both' || P.tg === 'offer' || P.tg === 'shrug') { curl = .06; spread = .12; } else { curl = .18 + Math.sin(t * 2.2) * .08; spread = .06; } }
+    else if (ai === 0 && extra.talk && P.tgLk > .5) { curl = .08; spread = .1; }
     else if (a > .7) curl = .55 + .6 * (P.runK || 0);
     fs.forEach((fg, f) => { const want = curl + f * .05 * (curl > .2 ? 1 : 0); fg.rotation.x += (want - fg.rotation.x) * Math.min(1, dt * 12); fg.rotation.z = (f - 1.5) * spread; fg.userData.tip.rotation.x = Math.max(0, fg.rotation.x) * .9; });
     if (el.userData.thumb) el.userData.thumb.rotation.x = curl > 1 ? .7 : 0; });
@@ -1910,7 +1928,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const lead = extra.lookAt != null ? 0 : Math.max(-.15, Math.min(.15, ((P.lookTo || 0) * idle - (P.lookY || 0)) * .9));
   P.eyeX = (P.eyeX || 0) + (((P.gx || 0) + lead) - (P.eyeX || 0)) * Math.min(1, dt * 22); P.eyeY = (P.eyeY || 0) + ((P.gy || 0) + (P.thinkK || 0) * .11 - (P.eyeY || 0)) * Math.min(1, dt * 22);
   const ex2 = Math.max(-.26, Math.min(.26, P.eyeX)); P.eyes.forEach(e => { e.rotation.y = (e.userData.y0 || 0) + ex2; e.rotation.x = -Math.max(-.12, Math.min(.12, P.eyeY)); });
-  if (P.brows) P.brows.forEach(bg => { bg.position.y = .19 + browY * xk; bg.rotation.z = bg.userData.s * browR * xk; });
+  if (P.brows) P.brows.forEach(bg => { bg.position.y = .19 + browY * xk + .012 * (P.shrugK || 0); bg.rotation.z = bg.userData.s * browR * xk - bg.userData.s * .12 * (P.shrugK || 0); });
   if (P.cheeks) P.cheeks.forEach(c => { c.position.y = .082 + cheek * xk * .018; c.scale.set(.042 * (1 + cheek * xk * .25), .022 * (1 + cheek * xk * .5), .02 + cheek * xk * .008); });
   if (P.mouth && xe && xe !== 'chat') {
     const fk = frown ? xk : 0;
