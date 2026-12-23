@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 79;
+export const UPDATE = 80;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -863,7 +863,29 @@ function updateWorld(dt) {
   P.lean = (P.lean || 0) + (leanWant - (P.lean || 0)) * Math.min(1, dt * 7);
   P.roll = (P.roll || 0) + (rollWant - (P.roll || 0)) * Math.min(1, dt * 6);
   player.root.rotation.order = 'YXZ'; player.root.rotation.x = P.lean; player.root.rotation.z = P.roll;
-  animatePerson(player, dt, Math.min(1, actualSpeed / 7.8));
+  // the player glances at what is around: someone they are talking to, people and Wildkin close by, or their napping partner;
+  // the first look at a person gets a small smile and a nod
+  {
+    P.glanceT = (P.glanceT || 0) - dt; let tgt = P.glance || null;
+    const talkN = npcs.find(n => n.talking);
+    const rel = (x, z) => { const y = Math.atan2(x - P.pos.x, z - P.pos.z) - P.heading; return Math.atan2(Math.sin(y), Math.cos(y)); };
+    if (talkN) tgt = talkN;
+    else if (P.glanceT <= 0) {
+      P.glanceT = 1.5 + Math.random() * 2.5; let best = null, bs = 0;
+      for (const n of npcs) { if (!n.rig.root.visible) continue; const d = Math.hypot(n.pos.x - P.pos.x, n.pos.z - P.pos.z); if (d > 7.5 || d < .6) continue; const r = rel(n.pos.x, n.pos.z); if (Math.abs(r) > 1.6) continue; const sc = (1 - d / 7.5) * (1.2 - Math.abs(r) / 1.6) + Math.random() * .25; if (sc > bs) { bs = sc; best = n; } }
+      for (const a of ambient) { const d = Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z); if (d > 6 || d < .6) continue; const r = rel(a.pos.x, a.pos.z); if (Math.abs(r) > 1.5) continue; const sc = (1 - d / 6) * (1 - Math.abs(r) / 1.5) * .8 + Math.random() * .2; if (sc > bs) { bs = sc; best = a; } }
+      if (follower && actualSpeed < .5) { const d = Math.hypot(follower.pos.x - P.pos.x, follower.pos.z - P.pos.z); const r = rel(follower.pos.x, follower.pos.z); if (d < 5 && Math.abs(r) < (follower.rig.napK > .5 ? 2.4 : 1.6)) { const sc = (follower.rig.napK > .5 ? .9 : .35) + Math.random() * .3; if (sc > bs) { bs = sc; best = follower; } } }
+      if (Math.random() < .2) best = null; // sometimes just look ahead
+      tgt = best;
+    }
+    if (tgt && tgt !== talkN) { const d = Math.hypot(tgt.pos.x - P.pos.x, tgt.pos.z - P.pos.z); if (d > 9 || Math.abs(rel(tgt.pos.x, tgt.pos.z)) > (tgt === follower ? 2.5 : 1.75)) tgt = null; }
+    if (tgt && tgt !== P.glance && npcs.includes(tgt) && !busy && actualSpeed < 5) {
+      P.greeted = P.greeted || new Map(); const last = P.greeted.get(tgt.id) || -1e9, now = performance.now();
+      if (now - last > 45000) { P.greeted.set(tgt.id, now); player.nodT = .65; if (!player.expr) { player.expr = 'happy'; player.exprT = 1.1; } if (tgt.rig && !tgt.talking && !tgt.wander) { tgt.rig.nodT = .65; } }
+    }
+    P.glance = tgt; P.glanceYaw = tgt ? rel(tgt.pos.x, tgt.pos.z) : null;
+  }
+  animatePerson(player, dt, Math.min(1, actualSpeed / 7.8), P.glanceYaw != null ? { lookAt: P.glanceYaw } : {});
   windU.uPlayer.value.copy(P.pos);
   // footsteps
   stepT += moved; if (stepT > (run ? 1.6 : 1.1)) { stepT = 0; audio.step(!!patch); footFx(P.pos, P.heading, run, patch); }

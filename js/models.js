@@ -1810,6 +1810,8 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.head.rotation.y = -sw * .06 * a * (1 - run) - P.hips.rotation.y * run + (extra.look || 0) + P.lookY;
   P.head.rotation.z = P.tilt;
   P.head.rotation.x = extra.lookAt != null ? -.05 : Math.sin(t * .6 + ph) * .03 * idle;
+  // a small greeting nod
+  if (P.nodT > 0) { P.nodT -= dt; const nk = 1 - Math.max(0, P.nodT) / .65; P.head.rotation.x += Math.sin(nk * Math.PI) * .2; }
   // now and then, standing still: a stretch, rubbing the neck, shading the eyes to look far off,
   // a glance at the watch, or folding the arms for a while
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null;
