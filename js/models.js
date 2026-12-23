@@ -1128,6 +1128,21 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (md === 'hurt') { ey = .12; ex = 1.15; } else if (md === 'fierce') ey = Math.min(open, .6); else if (state === 'happy') ey = Math.min(open, .3);
   else if (R.act === 'yawn') ey = Math.min(open, 1 - .85 * actK); else if (R.act === 'perk') ey = Math.min(open * 1.15, 1 + .15 * actK);
   R.eyes.forEach(e => { e.scale.y = ey; e.scale.x = ex; });
+  // eyes dart between points and lead the head when it turns; locked forward and wide in a battle mood
+  if (R.eyes.length) {
+    if (R.eyes[0].userData.y0 === undefined) R.eyes.forEach(e => { e.userData.y0 = e.rotation.y; e.userData.x0 = e.rotation.x; });
+    R.sacT = (R.sacT ?? Math.random()) - dt;
+    if (R.sacT < 0) { R.sacT = .4 + Math.random() * 1.8; R.gx = (Math.random() - .5) * .36; R.gy = (Math.random() - .5) * .16; }
+    const lockOn = !!md || R.act === 'perk';
+    const tx = lockOn ? 0 : (R.gx || 0) + Math.max(-.15, Math.min(.15, ((R.lookTo || 0) - (R.lookY || 0)) * .8)), ty = lockOn ? 0 : (R.gy || 0) + (R.act === 'sniff' ? .12 : 0);
+    R.eyeX = (R.eyeX || 0) + (tx - (R.eyeX || 0)) * Math.min(1, dt * 20); R.eyeY = (R.eyeY || 0) + (ty - (R.eyeY || 0)) * Math.min(1, dt * 20);
+    const gx = Math.max(-.24, Math.min(.24, R.eyeX)), gy = Math.max(-.12, Math.min(.14, R.eyeY));
+    R.eyes.forEach(e => { e.rotation.y = e.userData.y0 + gx; e.rotation.x = e.userData.x0 + gy; });
+    // pupils narrow in a fierce look, widen when hurt or happy, and breathe a little otherwise
+    const pf = md === 'fierce' ? .72 : md === 'hurt' ? 1.25 : state === 'happy' ? 1.15 : 1 + Math.sin(t * .5 + (R.sacT || 0) * 0) * .05;
+    R.pupilK = (R.pupilK || 1) + (pf - (R.pupilK || 1)) * Math.min(1, dt * 6);
+    R.eyes.forEach(e => { const pu = e.children[2]; if (!pu) return; if (!pu.userData.s0) pu.userData.s0 = pu.scale.clone(); pu.scale.set(pu.userData.s0.x * R.pupilK, pu.userData.s0.y * R.pupilK, pu.userData.s0.z); });
+  }
   if (R.brows) R.brows.forEach(bw => { const on = md === 'fierce' || md === 'hurt'; bw.visible = on; if (on) { bw.rotation.z = bw.userData.side * (md === 'fierce' ? -.5 : .45); bw.scale.setScalar(.6 + .4 * mk); } });
   if (R.head && md === 'hurt') R.head.rotation.x -= .3 * mk;
   if (R.mouth && !(R.act === 'yawn' && !md)) { R.mouth.scale.y = md === 'hurt' ? 2.6 : md === 'fierce' ? .55 : state === 'happy' ? 2.2 : 1 + Math.max(0, Math.sin(t * 1.3)) * .25; R.mouth.scale.x = md === 'hurt' ? .75 : md === 'fierce' ? 1.2 : 1; }
