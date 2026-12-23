@@ -1397,6 +1397,9 @@ export function buildPerson(look) {
   P.corners = [-1, 1].map(sx => blob(new THREE.Color(L.skin).lerp(new THREE.Color('#5a2a24'), .45).getStyle(), .0045, .0045, .004, sx * .036, .013, .186, head, { noShadow: true, tiny: true }));
   // brows and cheeks move for expressions (happy, surprised, fierce, sad)
   P.brows = [-1, 1].map(s => { const bg = new THREE.Group(); bg.position.set(s * .075, .19, .185); bg.userData.s = s; head.add(bg); const b = blob(L.hair, .045, .012, .015, 0, 0, 0, bg); b.rotation.z = s * .1; return bg; });
+  // a flush in the cheeks after running (and a touch in the cold), and a breath cloud on cold slopes
+  P.blush = [-1, 1].map(s => { const b = new THREE.Mesh(SPH_LO, new THREE.MeshStandardMaterial({ color: '#df5f66', roughness: .7, transparent: true, opacity: 0, depthWrite: false })); b.scale.set(.04, .024, .012); b.position.set(s * .078, .086, .182); b.castShadow = false; b.renderOrder = 2; head.add(b); return b; });
+  P.breathM = new THREE.Mesh(SPH_LO, new THREE.MeshStandardMaterial({ color: '#f2f7fb', roughness: 1, transparent: true, opacity: 0, depthWrite: false, emissive: '#dfeaf2', emissiveIntensity: .25 })); P.breathM.visible = false; P.breathM.castShadow = false; head.add(P.breathM);
   P.cheeks = [-1, 1].map(s => blob(new THREE.Color(L.skin).multiplyScalar(.98).getStyle(), .042, .022, .02, s * .075, .082, .172, head, { noShadow: true, lo: true }));
   // the line where the lips meet: a gentle curve that deepens into a smile
   const mg = new THREE.TorusGeometry(.036, .0045, 6, 18, Math.PI); mg.scale(1, .3, 1);
@@ -1793,6 +1796,12 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     P.mouth.scale.x *= lerp(mouthX); P.mouth.scale.y *= lerp(mouthY);
     if (oh * xk > .3) { P.mouthIn.visible = true; P.mouthIn.scale.set(.016 + .006 * xk, .02 * xk + .006, .01); P.mouth.scale.y = Math.max(P.mouth.scale.y, 2.2 * xk); }
   } else if (P.mouth) { P.mouth.rotation.z = Math.PI; P.mouth.position.y = .0135; }
+  // out of breath after a run: the mouth hangs open and pants until it settles
+  const exert = P.puff || 0, wp = P.root.position, cold = THREE.MathUtils.smoothstep(80 - Math.hypot(wp.x - 100, wp.z + 150), 0, 30);
+  if (exert > .25 && !extra.talk && !P.expr && P.mouthIn) { const pk = (exert - .25) / .75; P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + .016 * pk * (.6 + .4 * Math.sin(t * 10)), .01); }
+  if (P.blush) P.blush.forEach(b => { b.material.opacity = Math.min(.42, exert * .34 + cold * .12); b.visible = b.material.opacity > .01; });
+  if (P.breathM) { const per = exert > .3 ? 1.3 : 2.4, ph = ((t + (P.phase || 0)) % per) / per, on = cold > .05 && ph < .45;
+    P.breathM.visible = on; if (on) { const k = ph / .45; P.breathM.position.set(0, .005 + k * .02, .2 + k * .2); P.breathM.scale.setScalar(.02 + k * .09); P.breathM.material.opacity = cold * .4 * Math.sin(Math.PI * k); } }
   // lips part with the mouth: the lower lip and chin drop, teeth and tongue show inside;
   // a wide smile shows the top teeth, and the corners lift for smiles and sag when sad
   if (P.lipLow) {
