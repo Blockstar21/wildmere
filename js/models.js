@@ -1054,6 +1054,23 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
     }
     if (!R.act) { R.perkY = null; if (R.fly) b.rotation.y = 0; R.ears.forEach(e => { if (e.userData.z0 !== undefined) e.rotation.z = e.userData.z0; }); }
   }
+  // gait: paws lift clear of the ground on the forward swing, the body rolls a little with each step
+  // and the head bobs; hoppers tuck their front paws, kick out with the back feet and lay their ears back in the air
+  if (moving && !R.fly) {
+    if (R.legs.length && R.legs[0].userData.y0 === undefined) R.legs.forEach(l => { l.userData.y0 = l.position.y; });
+    if (R.head && R.head.userData.y0 === undefined) R.head.userData.y0 = R.head.position.y;
+    if (R.hop) { const c = Math.cos(t * 7), air = Math.abs(Math.sin(t * 7));
+      R.legs.forEach((l, i) => { const hind = R.legs.length >= 4 ? i >= 2 : true; l.rotation.x = hind ? .75 * Math.max(0, c) - .2 * Math.max(0, -c) : -.55 * Math.max(0, -c) + .15 * Math.max(0, c); });
+      R.ears.forEach(e => { e.rotation.x = -.45 * air; });
+    } else if (!R.slide) {
+      R.legs.forEach((l, i) => { const ph = t * k + (i % 2 === (i < 2 ? 0 : 1) ? 0 : Math.PI); l.position.y = l.userData.y0 + Math.max(0, Math.cos(ph)) * .045; });
+      b.rotation.z = Math.sin(t * k * .5) * .035;
+      if (R.head) R.head.position.y = R.head.userData.y0 + Math.sin(t * k) * .012;
+    }
+  } else if (R.legs.length && R.legs[0].userData.y0 !== undefined) {
+    R.legs.forEach(l => { l.position.y += (l.userData.y0 - l.position.y) * Math.min(1, dt * 10); });
+    if (R.head && R.head.userData.y0 !== undefined) R.head.position.y += (R.head.userData.y0 - R.head.position.y) * Math.min(1, dt * 10);
+  }
   // blink
   R.blinkT -= dt;
   let open = 1;
