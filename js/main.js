@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 78;
+export const UPDATE = 79;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -102,7 +102,7 @@ const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex, depth
 
 // ambient creatures that just live in town
 const ambient = [['fluffin', -4, 130, 5], ['chirplet', 14, 128, 4], ['pebbuck', 6, -126, 5], ['puddlop', 68, 74, 4], ['glimfly', -96, -6, 6], ['frostling', 100, -150, 6]].map(([sp, x, z, r]) => {
-  const c = buildCreature(sp); c.root.scale.setScalar(.75); c.root.position.set(x, height(x, z), z); scene.add(c.root);
+  const c = buildCreature(sp); c.root.scale.setScalar(.75); c.root.position.set(x, height(x, z), z); scene.add(c.root); c.canNap = true; c.napAfter = 7 + Math.random() * 4;
   return { c, home: V(x, 0, z), r, pos: V(x, 0, z), target: null, wait: Math.random() * 2, heading: 0 };
 });
 
@@ -326,6 +326,7 @@ function setFollower() {
   if (follower && (!lead || follower.sp !== lead.sp)) { scene.remove(follower.rig.root); follower = null; }
   if (lead && !follower) {
     const r = buildCreature(lead.sp); r.root.scale.setScalar(.78); scene.add(r.root);
+    r.canNap = true; r.napAfter = 22 + Math.random() * 10;
     follower = { rig: r, sp: lead.sp, pos: P.pos.clone().add(V(Math.sin(P.heading) * -1.8, 0, Math.cos(P.heading) * -1.8)), heading: P.heading };
     r.root.position.copy(follower.pos);
   }
@@ -964,7 +965,7 @@ function updateNpcs(dt) {
     if (!a.target && a.wait < 0) { const ang = Math.random() * 6.28, r = Math.random() * a.r; a.target = a.home.clone().add(V(Math.cos(ang) * r, 0, Math.sin(ang) * r)); }
     if (a.target) {
       const dir = a.target.clone().sub(a.pos).setY(0); const d = dir.length();
-      if (d < .2) { a.target = null; a.wait = 1.5 + Math.random() * 4; } else { dir.normalize(); a.pos.addScaledVector(dir, 1.4 * dt); a.heading = Math.atan2(dir.x, dir.z); st = 'walk'; }
+      if (d < .2) { a.target = null; a.wait = Math.random() < .25 ? 25 + Math.random() * 25 : 1.5 + Math.random() * 4; } else { dir.normalize(); a.pos.addScaledVector(dir, 1.4 * dt); a.heading = Math.atan2(dir.x, dir.z); st = 'walk'; }
     }
     a.pos.y = height(a.pos.x, a.pos.z); a.c.root.position.copy(a.pos); a.c.root.rotation.y = a.heading;
     animateCreature(a.c, dt, st, .3);

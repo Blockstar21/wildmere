@@ -1032,6 +1032,12 @@ export function buildCreature(spId) {
 }
 
 // state: 'idle' | 'walk' | 'happy'; speed 0..1
+let _zzzTex = null;
+function zzzTex() {
+  if (_zzzTex) return _zzzTex; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  if (g && g.fillText) { g.font = '700 50px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = 'rgba(30,50,80,.8)'; g.strokeText('z', 32, 34); g.fillStyle = '#f4f8ff'; g.fillText('z', 32, 34); }
+  _zzzTex = new THREE.CanvasTexture(c); return _zzzTex;
+}
 export function animateCreature(R, dt, state = 'idle', speed = 0) {
   R.t += dt; const t = R.t;
   const b = R.body;
@@ -1083,7 +1089,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   // at a sound, a play-bow stretch, a quick scratch with a back foot, or a little loop in the air
   R.actT = (R.actT ?? (5 + Math.random() * 8)) - dt;
   if (!R.act && R.actT < 0) { R.actT = 8 + Math.random() * 9;
-    if (state === 'idle' && !R.mood) { const o = ['sniff', 'yawn', 'perk'];
+    if (state === 'idle' && !R.mood && !(R.napK > .05)) { const o = ['sniff', 'yawn', 'perk'];
       if (R.fly) o.push('loop', 'loop'); else { o.push('shake'); if (R.legs.length >= 4) o.push('bow', 'scratch'); else if (R.legs.length >= 2) o.push('bow'); }
       R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { sniff: 2.4, yawn: 2.2, perk: 2.6, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6 }[R.act]; } }
   let actK = 0; if (!R.fly) b.rotation.z = 0; if (R.slide) b.rotation.x = 0;
@@ -1159,6 +1165,33 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.brows) R.brows.forEach(bw => { const on = md === 'fierce' || md === 'hurt'; bw.visible = on; if (on) { bw.rotation.z = bw.userData.side * (md === 'fierce' ? -.5 : .45); bw.scale.setScalar(.6 + .4 * mk); } });
   if (R.head && md === 'hurt') R.head.rotation.x -= .3 * mk;
   if (R.mouth && !(R.act === 'yawn' && !md)) { R.mouth.scale.y = md === 'hurt' ? 2.6 : md === 'fierce' ? .55 : state === 'happy' ? 2.2 : 1 + Math.max(0, Math.sin(t * 1.3)) * .25; R.mouth.scale.x = md === 'hurt' ? .75 : md === 'fierce' ? 1.2 : 1; }
+  // naps: a Wildkin left resting for a while lies down (four-legged ones in a sphinx pose, two-legged ones sit,
+  // flyers land), tucks its tail, lowers its head and ears, closes its eyes and breathes slow; little z's drift up
+  if (R.canNap) {
+    R.idleT = state === 'idle' && !R.mood ? (R.idleT || 0) + dt : 0;
+    const want = R.idleT > (R.napAfter || 25) ? 1 : 0; R.napK = (R.napK || 0) + (want - (R.napK || 0)) * Math.min(1, dt * (want ? .8 : 5));
+    const nk = R.napK;
+    if (nk > .002) {
+      const n4 = R.legs.length >= 4;
+      if (R.fly) b.position.y = b.position.y * (1 - nk) + .02 * nk; else if (!R.slide) b.position.y -= (n4 ? .14 : .1) * nk;
+      b.rotation.x *= 1 - nk; b.rotation.z *= 1 - nk;
+      if (!R.slide) R.legs.forEach((l, i) => { const want2 = n4 ? (i < 2 ? -1.25 : 1.15) : -1.15; l.rotation.x = l.rotation.x * (1 - nk) + want2 * nk; });
+      R.wings.forEach((w, i) => { w.rotation.z *= 1 - nk * .9; });
+      if (R.head) { R.head.rotation.x += .38 * nk; R.head.rotation.y *= 1 - nk * .8; R.head.rotation.z = R.head.rotation.z * (1 - nk) + .18 * nk; }
+      R.ears.forEach(e => { e.rotation.x -= .35 * nk; });
+      if (R.tail) { R.tail.rotation.y = R.tail.rotation.y * (1 - nk) + .95 * nk + Math.sin(t * .6) * .05 * nk; R.tail.rotation.x += .25 * nk; }
+      b.scale.y = 1 + Math.sin(t * 1.3) * .035 * nk;
+      R.eyes.forEach(e => { e.scale.y *= 1 - .94 * nk; });
+      if (R.mouth) R.mouth.scale.y *= 1 - .3 * nk;
+      if (R.flame) R.flame.scale.multiplyScalar(1 - .35 * nk);
+    } else if (b.scale.y !== 1 && R.napK !== undefined) b.scale.y = 1;
+    // drifting z's
+    if (nk > .6 && typeof document !== 'undefined') {
+      if (!R.zzz) { R.zzz = [0, 1, 2].map(i => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: zzzTex(), transparent: true, depthWrite: false, opacity: 0 })); sp.renderOrder = 5; R.root.add(sp); return sp; }); }
+      const hp = new THREE.Vector3(); if (R.head) { R.head.getWorldPosition(hp); R.root.worldToLocal(hp); } else hp.set(0, R.height * .7, .2);
+      R.zzz.forEach((z, i) => { const ph = ((t * .35 + i / 3) % 1); z.visible = true; z.position.set(hp.x + .12 + ph * .25 + Math.sin(ph * 6 + i) * .05, hp.y + .25 + ph * .7, hp.z); z.scale.setScalar((.12 + ph * .16) / (R.root.scale.x || 1)); z.material.opacity = Math.sin(Math.PI * ph) * Math.min(1, (nk - .6) * 4) * .9; });
+    } else if (R.zzz) R.zzz.forEach(z => { z.visible = false; });
+  }
 }
 
 export function setFlash(R, amount, color = '#ffffff') {
