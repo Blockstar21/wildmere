@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 89;
+export const UPDATE = 90;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -133,6 +133,7 @@ const leafSys = (() => {
 })();
 
 // ---------- time of day: morning, golden afternoon, sunset, starry night ----------------------------
+let NIGHT = 0;
 const DAY = { t: .12, len: 1440 }; // one full day = 24 real minutes
 const starGroup = (() => {
   const n = 1100, pos = new Float32Array(n * 3); const r = 370;
@@ -241,7 +242,7 @@ function applyTime(t) {
   const elev = sunDir.y;
   const day = THREE.MathUtils.smoothstep(elev, -.12, .28);
   const dusk = Math.exp(-Math.pow(elev / .2, 2));
-  const night = 1 - THREE.MathUtils.smoothstep(elev, -.22, .02);
+  const night = 1 - THREE.MathUtils.smoothstep(elev, -.22, .02); NIGHT = night;
   for (let i = 0; i < 3; i++) { tc[i].copy(SKY.night[i]).lerp(SKY.day[i], day).lerp(SKY.dusk[i], dusk * .85); }
   const u = world.sky.material.uniforms; u.top.value.copy(tc[0]); u.mid.value.copy(tc[1]); u.bot.value.copy(tc[2]); u.sun.value.copy(sunDir);
   scene.fog.color.copy(tc[1]).lerp(tc[2], .45);
@@ -926,6 +927,7 @@ function updateWorld(dt) {
     }
     P.glance = tgt; P.glanceYaw = tgt ? rel(tgt.pos.x, tgt.pos.z) : null;
   }
+  player.lanternOn = NIGHT > .45;
   animatePerson(player, dt, Math.min(1, actualSpeed / 7.8), P.glanceYaw != null ? { lookAt: P.glanceYaw } : {});
   windU.uPlayer.value.copy(P.pos);
   // footsteps
@@ -1027,7 +1029,7 @@ function updateNpcs(dt) {
     }
     let lookAt = null;
     if (dP < 6 && sp === 0) { const yaw = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z) - n.rig.root.rotation.y; lookAt = Math.atan2(Math.sin(yaw), Math.cos(yaw)); if (Math.abs(lookAt) > 1.6) lookAt = null; }
-    if (!far) animatePerson(n.rig, ndt, sp, { lookAt, talk: !!n.talking && !!(ui.dialog) });
+    n.rig.lanternOn = NIGHT > .45; if (!far) animatePerson(n.rig, ndt, sp, { lookAt, talk: !!n.talking && !!(ui.dialog) });
   }
   for (const a of ambient) {
     const dA = Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z); const farA = dA > 70; if (a.c.root.visible === farA) a.c.root.visible = !farA;

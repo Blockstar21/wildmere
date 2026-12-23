@@ -1829,11 +1829,34 @@ export function buildPerson(look) {
     for (let k = 0; k < 3; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(.0135, .003, 4, 12), M('#4a3220', { rough: .6 })); ring.rotation.x = Math.PI / 2; ring.position.y = -.12 - k * .2; cane.add(ring); }
     blob('#2a2420', .014, .012, .014, 0, -CANE_LEN + .02, 0, cane, { noShadow: true, tiny: true }); }
   P.hasWatch = !!(WATCH[lookId] && !L.gloves);
+  // a hand lantern carried after dark: brass cap and base, a warm glowing glass with a flame inside, a wire handle and a soft halo
+  if (LANTERN[lookId]) {
+    const el = P.arms[1].userData.elbow, lg = new THREE.Group(); lg.position.set(0, -.255, .04); el.add(lg); lg.visible = false; P.lantern = lg;
+    const brass = new THREE.MeshStandardMaterial({ color: '#b08a3e', metalness: .75, roughness: .35 });
+    const bail = new THREE.Mesh(new THREE.TorusGeometry(.03, .003, 5, 16, Math.PI), brass); bail.position.y = -.03; lg.add(bail);
+    const capP = []; for (let i = 0; i <= 8; i++) { const a = i / 8; capP.push(new THREE.Vector2(.004 + Math.sin(a * Math.PI * .5) * .036, -.03 - a * .03)); }
+    const cap = new THREE.Mesh(new THREE.LatheGeometry(capP, 16), brass); lg.add(cap);
+    const glass = new THREE.Mesh(new THREE.SphereGeometry(.034, 16, 12), new THREE.MeshStandardMaterial({ color: '#ffe3a0', emissive: '#ffb347', emissiveIntensity: 1.4, transparent: true, opacity: .82, roughness: .1 })); glass.scale.set(1, 1.25, 1); glass.position.y = -.1; lg.add(glass); P.lanternGlass = glass;
+    const flame = new THREE.Mesh(SPH_TINY, new THREE.MeshBasicMaterial({ color: '#fff2c4' })); flame.scale.set(.008, .016, .008); flame.position.y = -.1; lg.add(flame); P.lanternFlame = flame;
+    for (let k = 0; k < 4; k++) { const ba = new THREE.Mesh(new THREE.CylinderGeometry(.0025, .0025, .085, 5), brass); const a = k / 4 * Math.PI * 2; ba.position.set(Math.cos(a) * .036, -.1, Math.sin(a) * .036); lg.add(ba); }
+    const base = new THREE.Mesh(new THREE.TorusGeometry(.03, .006, 6, 18), brass); base.rotation.x = Math.PI / 2; base.position.y = -.145; lg.add(base);
+    const baseD = new THREE.Mesh(new THREE.CylinderGeometry(.03, .026, .012, 16), brass); baseD.position.y = -.15; lg.add(baseD);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: '#ffcf7a', transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.setScalar(.55); halo.position.y = -.1; lg.add(halo); P.lanternHalo = halo;
+    lg.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  }
   return P;
+}
+const LANTERN = { player: 1, elder: 1, mom: 1, trader: 1, camper: 1, hiker: 1 };
+let _haloTex = null;
+function haloTex() {
+  if (_haloTex) return _haloTex; const c = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (c) { c.width = c.height = 64; const g = c.getContext('2d'); if (g && g.createRadialGradient) { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,230,170,1)'); gr.addColorStop(.35, 'rgba(255,190,110,.45)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); } }
+  _haloTex = c ? new THREE.CanvasTexture(c) : new THREE.Texture(); return _haloTex;
 }
 // speed: 0 stand, ~0.5 walk, 1 run
 export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.t += dt;
+  if (P.lantern) { const on = !!P.lanternOn && extra.throw == null && !extra.wave; P.lanternK = (P.lanternK || 0) + ((on ? 1 : 0) - (P.lanternK || 0)) * Math.min(1, dt * 4); P.lantern.visible = P.lanternK > .02;
+    if (P.lantern.visible) { const fl = .85 + Math.sin(P.t * 17) * .08 + Math.sin(P.t * 29) * .05; P.lanternGlass.material.emissiveIntensity = 1.4 * fl; P.lanternFlame.scale.set(.008, .016 * fl, .008); P.lanternHalo.material.opacity = .5 * fl * P.lanternK; P.lanternHalo.scale.setScalar(.5 + .06 * fl); P.lantern.scale.setScalar(Math.min(1, P.lanternK * 1.3)); } }
   if (P.clothU) { P.clothU.uT.value = P.t; const ca = .008 + Math.min(1, speed) * .03; P.clothU.uA.value += (ca - P.clothU.uA.value) * Math.min(1, dt * 4); }
   if (P.fly) { const fm = P.fly.material.userData; fm.uT.value = P.t; fm.uA.value += ((.004 + Math.min(1, speed) * .011) - fm.uA.value) * Math.min(1, dt * 3); }
   P.walk += dt * (4 + speed * 7) * (speed > .02 ? 1 : 0);
@@ -1894,7 +1917,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   if (P.nodT > 0) { P.nodT -= dt; const nk = 1 - Math.max(0, P.nodT) / .65; P.head.rotation.x += Math.sin(nk * Math.PI) * .2; }
   // now and then, standing still: a stretch, rubbing the neck, shading the eyes to look far off,
   // a glance at the watch, or folding the arms for a while
-  const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null;
+  const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
     if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
@@ -1997,6 +2020,11 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     const cy = .013 + (grin * .009) - ((xe === 'sad' ? xk : 0) * .01) - (xe === 'fierce' ? xk * .004 : 0);
     P.corners.forEach((c, i) => { c.position.y = cy; c.position.x = (i ? 1 : -1) * (.036 * (1 + grin * .22)); });
   }
+  // carrying the lantern: the arm hangs a little forward with the elbow bent, and the lantern stays upright and swings gently
+  if (P.lantern && P.lantern.visible) { const R1 = P.arms[1], el = R1.userData.elbow, k = P.lanternK * (extra.talk ? .3 : 1);
+    R1.rotation.x = R1.rotation.x * (1 - k * .7) - .18 * k * .7; R1.rotation.z = R1.rotation.z * (1 - k) + .08 * k; el.rotation.x = el.rotation.x * (1 - k) - .62 * k;
+    P.lanternSw = (P.lanternSw || 0) + ((R1.rotation.x - (P.lanternPrev ?? R1.rotation.x)) * -3 - (P.lanternSw || 0) * 2.5) * Math.min(1, dt * 6); P.lanternPrev = R1.rotation.x;
+    P.lantern.rotation.x = -(R1.rotation.x + el.rotation.x) + Math.max(-.35, Math.min(.35, P.lanternSw)) + Math.sin(t * 2.1) * .03; P.lantern.rotation.z = -R1.rotation.z; }
 }
 
 // ---------- Lumen Pod -----------------------------------------------------------
