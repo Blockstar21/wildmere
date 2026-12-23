@@ -875,6 +875,15 @@ export function buildCreature(spId) {
   const face = { fox: [.0, -.13, .3, .07], otter: [0, -.17, .33, .06], fawn: [0, -.12, .34, .05], bunny: [0, -.12, .29, .05], ferret: [0, -.1, .3, .05], turtle: [0, -.1, .24, .05], jelly: [0, -.12, .07, .06], wisp: [0, -.1, .02, .06], moth: [0, -.06, .17, .04] }[sp.shape];
   if (face && R.head) {
     const sm = new THREE.Mesh(new THREE.TorusGeometry(face[3], .012, 6, 18, Math.PI), M('#3a1e1e')); sm.rotation.z = Math.PI; sm.position.set(face[0], face[1], face[2]); R.head.add(sm); R.mouth = sm;
+    R.mouthAt = new THREE.Vector3(face[0], face[1], face[2]);
+    // a soft pink tongue that lolls out when panting after a run (fox, otter, fawn and ferret shapes)
+    if ({ fox: 1, otter: 1, fawn: 1, ferret: 1 }[sp.shape]) {
+      const tg = new THREE.Group(); tg.position.set(face[0], face[1] - .006, face[2] - .02); tg.visible = false; R.head.add(tg);
+      const tm = new THREE.MeshStandardMaterial({ color: '#e46f86', roughness: .38, emissive: '#5a1020', emissiveIntensity: .15 });
+      const tongue = new THREE.Mesh(SPH_LO, tm); tongue.scale.set(face[3] * .52, .011, .055); tongue.position.set(0, -.012, .045); tg.add(tongue);
+      const groove = new THREE.Mesh(SPH_TINY, new THREE.MeshStandardMaterial({ color: '#b9485f', roughness: .5 })); groove.scale.set(.003, .004, .04); groove.position.set(0, -.002, .05); tg.add(groove);
+      R.tongueG = tg;
+    }
     if (!['jelly', 'wisp', 'turtle'].includes(sp.shape)) for (const sx of [-1, 1]) blob('#ff8fa8', .06, .035, .015, sx * (face[3] + .1), face[1] + .06, face[2] - .03, R.head, { opacity: .5, noShadow: true });
   }
   // fur detail on the furry ones: cheek fluff, a tuft on the crown, a soft ruff under the chin, whiskers
@@ -1101,7 +1110,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   // at a sound, a play-bow stretch, a quick scratch with a back foot, or a little loop in the air
   R.actT = (R.actT ?? (5 + Math.random() * 8)) - dt;
   if (!R.act && R.actT < 0) { R.actT = 8 + Math.random() * 9;
-    if (state === 'idle' && !R.mood && !(R.napK > .05)) { const o = ['sniff', 'yawn', 'perk'];
+    if (state === 'idle' && !R.mood && !(R.napK > .05) && !(R.pantK > .05)) { const o = ['sniff', 'yawn', 'perk'];
       if (R.fly) o.push('loop', 'loop'); else { o.push('shake'); if (R.legs.length >= 4) o.push('bow', 'scratch'); else if (R.legs.length >= 2) o.push('bow'); }
       R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { sniff: 2.4, yawn: 2.2, perk: 2.6, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6 }[R.act]; } }
   let actK = 0; if (!R.fly) b.rotation.z = 0; if (R.slide) b.rotation.x = 0;
@@ -1203,6 +1212,23 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
       const hp = new THREE.Vector3(); if (R.head) { R.head.getWorldPosition(hp); R.root.worldToLocal(hp); } else hp.set(0, R.height * .7, .2);
       R.zzz.forEach((z, i) => { const ph = ((t * .35 + i / 3) % 1); z.visible = true; z.position.set(hp.x + .12 + ph * .25 + Math.sin(ph * 6 + i) * .05, hp.y + .25 + ph * .7, hp.z); z.scale.setScalar((.12 + ph * .16) / (R.root.scale.x || 1)); z.material.opacity = Math.sin(Math.PI * ph) * Math.min(1, (nk - .6) * 4) * .9; });
     } else if (R.zzz) R.zzz.forEach(z => { z.visible = false; });
+  }
+  // out of breath after a run: mouth open, tongue out and bobbing, chest pumping; on the snowy slope their breath shows
+  {
+    R.exert = Math.max(0, Math.min(1, (R.exert || 0) + (state === 'walk' && speed > .55 ? dt * .2 : -dt * .09)));
+    const pk = (R.exert > .2 && state !== 'walk' && !R.mood && !(R.napK > .3)) ? Math.min(1, (R.exert - .2) * 2.5) : 0;
+    R.pantK = (R.pantK || 0) + (pk - (R.pantK || 0)) * Math.min(1, dt * 6);
+    const pkk = R.pantK, beat = Math.sin(t * 12);
+    if (R.tongueG) { const on = pkk > .03; R.tongueG.visible = on; if (on) { R.tongueG.scale.set(1, 1, pkk); R.tongueG.rotation.x = .25 + pkk * .45 + beat * .08 * pkk; } }
+    if (pkk > .03) { if (R.mouth && R.act !== 'yawn') R.mouth.scale.y *= 1 + 1.4 * pkk * (.8 + .2 * beat); b.scale.y = (R.napK > .002 ? b.scale.y : 1) * (1 + beat * .022 * pkk); if (R.head) R.head.rotation.x += beat * .025 * pkk; R._panting = true; }
+    else if (R._panting) { R._panting = false; if (!(R.napK > .002)) b.scale.y = 1; }
+    // cold breath clouds on Rimecrest
+    const wp = R.root.position, cold = R.head && !R.fly ? Math.max(0, Math.min(1, (80 - Math.hypot(wp.x - 100, wp.z + 150)) / 30)) : 0;
+    if (cold > .05 && typeof document !== 'undefined') {
+      if (!R.puff) { R.puff = new THREE.Mesh(SPH_LO, new THREE.MeshStandardMaterial({ color: '#f2f7fb', roughness: 1, transparent: true, opacity: 0, depthWrite: false, emissive: '#dfeaf2', emissiveIntensity: .25 })); R.puff.castShadow = false; R.head.add(R.puff); }
+      const per = pkk > .3 ? .9 : 2.2, ph = ((t + (R.sp ? R.sp.length * .37 : 0)) % per) / per, on = ph < .45 && !(R.napK > .6); R.puff.visible = on;
+      if (on) { const k = ph / .45, m = R.mouthAt || new THREE.Vector3(0, -.1, .3); R.puff.position.set(m.x, m.y - .01 + k * .03, m.z + .03 + k * .22); R.puff.scale.setScalar(.03 + k * .09); R.puff.material.opacity = cold * .38 * Math.sin(Math.PI * k); }
+    } else if (R.puff) R.puff.visible = false;
   }
 }
 
