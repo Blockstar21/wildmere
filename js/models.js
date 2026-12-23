@@ -1063,6 +1063,9 @@ export function buildCreature(spId) {
 
 // state: 'idle' | 'walk' | 'happy'; speed 0..1
 let _zzzTex = null; const _aV = new THREE.Vector3();
+// night: Wildkin eyes show eyeshine after dark, like animals caught in lamplight
+let _night = 0; export function setNight(v) { _night = v; }
+const SHINE = { fox: '#c6ff73', ferret: '#c6ff73', boar: '#ffcf6a', fawn: '#a8e8ff' };
 function zzzTex() {
   if (_zzzTex) return _zzzTex; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
   if (g && g.fillText) { g.font = '700 50px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 7; g.strokeStyle = 'rgba(30,50,80,.8)'; g.strokeText('z', 32, 34); g.fillStyle = '#f4f8ff'; g.fillText('z', 32, 34); }
@@ -1261,6 +1264,10 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
       else if (A.kind === 'gust') { const ph = (t * .5 + o) % 1, a = t * 3.2 + i * 1.26; const r = A.rad + .2 + Math.sin(i) * .08; m.position.set(Math.cos(a) * r, A.bot + (A.top - A.bot) * (.2 + ph * .8), Math.sin(a) * r); m.rotation.set(0, -a, 0); m.scale.set(.006, .006, .07).multiplyScalar(Math.sin(Math.PI * ph) * sl); }
     });
   }
+  // eyeshine: after dark the pupils catch the light with a soft glow, green-gold for foxes and ferrets, amber for others
+  if (Math.abs(_night - (R._shineN ?? -1)) > .02 || (R._shineN === undefined)) { R._shineN = _night; const k = Math.max(0, (_night - .35) / .65);
+    if (!R._shineC) R._shineC = new THREE.Color(SHINE[(SPECIES[R.sp] || {}).shape] || '#ffd36a');
+    R.eyes.forEach(e => { const pu = e.children[2]; if (!pu || !pu.material || !pu.material.emissive) return; pu.material.emissive.copy(R._shineC); pu.material.emissiveIntensity = 1.6 * k; }); }
 }
 
 export function setFlash(R, amount, color = '#ffffff') {
