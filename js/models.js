@@ -1665,22 +1665,26 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.walk += dt * (4 + speed * 7) * (speed > .02 ? 1 : 0);
   const w = P.walk, a = Math.min(1, speed * 1.4);
   const sw = Math.sin(w);
-  P.legs[0].rotation.x = sw * .7 * a; P.legs[1].rotation.x = -sw * .7 * a;
-  P.legs[0].userData.knee.rotation.x = Math.max(0, -Math.cos(w)) * .9 * a;
-  P.legs[1].userData.knee.rotation.x = Math.max(0, Math.cos(w)) * .9 * a;
-  const armAmp = .6 * a;
+  // running form: longer strides with a high knee drive on the swing leg, arms pumping with elbows bent
+  // near a right angle, loose fists, and the head held steady while the hips swing
+  const run = THREE.MathUtils.smoothstep(speed, .6, .95); P.runK = run;
+  const legAmp = (.7 + .25 * run) * a, kneeAmp = (.9 + .55 * run) * a;
+  P.legs[0].rotation.x = sw * legAmp; P.legs[1].rotation.x = -sw * legAmp;
+  P.legs[0].userData.knee.rotation.x = Math.max(0, -Math.cos(w)) * kneeAmp + run * .25 * Math.max(0, -sw);
+  P.legs[1].userData.knee.rotation.x = Math.max(0, Math.cos(w)) * kneeAmp + run * .25 * Math.max(0, sw);
+  const armAmp = (.6 + .35 * run) * a;
   P.arms[0].rotation.x = -sw * armAmp; P.arms[1].rotation.x = sw * armAmp;
   P.arms[0].rotation.z = -.08 - (1 - a) * .02; P.arms[1].rotation.z = .08 + (1 - a) * .02;
   // elbows bend more on the forward swing and open out on the back swing
-  P.arms.forEach((arm, i) => arm.userData.elbow.rotation.x = -.25 - a * (.32 + .5 * Math.max(0, i ? -sw : sw)));
+  P.arms.forEach((arm, i) => arm.userData.elbow.rotation.x = -.25 - a * (.32 + .5 * Math.max(0, i ? -sw : sw)) * (1 - run) - run * (1.35 + .2 * Math.max(0, i ? -sw : sw)));
   // standing still: breathing, a slow shift of weight from foot to foot, relaxed arm sway
   const idle = 1 - a, t = P.t, ph = P.phase ?? (P.phase = Math.random() * 6.28);
   const shift = Math.sin(t * .45 + ph);
   P.hips.position.y = .92 + Math.abs(Math.cos(w)) * .05 * a + Math.sin(t * 1.7) * .005 * idle - Math.abs(shift) * .008 * idle;
   P.hips.position.x = shift * .018 * idle;
   P.hips.rotation.z = -shift * .025 * idle;
-  P.hips.rotation.x = speed > .7 ? .12 : 0;
-  P.hips.rotation.y = sw * .08 * a;
+  P.hips.rotation.x = .14 * run;
+  P.hips.rotation.y = sw * (.08 + .06 * run) * a;
   if (idle > .01) {
     P.legs[shift > 0 ? 1 : 0].userData.knee.rotation.x += Math.abs(shift) * .16 * idle;
     P.arms[0].rotation.x += Math.sin(t * 1.1 + ph) * .035 * idle; P.arms[1].rotation.x += Math.sin(t * 1.1 + ph + 1.3) * .035 * idle;
@@ -1709,7 +1713,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const want = extra.lookAt != null ? Math.max(-1.1, Math.min(1.1, extra.lookAt)) : (P.lookTo || 0) * idle;
   P.lookY = (P.lookY || 0) + (want - (P.lookY || 0)) * Math.min(1, dt * 4);
   P.tilt = (P.tilt || 0) + (((extra.lookAt != null ? 0 : P.tiltTo) || 0) * idle - (P.tilt || 0)) * Math.min(1, dt * 3);
-  P.head.rotation.y = -sw * .06 * a + (extra.look || 0) + P.lookY;
+  P.head.rotation.y = -sw * .06 * a * (1 - run) - P.hips.rotation.y * run + (extra.look || 0) + P.lookY;
   P.head.rotation.z = P.tilt;
   P.head.rotation.x = extra.lookAt != null ? -.05 : Math.sin(t * .6 + ph) * .03 * idle;
   // now and then, standing still: a stretch, rubbing the neck, shading the eyes to look far off,
@@ -1741,7 +1745,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     if (ai === 1 && extra.throw != null) curl = extra.throw < .55 ? 1.35 : -.05;
     else if (ai === 1 && extra.wave) { curl = .05; spread = .14; }
     else if (ai === 1 && extra.talk) { curl = .18 + Math.sin(t * 2.2) * .08; spread = .06; }
-    else if (a > .7) curl = .55;
+    else if (a > .7) curl = .55 + .6 * (P.runK || 0);
     fs.forEach((fg, f) => { const want = curl + f * .05 * (curl > .2 ? 1 : 0); fg.rotation.x += (want - fg.rotation.x) * Math.min(1, dt * 12); fg.rotation.z = (f - 1.5) * spread; fg.userData.tip.rotation.x = Math.max(0, fg.rotation.x) * .9; });
     if (el.userData.thumb) el.userData.thumb.rotation.x = curl > 1 ? .7 : 0; });
   P.blinkT -= dt; let open = 1;
