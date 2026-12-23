@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 84;
+export const UPDATE = 85;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -628,7 +628,7 @@ function hideFollower(h) { if (follower) follower.rig.root.visible = !h; }
 async function afterBattle(r, n) {
   const s = S(); mode = 'world'; hideFollower(false);
   // faces after the battle: the winner smiles, the loser looks down
-  if (r === 'win' || r === 'caught') { player.expr = 'happy'; player.exprT = 3; if (n) { n.rig.expr = 'sad'; n.rig.exprT = 4; } }
+  if (r === 'win' || r === 'caught') { player.expr = 'happy'; player.exprT = 3; if (follower) { follower.watching = true; follower.watchT = 3.5; follower.happyT = 1.6; } if (n) { n.rig.expr = 'sad'; n.rig.exprT = 4; } }
   else if (r === 'lose' && n) { n.rig.expr = 'happy'; n.rig.exprT = 3; }
   if (r === 'lose') {
     healAll(s.team); s.coins = Math.floor(s.coins * .85);
@@ -956,6 +956,11 @@ function updateFollower(dt) {
   if (d > 14) follower.pos.copy(behind);
   follower.pos.y = height(follower.pos.x, follower.pos.z);
   follower.rig.root.position.copy(follower.pos); follower.rig.root.rotation.y = follower.heading;
+  // now and then the partner looks up at you, tail wagging, ears up; it watches you more right after a battle
+  follower.watchT = (follower.watchT ?? 4) - dt;
+  if (follower.watchT <= 0) { follower.watching = !follower.watching; follower.watchT = follower.watching ? 1.8 + Math.random() * 1.6 : 4 + Math.random() * 6; follower.rig.watchTilt = (Math.random() < .5 ? -1 : 1) * (.15 + Math.random() * .15); }
+  if (follower.happyT > 0) { follower.happyT -= dt; if (state === 'idle') state = 'happy'; }
+  follower.rig.watch = follower.watching && state !== 'walk' ? { x: P.pos.x, z: P.pos.z } : null;
   animateCreature(follower.rig, dt, state, sp);
 }
 function updateNpcs(dt) {

@@ -1081,12 +1081,17 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.head) {
     R.lookT = (R.lookT ?? 3) - dt; if (R.lookT < 0) { R.lookT = 2.5 + Math.random() * 4; R.lookTo = moving ? 0 : (Math.random() - .5) * 1.1; R.tiltTo = (Math.random() - .5) * .35; }
     R.lookY = (R.lookY || 0) + ((R.lookTo || 0) - (R.lookY || 0)) * Math.min(1, dt * 3); R.tilt = (R.tilt || 0) + ((R.tiltTo || 0) - (R.tilt || 0)) * Math.min(1, dt * 3);
-    R.head.rotation.y = R.lookY + Math.sin(t * .7) * .08; R.head.rotation.x = Math.sin(t * 1.3) * .05; R.head.rotation.z = R.tilt * (moving ? .3 : 1);
+    // looking up at someone (the partner watching you): the head turns to them and tips up, with a curious tilt
+    const wt = R.watch && !moving && !R.mood && !(R.napK > .3) ? 1 : 0; R.watchK = (R.watchK || 0) + (wt - (R.watchK || 0)) * Math.min(1, dt * 4);
+    if (R.watchK > .01 && R.watch) { const dx = R.watch.x - R.root.position.x, dz = R.watch.z - R.root.position.z; let yw = Math.atan2(dx, dz) - R.root.rotation.y; yw = Math.atan2(Math.sin(yw), Math.cos(yw)); yw = Math.max(-1.2, Math.min(1.2, yw));
+      R.lookY = R.lookY * (1 - R.watchK) + yw * R.watchK; R.tilt = R.tilt * (1 - R.watchK) + (R.watchTilt || .22) * R.watchK; }
+    R.head.rotation.y = R.lookY + Math.sin(t * .7) * .08; R.head.rotation.x = Math.sin(t * 1.3) * .05 - .28 * (R.watchK || 0); R.head.rotation.z = R.tilt * (moving ? .3 : 1);
   }
   if (!R.slide) { const br = 1 + Math.sin(t * 2.4) * .018; b.scale.set(1 / Math.sqrt(br), br, 1 / Math.sqrt(br)); }
   R.legs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(t * k + (i % 2 === (i < 2 ? 0 : 1) ? 0 : Math.PI)) * .6 : 0; });
-  R.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 2.3 + i) * .08 + (Math.sin(t * .37 + i * 3) > .95 ? .3 : 0); });
-  if (R.tail) { R.tail.rotation.y = Math.sin(t * (moving ? 9 : 2.6)) * .35; R.tail.rotation.x = Math.sin(t * 1.7) * .08; }
+  R.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 2.3 + i) * .08 + (Math.sin(t * .37 + i * 3) > .95 ? .3 : 0) + .22 * (R.watchK || 0); });
+  R.tailPh = (R.tailPh || 0) + dt * (moving ? 9 : 2.6 + 9 * (R.watchK || 0));
+  if (R.tail) { R.tail.rotation.y = Math.sin(R.tailPh) * (.35 + .15 * (R.watchK || 0)); R.tail.rotation.x = Math.sin(t * 1.7) * .08; }
   R.wings.forEach((w, i) => { const s = i ? 1 : -1; w.rotation.z = s * (R.fly ? Math.sin(t * 9) * .55 : (moving ? Math.sin(t * 14) * .4 : Math.sin(t * 2) * .05)); });
   if (R.flame) { const f = 1 + Math.sin(t * 17) * .12 + Math.sin(t * 29) * .06; R.flame.scale.set(1 / f, f, 1 / f); }
   if (R.breath) { const ph = (t * .35) % 1; const on = ph < .3; R.breath.visible = on; if (on) { const k = ph / .3; R.breath.position.set(0, -.04 - k * .03, .44 + k * .25); R.breath.scale.setScalar(.04 + k * .12); R.breath.material.opacity = .35 * (1 - k); } }
