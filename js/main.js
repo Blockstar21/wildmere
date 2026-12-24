@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 123;
+export const UPDATE = 124;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1099,7 +1099,11 @@ function updateNpcs(dt) {
       if (best) { const yaw = Math.atan2(best.x - n.pos.x, best.z - n.pos.z) - n.rig.root.rotation.y; const la = Math.atan2(Math.sin(yaw), Math.cos(yaw));
         if (Math.abs(la) < 1.5) { lookAt = la; if (!n.kinSmile && !n.rig.expr) { n.rig.expr = 'happy'; n.rig.exprT = 1.4; } n.kinSmile = true; } }
       else n.kinSmile = false; }
-    n.rig.lanternOn = NIGHT > .45; if (!far) animatePerson(n.rig, ndt, sp, { lookAt, talk: !!n.talking && !!(ui.dialog) });
+    // a goodbye wave: once a chat ends and you walk off, the person you were talking to raises a hand and waves
+    // you off for a moment, looking after you (not after a trainer's challenge)
+    if (n.wasTalking && !n.talking && !n.trainer) n.byeT = 2.6; n.wasTalking = !!n.talking;
+    let wave = false; if (n.byeT > 0) { n.byeT -= ndt; if (dP > 2.4 && dP < 14 && sp === 0) { wave = true; const yaw = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z) - n.rig.root.rotation.y; const la = Math.atan2(Math.sin(yaw), Math.cos(yaw)); if (Math.abs(la) < 1.6) lookAt = la; } }
+    n.rig.lanternOn = NIGHT > .45; if (!far) animatePerson(n.rig, ndt, sp, { lookAt, talk: !!n.talking && !!(ui.dialog), wave });
   }
   for (const a of ambient) {
     const dA = Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z); const farA = dA > 70; if (a.c.root.visible === farA) a.c.root.visible = !farA;
