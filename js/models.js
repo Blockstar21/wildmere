@@ -2018,6 +2018,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.arms.forEach((arm, ai) => { const el = arm.userData.elbow, fs = el.userData.fingers; if (!fs) return;
     let curl = .38 + Math.sin(t * .9 + ai * 2 + ph) * .04 * idle, spread = 0;
     if (ai === 1 && extra.throw != null) curl = extra.throw < .55 ? 1.35 : -.05;
+    else if (ai === (P.cheerArm ?? 1) && (P.cheerK || 0) > .3) curl = 1.35;
     else if (ai === 1 && extra.wave) { curl = .05; spread = .14; }
     else if (ai === 1 && extra.talk) { if (P.tg === 'chest') { curl = .25; spread = .02; } else if (P.tg === 'both' || P.tg === 'offer' || P.tg === 'shrug') { curl = .06; spread = .12; } else { curl = .18 + Math.sin(t * 2.2) * .08; spread = .06; } }
     else if (ai === 0 && extra.talk && P.tgLk > .5) { curl = .08; spread = .1; }
@@ -2096,6 +2097,15 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       const fs = el.userData.fingers; if (fs) fs.forEach((f, j) => { f.rotation.x = mix(f.rotation.x, .12, g); f.rotation.z = mix(f.rotation.z, (j - 1.5) * .1 * s, g); }); });
     P.legs.forEach((lg, i) => { const kn = lg.userData.knee; kn.rotation.x += g * a * .4 * Math.max(0, i ? Math.cos(w) : -Math.cos(w)); lg.rotation.x -= g * a * .12 * Math.max(0, i ? Math.cos(w) : -Math.cos(w)); });
     P.hips.rotation.x += .05 * g * a; }
+  // a fist pump after a win or a catch: the arm comes up with the elbow bent and the fist tight, pulls down
+  // sharply twice with a little knee dip and the chest lifted, then eases back to rest (the free hand at night)
+  if (P.cheerT > 0) P.cheerT -= dt;
+  const cw = P.cheerT > 0 && extra.throw == null && !extra.wave && !extra.talk ? 1 : 0;
+  P.cheerK = (P.cheerK || 0) + (cw - (P.cheerK || 0)) * Math.min(1, dt * 7);
+  if (P.cheerK > .01) { const g = P.cheerK, ci = P.lantern && P.lantern.visible ? 0 : 1; P.cheerArm = ci;
+    const arm = P.arms[ci], el = arm.userData.elbow, sg = ci ? 1 : -1, ph = Math.max(0, 1.5 - (P.cheerT || 0)), pump = ph < 1 ? Math.max(0, Math.sin(ph * Math.PI * 2.2)) : 0;
+    arm.rotation.x += (-1.05 + .5 * pump - arm.rotation.x) * g; arm.rotation.z += (sg * .22 - arm.rotation.z) * g; el.rotation.x += (-1.95 - .25 * pump - el.rotation.x) * g;
+    P.legs.forEach(lg => { lg.userData.knee.rotation.x += .18 * pump * g; }); P.hips.position.y -= .03 * pump * g; P.hips.rotation.x -= .05 * g; P.head.rotation.x -= .06 * g; }
   // carrying the lantern: the arm hangs a little forward with the elbow bent, and the lantern stays upright and swings gently
   if (P.lantern && P.lantern.visible) { const R1 = P.arms[1], el = R1.userData.elbow, k = P.lanternK * (extra.talk ? .3 : 1);
     R1.rotation.x = R1.rotation.x * (1 - k * .7) - .18 * k * .7; R1.rotation.z = R1.rotation.z * (1 - k) + .08 * k; el.rotation.x = el.rotation.x * (1 - k) - .62 * k;

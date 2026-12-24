@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 99;
+export const UPDATE = 100;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -629,7 +629,7 @@ function hideFollower(h) { if (follower) follower.rig.root.visible = !h; }
 async function afterBattle(r, n) {
   const s = S(); mode = 'world'; hideFollower(false);
   // faces after the battle: the winner smiles, the loser looks down
-  if (r === 'win' || r === 'caught') { player.expr = 'happy'; player.exprT = 3; if (follower) { follower.watching = true; follower.watchT = 3.5; follower.happyT = 1.6; } if (n) { n.rig.expr = 'sad'; n.rig.exprT = 4; } }
+  if (r === 'win' || r === 'caught') { player.expr = 'happy'; player.exprT = 3; player.cheerT = 1.5; if (follower) { follower.watching = true; follower.watchT = 3.5; follower.happyT = 1.6; } if (n) { n.rig.expr = 'sad'; n.rig.exprT = 4; } }
   else if (r === 'lose' && n) { n.rig.expr = 'happy'; n.rig.exprT = 3; }
   if (r === 'lose') {
     healAll(s.team); s.coins = Math.floor(s.coins * .85);
