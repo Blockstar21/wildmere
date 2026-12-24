@@ -2013,6 +2013,11 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   { const yaw = P.root.rotation.y, py = P.prevYaw ?? yaw; let dy = yaw - py; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.prevYaw = yaw;
     const want = Math.max(-.22, Math.min(.22, -(dy / Math.max(dt, 1e-3)) * a * (.05 + .07 * run)));
     P.bank = (P.bank || 0) + (want - (P.bank || 0)) * Math.min(1, dt * 6); if (P.body) P.body.rotation.z = P.bank; }
+  // starting and stopping: the body tips forward from the feet to push off when speeding up and rocks back to
+  // brake when pulling up from a run, then settles upright with a small sway
+  { const acc = (speed - (P.prevSpeed ?? speed)) / Math.max(dt, 1e-3); P.prevSpeed = speed;
+    const want = Math.max(-.16, Math.min(.12, acc * .09)); P.accV = (P.accV || 0) + ((want - (P.accLean || 0)) * 60 - (P.accV || 0) * 9) * Math.min(.05, dt);
+    P.accLean = (P.accLean || 0) + P.accV * Math.min(.05, dt); if (P.body) P.body.rotation.x = P.accLean; }
   if (idle > .01) {
     P.legs[shift > 0 ? 1 : 0].userData.knee.rotation.x += Math.abs(shift) * .16 * idle;
     P.arms[0].rotation.x += Math.sin(t * 1.1 + ph) * .035 * idle; P.arms[1].rotation.x += Math.sin(t * 1.1 + ph + 1.3) * .035 * idle;
