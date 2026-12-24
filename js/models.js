@@ -2094,6 +2094,13 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   if (P.starT < 0) { P.starT = 12 + Math.random() * 14; P.starP = 0; }
   if (P.starP !== undefined && P.starP < 1) { P.starP += dt / 4.5; const sk = Math.min(1, Math.sin(Math.min(1, P.starP) * Math.PI) * 2) * idle * (_night > .5 ? 1 : 0);
     P.head.rotation.x -= .55 * sk; P.head.rotation.y += Math.sin(t * .7) * .15 * sk; P.hips.rotation.x -= .04 * sk; P.starK = sk; } else P.starK = 0;
+  // sleepy late at night: standing about after dark someone now and then rubs an eye with the knuckles of the
+  // free hand in small circles, eyes shut, head dipping a little, then blinks it away
+  P.rubT = (P.rubT ?? 10 + Math.random() * 12) - dt * (_night > .7 && speed < .05 && !extra.talk && extra.throw == null && !extra.wave && !(P.starK > .05) ? 1 : 0);
+  if (P.rubT < 0) { P.rubT = 18 + Math.random() * 20; P.rubP = 0; P.rubArm = P.lantern && P.lantern.visible ? 0 : (P.cane ? 1 : (Math.random() < .5 ? 0 : 1)); if (P.rubArm === 0 && P.cane) P.rubP = 1; }
+  if (P.rubP !== undefined && P.rubP < 1) { P.rubP += dt / 2.4; const rk = Math.min(1, Math.sin(Math.min(1, P.rubP) * Math.PI) * 2) * idle, A = P.arms[P.rubArm], E = A.userData.elbow, sg = P.rubArm ? 1 : -1;
+    A.rotation.x += (-1.85 + Math.sin(t * 9) * .05 - A.rotation.x) * rk; A.rotation.z += (-sg * .57 - A.rotation.z) * rk; E.rotation.x += (-1.2 + Math.cos(t * 9) * .05 - E.rotation.x) * rk;
+    const fs = E.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x += (1.2 - f.rotation.x) * rk; }); P.head.rotation.x += .1 * rk; P.head.rotation.z -= sg * .06 * rk; P.rubK = rk; } else P.rubK = 0;
   // a greeting nod from someone in a hat comes with a tip of the brim: the hand rises, pinches the brim and
   // dips it with the nod, then drops back (the free hand if the other holds a lantern or a cane)
   if (P.hasHat && P.nodT > .6 && !(P.tipT > 0) && extra.throw == null && !extra.talk) P.tipT = 1.15;
@@ -2217,6 +2224,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const lerp = (v) => 1 + (v - 1) * xk;
   P.eyes.forEach(e => { e.scale.y = open < 1 ? open : lerp(eyeY); e.scale.x = lerp(eyeX); });
   if (P.yawnK > .05) P.eyes.forEach(e => { e.scale.y *= 1 - .8 * P.yawnK; });
+  if (P.rubK > .05) P.eyes.forEach(e => { e.scale.y *= 1 - .9 * P.rubK; });
   // light in the eyes: pupils open wide after dark and close down in daylight (and widen in surprise);
   // facing a low bright sun, people squint with the brows drawn down and the cheeks pushed up
   P.head.getWorldDirection(_hFwd);
