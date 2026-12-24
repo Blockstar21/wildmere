@@ -7,6 +7,7 @@ const SPH = new THREE.SphereGeometry(1, 32, 24);
 const SPH_LO = new THREE.SphereGeometry(1, 18, 12);
 const SPH_MID = new THREE.SphereGeometry(1, 22, 14);
 const SPH_TINY = new THREE.SphereGeometry(1, 8, 6);
+const SPH_SM = new THREE.SphereGeometry(1, 12, 9); // for small details on people, where finer spheres add triangles no one can see
 let MID = false; // people are built with lighter shapes: they are small on screen and there are many of them
 const matCache = new Map();
 export function M(color, o = {}) {
@@ -65,7 +66,8 @@ function rimShared(mat) { if (!rimCache.has(mat.uuid)) rimCache.set(mat.uuid, ad
 function own(mesh) { mesh.material = mesh.material.clone(); return mesh; }
 
 export function blob(color, sx, sy, sz, x, y, z, parent, o = {}) {
-  const m = new THREE.Mesh(o.tiny ? SPH_TINY : o.lo ? SPH_LO : MID ? SPH_MID : SPH, M(color, o));
+  const small = MID && !o.tiny && Math.max(sx, sy, sz) < .026;
+  const m = new THREE.Mesh(o.tiny ? SPH_TINY : small ? SPH_SM : o.lo ? SPH_LO : MID ? SPH_MID : SPH, M(color, o));
   m.scale.set(sx, sy, sz); m.position.set(x, y, z);
   m.castShadow = !o.noShadow; m.receiveShadow = false;
   parent.add(m); return m;
@@ -1559,6 +1561,7 @@ const _skinCache = new Map();
 function skinMat(src, freckles) {
   const key = src.uuid + (freckles ? 'f' : ''); if (_skinCache.has(key)) return _skinCache.get(key);
   const m = src.clone();
+  const ear = !!src.userData.ear;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = 'varying vec3 vKP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vKP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`);
@@ -1581,10 +1584,14 @@ function skinMat(src, freckles) {
         totalEmissiveRadiance += diffuseColor.rgb * vec3(0.55, 0.16, 0.08) * band * 0.45 * directionalLights[0].color; }
       #endif
       { float kr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0); totalEmissiveRadiance += diffuseColor.rgb * vec3(0.5, 0.2, 0.14) * kr * 0.35; }
+      ${ear ? `#if NUM_DIR_LIGHTS > 0
+      { float tr = pow(clamp(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.0, 1.0), 3.0);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.3, 0.18) * tr * 0.85 * directionalLights[0].color; }
+      #endif` : ''}
       #include <lights_fragment_begin>`);
   };
   addRim(m, .14, '1.0, 0.82, 0.72');
-  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : ''); m.userData.noRimSwap = true;
+  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : ''); m.userData.noRimSwap = true;
   _skinCache.set(key, m); return m;
 }
 // cloth: a fine woven grain on clothes that fades out when it is too small to see (no shimmer on phones).
@@ -1668,9 +1675,11 @@ export function buildPerson(look) {
   const head = new THREE.Group(); head.position.y = .82; hips.add(head); P.head = head;
   blob(L.skin, .07, .08, .07, 0, -.1, 0, head);
   blob(L.skin, .2, .22, .2, 0, .1, 0, head);
-  blob(L.skin, .04, .05, .03, -.19, .1, 0, head); blob(L.skin, .04, .05, .03, .19, .1, 0, head);
+  // ears get their own skin material so they can glow warm red when the sun shines through them from behind
+  M(L.skin, { ear: 1 }).userData.ear = true;
+  blob(L.skin, .04, .05, .03, -.19, .1, 0, head, { ear: 1 }); blob(L.skin, .04, .05, .03, .19, .1, 0, head, { ear: 1 });
   const skinDk = new THREE.Color(L.skin).multiplyScalar(.8).getStyle();
-  for (const sx of [-1, 1]) { blob(skinDk, .022, .032, .012, sx * .205, .1, .008, head, { noShadow: true, lo: true }); const rim = new THREE.Mesh(new THREE.TorusGeometry(.036, .009, 6, 16, Math.PI * 1.25), M(L.skin)); rim.position.set(sx * .203, .102, .002); rim.rotation.set(0, sx * Math.PI / 2, -Math.PI * .1); head.add(rim); }
+  for (const sx of [-1, 1]) { blob(skinDk, .022, .032, .012, sx * .205, .1, .008, head, { noShadow: true, lo: true }); const rim = new THREE.Mesh(new THREE.TorusGeometry(.036, .009, 6, 16, Math.PI * 1.25), M(L.skin, { ear: 1 })); rim.position.set(sx * .203, .102, .002); rim.rotation.set(0, sx * Math.PI / 2, -Math.PI * .1); head.add(rim); }
   for (const sx of [-1, 1]) blob('#6a3a2e', .009, .006, .007, sx * .013, .05, .214, head, { noShadow: true, lo: true });
   blob(new THREE.Color(L.skin).multiplyScalar(.9).getStyle(), .028, .008, .01, 0, .027, .2, head, { noShadow: true, lo: true });
   blob(L.skin, .035, .03, .03, 0, .07, .2, head);
