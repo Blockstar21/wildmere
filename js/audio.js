@@ -69,13 +69,13 @@ export class Audio {
     else if (kind === 'shade') this.tone(200, .4, 'sine', .2, 0, .6);
     else if (kind === 'rock') this.noiseBurst(.3, 300, .35, .5, 0, 'lowpass');
   }
-  cry(sp) {
+  cry(sp, vol = 1) {
     const s = SPECIES[sp]; if (!s || !this.ctx) return; const [f, w] = s.cry;
     const c = this.ctx, t = c.currentTime; const o = c.createOscillator(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
     o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.25, t + .12); o.frequency.exponentialRampToValueAtTime(f * .7, t + .45);
     lfo.frequency.value = 18 + w * 6; lg.gain.value = f * .06 * w; lfo.connect(lg); lg.connect(o.frequency);
     const filt = c.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = f * 3;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.18, t + .03); g.gain.exponentialRampToValueAtTime(.001, t + .5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.18 * vol, t + .03); g.gain.exponentialRampToValueAtTime(.001, t + .5);
     o.connect(filt); filt.connect(g); g.connect(this.master); o.start(t); lfo.start(t); o.stop(t + .55); lfo.stop(t + .55);
   }
   // ---- music

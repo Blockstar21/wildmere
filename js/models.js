@@ -1148,9 +1148,9 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   // at a sound, a play-bow stretch, a quick scratch with a back foot, or a little loop in the air
   R.actT = (R.actT ?? (5 + Math.random() * 8)) - dt;
   if (!R.act && R.actT < 0) { R.actT = 8 + Math.random() * 9;
-    if (state === 'idle' && !R.mood && !(R.napK > .05) && !(R.pantK > .05)) { const o = ['sniff', 'yawn', 'perk', 'sneeze']; if (R.nearWater && !R.fly) o.push('drink', 'drink', 'drink'); if (R.wings.length && !R.fly) o.push('preen', 'wingstretch');
+    if (state === 'idle' && !R.mood && !(R.napK > .05) && !(R.pantK > .05)) { const o = ['sniff', 'yawn', 'perk', 'sneeze']; if (R.nightCall) o.push('call'); if (R.nearWater && !R.fly) o.push('drink', 'drink', 'drink'); if (R.wings.length && !R.fly) o.push('preen', 'wingstretch');
       if (R.fly) o.push('loop', 'loop'); else { o.push('shake'); if (R.legs.length >= 4) { o.push('bow', 'scratch'); if ((SPECIES[R.sp] || {}).shape !== 'turtle') o.push('pounce', 'roll'); if (R.tail && (SPECIES[R.sp] || {}).shape !== 'turtle') o.push('chase'); } else if (R.legs.length >= 2) o.push('bow'); }
-      R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { swat: 1.3, drink: 4, sniff: 2.4, yawn: 2.2, perk: 2.6, sneeze: 1.3, pounce: 2.4, roll: 3.4, chase: 2.6, preen: 2.8, wingstretch: 2.4, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6 }[R.act]; } }
+      R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { call: 2.2, swat: 1.3, drink: 4, sniff: 2.4, yawn: 2.2, perk: 2.6, sneeze: 1.3, pounce: 2.4, roll: 3.4, chase: 2.6, preen: 2.8, wingstretch: 2.4, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6 }[R.act]; } }
   R.lapK = 0; let actK = 0; if (!R.fly) b.rotation.z = 0; if (R.slide) b.rotation.x = 0;
   if (R.act) { R.actP += dt / R.actLen;
     if (R.actP >= 1 || state !== 'idle' || R.mood) R.act = null;
@@ -1191,6 +1191,11 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
         if (R.legs.length >= 4) { b.rotation.x -= .55 * up; b.position.y += .1 * up; R.legs.forEach((l, i) => { if (i < 2) l.rotation.x = -.9 * up + Math.sin(t * 16 + i * 2) * .5 * up + l.rotation.x * (1 - up); else l.rotation.x += .35 * up; }); }
         else { b.position.y += Math.abs(Math.sin(p * Math.PI * 2)) * .12 * up; R.wings.forEach((w, i) => { w.rotation.z += (i ? 1 : -1) * Math.sin(t * 20) * .5 * up; }); }
         if (h) h.rotation.x -= .25 * up; if (R.mouth) R.sneezeM = .8 * up; R.ears.forEach(e => { e.rotation.x -= .2 * up; }); }
+      // a call into the night: the head lifts high with the mouth wide open, ears back and the chest swelling,
+      // holding the call a moment before settling
+      else if (a === 'call') { const p = R.actP, ck = Math.min(1, Math.sin(p * Math.PI) * 1.8);
+        if (h) h.rotation.x -= .65 * ck; if (!R.fly) b.rotation.x -= .12 * ck; R.ears.forEach(e => { e.rotation.x -= .3 * ck; }); R.sneezeM = 1.6 * ck * (p > .15 && p < .8 ? 1 : .3);
+        if (R.tail) R.tail.rotation.x -= .25 * ck; b.scale.y *= 1 + .03 * ck; }
       else if (a === 'sniff') { if (h) { h.rotation.x += .5 * actK; h.rotation.y += Math.sin(t * 6) * .12 * actK; } if (!R.fly) b.rotation.x += .1 * actK; if (R.nose) R.nose.scale.y *= 1 - Math.max(0, Math.sin(t * 40)) * .12 * actK; }
       else if (a === 'yawn') { if (h) h.rotation.x -= .38 * actK; if (R.mouth) { R.mouth.scale.y = 1 + 3 * actK; R.mouth.scale.x = 1 - .2 * actK; } }
       else if (a === 'perk') { if (h) { h.rotation.y = (R.perkY ?? (R.perkY = (Math.random() < .5 ? -1 : 1) * .7)) * actK + h.rotation.y * (1 - actK); h.rotation.x -= .12 * actK; } R.ears.forEach(e => { e.rotation.x = -.2 * actK; }); if (R.tail) R.tail.rotation.y *= 1 - actK; }
