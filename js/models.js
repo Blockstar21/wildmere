@@ -2083,6 +2083,12 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   if (P.wipeT > 0) { P.wipeT -= dt; const wp2 = 1 - Math.max(0, P.wipeT) / 1.4, k = Math.min(1, Math.sin(Math.PI * wp2) * 2.2), sw = THREE.MathUtils.smoothstep(wp2, .3, .7), R1 = P.arms[1], e1 = R1.userData.elbow;
     R1.rotation.x += (-2.35 - R1.rotation.x) * k; R1.rotation.z += (.75 - .55 * sw - R1.rotation.z) * k; e1.rotation.x += (-2.25 - e1.rotation.x) * k;
     P.head.rotation.x += (.12 * (1 - sw) - .1 * sw) * k; P.head.rotation.z -= .06 * k * (1 - sw); }
+  // stargazing: on a clear night someone standing about now and then tips the head right back to look up at the
+  // stars for a few seconds, eyes drifting across the sky, then looks back down
+  P.starT = (P.starT ?? 6 + Math.random() * 10) - dt * (_night > .6 && speed < .05 && !extra.talk && extra.lookAt == null ? 1 : 0);
+  if (P.starT < 0) { P.starT = 12 + Math.random() * 14; P.starP = 0; }
+  if (P.starP !== undefined && P.starP < 1) { P.starP += dt / 4.5; const sk = Math.min(1, Math.sin(Math.min(1, P.starP) * Math.PI) * 2) * idle * (_night > .5 ? 1 : 0);
+    P.head.rotation.x -= .55 * sk; P.head.rotation.y += Math.sin(t * .7) * .15 * sk; P.hips.rotation.x -= .04 * sk; P.starK = sk; } else P.starK = 0;
   // a greeting nod from someone in a hat comes with a tip of the brim: the hand rises, pinches the brim and
   // dips it with the nod, then drops back (the free hand if the other holds a lantern or a cane)
   if (P.hasHat && P.nodT > .6 && !(P.tipT > 0) && extra.throw == null && !extra.talk) P.tipT = 1.15;
@@ -2219,7 +2225,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.sacT = (P.sacT ?? 1) - dt;
   if (P.sacT < 0) { P.sacT = .5 + Math.random() * 2; const far = extra.lookAt != null ? .06 : .2; P.gx = (Math.random() - .5) * 2 * far; P.gy = (Math.random() - .5) * far * .8; }
   const lead = extra.lookAt != null ? 0 : Math.max(-.15, Math.min(.15, ((P.lookTo || 0) * idle - (P.lookY || 0)) * .9));
-  P.eyeX = (P.eyeX || 0) + (((P.gx || 0) + lead) - (P.eyeX || 0)) * Math.min(1, dt * 22); P.eyeY = (P.eyeY || 0) + ((P.gy || 0) + (P.thinkK || 0) * .11 - (P.eyeY || 0)) * Math.min(1, dt * 22);
+  P.eyeX = (P.eyeX || 0) + (((P.gx || 0) + lead) - (P.eyeX || 0)) * Math.min(1, dt * 22); P.eyeY = (P.eyeY || 0) + ((P.gy || 0) + ((P.thinkK || 0) + (P.starK || 0)) * .11 - (P.eyeY || 0)) * Math.min(1, dt * 22);
   const ex2 = Math.max(-.26, Math.min(.26, P.eyeX)); P.eyes.forEach(e => { e.rotation.y = (e.userData.y0 || 0) + ex2; e.rotation.x = -Math.max(-.12, Math.min(.12, P.eyeY)); });
   if (P.brows) P.brows.forEach(bg => { bg.position.y = .19 + browY * xk + .012 * (P.shrugK || 0); bg.rotation.z = bg.userData.s * browR * xk - bg.userData.s * .12 * (P.shrugK || 0); });
   if (P.squintK > .02 && P.brows) P.brows.forEach(bg => { bg.position.y -= .007 * P.squintK; bg.rotation.z += bg.userData.s * .16 * P.squintK; });
