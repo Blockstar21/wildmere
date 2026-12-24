@@ -1237,6 +1237,15 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
     R.idleT = state === 'idle' && !R.mood ? (R.idleT || 0) + dt : 0;
     const want = R.idleT > (R.napAfter || 25) ? 1 : 0; R.napK = (R.napK || 0) + (want - (R.napK || 0)) * Math.min(1, dt * (want ? .8 : 5));
     const nk = R.napK;
+    // sitting: a four-legged Wildkin left standing for a few seconds sits back on its haunches, chest up and
+    // front legs straight, back legs folded under and the tail curled round, until it moves or lies down to nap
+    const n4s = R.legs.length >= 4 && !R.fly && !R.slide && (SPECIES[R.sp] || {}).shape !== 'turtle';
+    const sw = n4s && R.idleT > 6 && (!R.act || R.act === 'sniff' || R.act === 'yawn' || R.act === 'perk' || R.act === 'sneeze') ? 1 : 0;
+    R.sitK = (R.sitK || 0) + (sw - (R.sitK || 0)) * Math.min(1, dt * (sw ? 2.2 : 6));
+    const sk = (R.sitK || 0) * (1 - nk);
+    if (sk > .005) { b.rotation.x -= .42 * sk; b.position.y -= .07 * sk;
+      R.legs.forEach((l, i) => { const tg = i < 2 ? .42 : -1.05; l.rotation.x += (tg - l.rotation.x) * sk; });
+      if (R.head) R.head.rotation.x += .3 * sk; if (R.tail) { R.tail.rotation.y += .75 * sk; R.tail.rotation.x += .3 * sk; } }
     if (nk > .002) {
       const n4 = R.legs.length >= 4;
       if (R.fly) b.position.y = b.position.y * (1 - nk) + .02 * nk; else if (!R.slide) b.position.y -= (n4 ? .14 : .1) * nk;
