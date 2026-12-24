@@ -1149,8 +1149,8 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   R.actT = (R.actT ?? (5 + Math.random() * 8)) - dt;
   if (!R.act && R.actT < 0) { R.actT = 8 + Math.random() * 9;
     if (state === 'idle' && !R.mood && !(R.napK > .05) && !(R.pantK > .05)) { const o = ['sniff', 'yawn', 'perk', 'sneeze']; if (R.wings.length && !R.fly) o.push('preen', 'wingstretch');
-      if (R.fly) o.push('loop', 'loop'); else { o.push('shake'); if (R.legs.length >= 4) { o.push('bow', 'scratch'); if ((SPECIES[R.sp] || {}).shape !== 'turtle') o.push('pounce', 'roll'); } else if (R.legs.length >= 2) o.push('bow'); }
-      R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { sniff: 2.4, yawn: 2.2, perk: 2.6, sneeze: 1.3, pounce: 2.4, roll: 3.4, preen: 2.8, wingstretch: 2.4, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6 }[R.act]; } }
+      if (R.fly) o.push('loop', 'loop'); else { o.push('shake'); if (R.legs.length >= 4) { o.push('bow', 'scratch'); if ((SPECIES[R.sp] || {}).shape !== 'turtle') o.push('pounce', 'roll'); if (R.tail && (SPECIES[R.sp] || {}).shape !== 'turtle') o.push('chase'); } else if (R.legs.length >= 2) o.push('bow'); }
+      R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { sniff: 2.4, yawn: 2.2, perk: 2.6, sneeze: 1.3, pounce: 2.4, roll: 3.4, chase: 2.6, preen: 2.8, wingstretch: 2.4, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6 }[R.act]; } }
   let actK = 0; if (!R.fly) b.rotation.z = 0; if (R.slide) b.rotation.x = 0;
   if (R.act) { R.actP += dt / R.actLen;
     if (R.actP >= 1 || state !== 'idle' || R.mood) R.act = null;
@@ -1187,9 +1187,17 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
       else if (a === 'shake') { const sh = Math.sin(t * 34) * actK; b.rotation.z = sh * .16; if (h) h.rotation.z += sh * .25; R.ears.forEach((e, i) => { e.rotation.z = (e.userData.z0 ?? (e.userData.z0 = e.rotation.z)) + sh * .35 * (i ? 1 : -1); }); if (R.tail) R.tail.rotation.y += sh * .5; }
       else if (a === 'bow') { b.rotation.x += .2 * actK; b.position.y -= .04 * actK; if (R.legs.length >= 4) { R.legs[0].rotation.x = -.5 * actK; R.legs[1].rotation.x = -.5 * actK; } if (R.tail) R.tail.rotation.x -= .4 * actK; if (h) h.rotation.x -= .15 * actK; }
       else if (a === 'scratch') { const leg = R.legs[R.legs.length - 1]; leg.rotation.x = -.9 * actK + Math.sin(t * 28) * .35 * actK; if (h) { h.rotation.z += .35 * actK; h.rotation.y += .3 * actK; } b.rotation.z += .08 * actK; }
+      // chasing its own tail: it twists round after the tail, spinning on the spot twice in quick little steps
+      // with the head turned in, the tail swinging just out of reach, then stops and gives a startled sit-back
+      else if (a === 'chase') { const p = R.actP, sd = R.rollSide ?? (R.rollSide = Math.random() < .5 ? -1 : 1), spin = THREE.MathUtils.smoothstep(p, .05, .85);
+        b.rotation.y = sd * spin * Math.PI * 4; const sp = p > .05 && p < .85 ? 1 : 0;
+        if (h) { h.rotation.y += sd * .7 * sp; h.rotation.x += .15 * sp; } if (R.tail) R.tail.rotation.y += -sd * (.6 + Math.sin(t * 16) * .2) * sp;
+        b.rotation.z += sd * .12 * sp; b.position.y += Math.abs(Math.sin(t * 18)) * .03 * sp;
+        R.legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 20 + i * Math.PI * .5) * .45 * sp + l.rotation.x * (1 - sp); });
+        if (p >= .85) { const sb = Math.sin((p - .85) / .15 * Math.PI); b.rotation.x -= .15 * sb; if (h) h.rotation.x -= .2 * sb; } }
       else if (a === 'loop') { b.rotation.y = R.actP * Math.PI * 2; b.position.y += Math.sin(R.actP * Math.PI) * .25; }
     }
-    if (!R.act) { R.perkY = null; R.rollSide = null; R.wings.forEach(w => { if (w.userData.y0 !== undefined) w.rotation.y = w.userData.y0; }); if (b.userData.pz0 !== undefined) { b.position.z = b.userData.pz0; b.userData.pz0 = undefined; } if (R.fly) b.rotation.y = 0; R.ears.forEach(e => { if (e.userData.z0 !== undefined) e.rotation.z = e.userData.z0; }); }
+    if (!R.act) { R.perkY = null; R.rollSide = null; R.wings.forEach(w => { if (w.userData.y0 !== undefined) w.rotation.y = w.userData.y0; }); if (b.userData.pz0 !== undefined) { b.position.z = b.userData.pz0; b.userData.pz0 = undefined; } b.rotation.y = 0; R.ears.forEach(e => { if (e.userData.z0 !== undefined) e.rotation.z = e.userData.z0; }); }
   }
   // gait: paws lift clear of the ground on the forward swing, the body rolls a little with each step
   // and the head bobs; hoppers tuck their front paws, kick out with the back feet and lay their ears back in the air
