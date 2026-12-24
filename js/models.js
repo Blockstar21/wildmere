@@ -1711,6 +1711,29 @@ function skinMat(src, freckles) {
   m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h' : ''); m.userData.noRimSwap = true;
   _skinCache.set(key, m); return m;
 }
+// eye whites: not pure white but a soft warm ivory, shading to a cooler grey toward the edges and corners
+// where the lids shadow them, a faint pink in the inner and outer corners with a few fine red capillaries
+// creeping in from the sides, and a wet gloss
+let _scleraM = null;
+function scleraMat() {
+  if (_scleraM) return _scleraM;
+  const m = new THREE.MeshStandardMaterial({ color: '#f6f2ea', roughness: .12 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vSP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSP = position;');
+    sh.fragmentShader = `varying vec3 vSP;
+      float sh1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float sn1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(sh1(i), sh1(i + vec2(1, 0)), f.x), mix(sh1(i + vec2(0, 1)), sh1(i + vec2(1, 1)), f.x), f.y); }
+      ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { float side = smoothstep(0.35, 0.95, abs(vSP.x)), front = smoothstep(0.1, 0.85, vSP.z), rimS = 1.0 - front;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.82, 0.86), rimS * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.0, 0.82, 0.8), side * 0.35);
+        float vis = 1.0 - smoothstep(0.4, 1.0, length(fwidth(vSP.xy * 30.0)));
+        float cap = smoothstep(0.88, 0.97, 1.0 - abs(sn1(vec2(vSP.y * 9.0 + sn1(vSP.xy * 7.0) * 1.6, vSP.x * 2.5)) * 2.0 - 1.0)) * side * vis;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.3, 0.3), cap * 0.45); }
+      #include <lights_physical_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'sclera1'; m.userData.noRimSwap = true; _scleraM = m; return m;
+}
 // teeth: separate teeth with fine dark gaps between them (wider front incisors, narrower toward the back), a
 // faintly see-through bluish biting edge with tiny notches between the teeth, and the pink gum line above them
 const _toothCache = new Map();
@@ -1848,6 +1871,7 @@ export function buildPerson(look) {
   P.eyes = [eye(head, -.07, .13, .16, .038, L.eyes || '#3a2a1a', -.2), eye(head, .07, .13, .16, .038, L.eyes || '#3a2a1a', .2)];
   // eyes: an iris with fine streaks, a dark outer ring and a lighter inner ring; lashes along the lids
   for (const e of P.eyes) { const ir = e.children[1]; if (ir) ir.material = irisMat(L.eyes || '#3a2a1a'); }
+  for (const e of P.eyes) { const sc = e.children[0]; if (sc) sc.material = scleraMat(); }
   // a clear wet dome over each iris, a pink inner corner and a soft line under the eye; the eyes
   // themselves turn to look around, darting now and then and leading the head when it turns
   const corneaM = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .03, transparent: true, opacity: .14, depthWrite: false });
