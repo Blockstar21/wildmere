@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 122;
+export const UPDATE = 123;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -147,19 +147,20 @@ const fireflies = (() => {
   im.frustumCulled = false; scene.add(im);
   const F = []; for (let i = 0; i < N; i++) F.push({ base: V(), ph: Math.random() * 6.28, sp: .5 + Math.random(), life: 0 });
   const m4 = new THREE.Matrix4(), p = V(), q = new THREE.Quaternion(), sc = V(1, 1, 1);
-  return (dt, center, night) => {
+  const ff = (dt, center, night) => { ff.on = night > .3;
     im.material.opacity = night * .95; im.visible = night > .02;
     if (!im.visible) return;
     F.forEach((f, i) => {
       f.life -= dt;
       if (f.life <= 0) { const a = Math.random() * 6.28, r = 3 + Math.random() * 22; f.base.set(center.x + Math.cos(a) * r, 0, center.z + Math.sin(a) * r); f.base.y = height(f.base.x, f.base.z) + .4 + Math.random() * 1.6; f.life = 4 + Math.random() * 6; }
       f.ph += dt * f.sp;
-      p.set(f.base.x + Math.sin(f.ph * 1.3) * .8, f.base.y + Math.sin(f.ph * 2.1) * .3, f.base.z + Math.cos(f.ph) * .8);
+      p.set(f.base.x + Math.sin(f.ph * 1.3) * .8, f.base.y + Math.sin(f.ph * 2.1) * .3, f.base.z + Math.cos(f.ph) * .8); (f.cur || (f.cur = V())).copy(p);
       const blink = .4 + .6 * Math.max(0, Math.sin(f.ph * 3 + i));
       sc.setScalar(blink); m4.compose(p, q, sc); im.setMatrixAt(i, m4);
     });
     im.instanceMatrix.needsUpdate = true;
   };
+  ff.list = F; return ff;
 })();
 // daytime butterflies: soft rounded wings that flap, drift and settle near the player
 const butterflies = (() => {
@@ -196,7 +197,7 @@ const butterflies = (() => {
     B.push({ g, L, R, pos: V(), tgt: V(), ph: Math.random() * 6.28, rest: 0, life: 0, sp: 1.2 + Math.random() * .8 });
   }
   const dir = V();
-  return (dt, center, night) => {
+  const bf = (dt, center, night) => {
     const on = night < .5;
     B.forEach((b, i) => {
       if (!on) { b.g.visible = false; b.life = 0; return; }
@@ -228,6 +229,7 @@ const butterflies = (() => {
       b.g.position.copy(b.pos);
     });
   };
+  bf.list = B; return bf;
 })();
 const nightMats = { win: M('#ffe7a8', { emissive: '#ffcf6a', ei: .35, rough: .2 }), lamp: M('#fff1c0', { emissive: '#ffd27a', ei: 1.3 }) };
 const C = (h) => new THREE.Color(h);
@@ -1040,6 +1042,12 @@ function updateFollower(dt) {
   // quicker wag, and the other one looks back (the stone still wins its attention)
   follower.metKin = null; if (state !== 'walk') { let bd = 3.2; for (const a2 of ambient) { if (!a2.c.root.visible) continue; const d2 = Math.hypot(a2.pos.x - follower.pos.x, a2.pos.z - follower.pos.z); if (d2 < bd) { bd = d2; follower.metKin = a2; } } }
   if (follower.metKin) { follower.rig.watch = { x: follower.metKin.pos.x, z: follower.metKin.pos.z }; follower.rig.watchTilt = .18; }
+  // chasing bugs: a firefly at night or a butterfly by day drifting close catches the partner's eye; it follows it
+  // with its head and now and then bats at it when it comes within reach
+  follower.bug = null; if (state !== 'walk' && !follower.metKin) { let bd = 3; const lists = [fireflies.on ? fireflies.list : [], butterflies.list || []];
+    for (const L2 of lists) for (const bgg of L2) { const q = bgg.cur || bgg.pos; if (!q || (bgg.g && !bgg.g.visible)) continue; const d3 = Math.hypot(q.x - follower.pos.x, q.z - follower.pos.z); if (d3 < bd && q.y - follower.pos.y < 2.2) { bd = d3; follower.bug = q; } }
+    if (follower.bug) { follower.rig.watch = { x: follower.bug.x, z: follower.bug.z }; follower.rig.watchTilt = -.15; follower.rig.idleT = Math.min(follower.rig.idleT || 0, 5);
+      follower.swatT = (follower.swatT ?? 2) - dt; if (follower.swatT < 0 && bd < 1.6 && !follower.rig.act && !follower.rig.fly) { follower.swatT = 4 + Math.random() * 4; follower.rig.act = 'swat'; follower.rig.actP = 0; follower.rig.actLen = 1.3; } } }
   if (skipStone.on && state !== 'walk') { const sp2 = skipStone.m.position; follower.rig.watch = { x: sp2.x, z: sp2.z }; follower.rig.watchTilt = .12; follower.rig.idleT = 0; follower.stoneSeen = true; }
   else if (follower.stoneSeen && !skipStone.on) { follower.stoneSeen = false; if (skipStone.hops >= 3 && state !== 'walk') follower.happyT = 1.4; }
   // wading at the lake shore soaks the partner's coat; once it stops on dry ground it shakes itself off,
@@ -1196,4 +1204,4 @@ addEventListener('pointerdown', () => audio.init(), { once: true });
 addEventListener('keydown', () => audio.init(), { once: true });
 saves.init().then(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
 saves.onChange(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
-window.__wm = { G, P, player, skipStone, ambient, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
+window.__wm = { G, P, player, skipStone, ambient, butterflies, fireflies, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
