@@ -1332,6 +1332,13 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
       else if (A.kind === 'gust') { const ph = (t * .5 + o) % 1, a = t * 3.2 + i * 1.26; const r = A.rad + .2 + Math.sin(i) * .08; m.position.set(Math.cos(a) * r, A.bot + (A.top - A.bot) * (.2 + ph * .8), Math.sin(a) * r); m.rotation.set(0, -a, 0); m.scale.set(.006, .006, .07).multiplyScalar(Math.sin(Math.PI * ph) * sl); }
     });
   }
+  // banking into turns: walking or flying round a bend the body tilts in toward the turn, flyers much more,
+  // with the wings dipping on the inside, and the head stays a little more upright
+  { const yaw = R.root.rotation.y, py = R.prevYaw ?? yaw; let dy = yaw - py; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); R.prevYaw = yaw;
+    const mv = state === 'walk' ? 1 : 0, lim = R.fly ? .45 : R.slide ? .08 : .2;
+    const want = Math.max(-lim, Math.min(lim, -(dy / Math.max(dt, 1e-3)) * mv * (R.fly ? .2 : .08) * (.5 + speed)));
+    R.bank = (R.bank || 0) + (want - (R.bank || 0)) * Math.min(1, dt * 5);
+    if (Math.abs(R.bank) > .002) { b.rotation.z += R.bank; if (R.head) R.head.rotation.z -= R.bank * .4; if (R.fly) R.wings.forEach((w, i) => { w.rotation.z += (i ? 1 : -1) * R.bank * .6; }); } }
   // eyeshine: after dark the pupils catch the light with a soft glow, green-gold for foxes and ferrets, amber for others
   if (Math.abs(_night - (R._shineN ?? -1)) > .02 || (R._shineN === undefined)) { R._shineN = _night; const k = Math.max(0, (_night - .35) / .65);
     if (!R._shineC) R._shineC = new THREE.Color(SHINE[(SPECIES[R.sp] || {}).shape] || '#ffd36a');
