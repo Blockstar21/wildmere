@@ -2077,6 +2077,17 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     const cy = .013 + (grin * .009) - ((xe === 'sad' ? xk : 0) * .01) - (xe === 'fierce' ? xk * .004 : 0);
     P.corners.forEach((c, i) => { c.position.y = cy; c.position.x = (i ? 1 : -1) * (.036 * (1 + grin * .22)); });
   }
+  // wading through tall grass: arms lift out to the sides so the hands ride above the blades, brushing over
+  // the tops in time with the steps, the body leans in a touch and the knees lift higher with each stride
+  const gw = extra.grass && extra.throw == null && !extra.wave && !extra.talk ? 1 : 0;
+  P.grassK = (P.grassK || 0) + (gw - (P.grassK || 0)) * Math.min(1, dt * 4);
+  if (P.grassK > .01) { const g = P.grassK, mix = (v, to, k) => v + (to - v) * k;
+    P.arms.forEach((arm, i) => { if (i === 0 && P.cane) return; const s = i ? 1 : -1, el = arm.userData.elbow, br = Math.sin(w + i * Math.PI);
+      arm.rotation.x = mix(arm.rotation.x, -.32 + br * .16 * a, g * .85); arm.rotation.z = mix(arm.rotation.z, s * (.5 + Math.sin(w * 2 + i) * .05 * a), g);
+      el.rotation.x = mix(el.rotation.x, -.75 - Math.max(0, br) * .15 * a, g);
+      const fs = el.userData.fingers; if (fs) fs.forEach((f, j) => { f.rotation.x = mix(f.rotation.x, .12, g); f.rotation.z = mix(f.rotation.z, (j - 1.5) * .1 * s, g); }); });
+    P.legs.forEach((lg, i) => { const kn = lg.userData.knee; kn.rotation.x += g * a * .4 * Math.max(0, i ? Math.cos(w) : -Math.cos(w)); lg.rotation.x -= g * a * .12 * Math.max(0, i ? Math.cos(w) : -Math.cos(w)); });
+    P.hips.rotation.x += .05 * g * a; }
   // carrying the lantern: the arm hangs a little forward with the elbow bent, and the lantern stays upright and swings gently
   if (P.lantern && P.lantern.visible) { const R1 = P.arms[1], el = R1.userData.elbow, k = P.lanternK * (extra.talk ? .3 : 1);
     R1.rotation.x = R1.rotation.x * (1 - k * .7) - .18 * k * .7; R1.rotation.z = R1.rotation.z * (1 - k) + .08 * k; el.rotation.x = el.rotation.x * (1 - k) - .62 * k;

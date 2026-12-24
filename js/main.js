@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 97;
+export const UPDATE = 98;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -935,7 +935,7 @@ function updateWorld(dt) {
   player.wet = inWater ? Math.min(1, (player.wet || 0) + dt * .6) : Math.max(0, (player.wet || 0) - dt * .016);
   if (!inWater && player.wet > .2 && Math.random() < dt * 7 * player.wet) { const a = Math.random() * Math.PI * 2;
     stage.fx.spawn({ pos: P.pos.clone().add(V(Math.cos(a) * .12, .12 + Math.random() * .25, Math.sin(a) * .12)), vel: V(0, -.4, 0), life: .35, size: .025, color: '#d8f4ff', grav: -9 }); }
-  animatePerson(player, dt, Math.min(1, actualSpeed / 7.8), P.glanceYaw != null ? { lookAt: P.glanceYaw } : {});
+  animatePerson(player, dt, Math.min(1, actualSpeed / 7.8), { lookAt: P.glanceYaw != null ? P.glanceYaw : undefined, grass: !!patch && actualSpeed > .5 });
   windU.uPlayer.value.copy(P.pos);
   // footsteps
   stepT += moved; if (stepT > (run ? 1.6 : 1.1)) { stepT = 0; audio.step(!!patch); footFx(P.pos, P.heading, run, patch); }
