@@ -1438,6 +1438,16 @@ export const LOOKS = {
 
 
 // fold the many small static parts of each body piece into one mesh per material (far fewer draw calls)
+// stitching: a fine dashed thread line along a curve (alpha-tested dashes, so no transparency sorting)
+const _stitchM = new Map(); let _dashT = null;
+function stitchMat(col) { if (_stitchM.has(col)) return _stitchM.get(col);
+  if (!_dashT) { const d = new Uint8Array(8 * 4); for (let k = 0; k < 8; k++) d.set(k < 5 ? [255, 255, 255, 255] : [0, 0, 0, 255], k * 4);
+    _dashT = new THREE.DataTexture(d, 8, 1); _dashT.wrapS = _dashT.wrapT = THREE.RepeatWrapping; _dashT.magFilter = THREE.NearestFilter; _dashT.minFilter = THREE.NearestFilter; _dashT.needsUpdate = true; }
+  const m = new THREE.MeshStandardMaterial({ color: col, roughness: .75, alphaMap: _dashT, alphaTest: .5 }); m.userData.noRimSwap = true; _stitchM.set(col, m); return m; }
+function stitchLine(pts, col, parent, closed = false, r = .0016) {
+  const c = new THREE.CatmullRomCurve3(pts, closed), g = new THREE.TubeGeometry(c, Math.max(8, Math.min(pts.length * 3, 48)), r, 3, closed), uv = g.attributes.uv, n = Math.max(2, Math.round(c.getLength() / .011));
+  for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * n);
+  const m = new THREE.Mesh(g, stitchMat(col)); m.castShadow = false; parent.add(m); return m; }
 function mergeStatic(root, skip) {
   const groups = []; root.traverse(o => { if (!o.isMesh) groups.push(o); });
   for (const g of groups) {
@@ -1781,8 +1791,23 @@ export function buildPerson(look) {
   if (!L.coat && !L.jacket) for (let i = 0; i < 3; i++) blob(L.shirt2, .018, .018, .012, 0, .2 + i * .12, .17 + (i === 2 ? -.005 : 0), hips, { noShadow: true });
   else if (L.coat) { for (const sx of [-1, 1]) { const lp = blob('#e8e4da', .05, .16, .02, sx * .07, .5, .19, hips, { noShadow: true }); lp.rotation.z = sx * .35; } }
   if (!L.skirt) {
-    const belt = new THREE.Mesh(new THREE.TorusGeometry(.215, .028, 8, 30), M('#3a2a20')); belt.rotation.x = Math.PI / 2; belt.scale.set(1, .74, 1); belt.position.y = .05; hips.add(belt);
-    blob('#e8c45a', .04, .03, .015, 0, .05, .165, hips, { metal: .6, rough: .3, noShadow: true });
+    // a flat leather belt with rounded edges and a stitched line along each edge, threaded through belt loops,
+    // fastened with an open metal buckle frame and prong, the strap end tucked under the first loop
+    const bc = '#3a2a20', R0 = .215, thr = '#c9a878', lpC = new THREE.Color(L.pants).multiplyScalar(.82).getStyle();
+    const band = (r0, h, phS, phL, segs) => { const pr = [[r0 - .005, -h], [r0 + .004, -h], [r0 + .007, -h + .004], [r0 + .007, h - .004], [r0 + .004, h], [r0 - .005, h], [r0 - .005, -h]].map(q => new THREE.Vector2(q[0], q[1]));
+      return new THREE.LatheGeometry(pr, segs, phS, phL); };
+    const belt = new THREE.Mesh(band(R0, .021, 0, Math.PI * 2, 40), M(bc, { rough: .55 })); belt.scale.z = .74; belt.position.y = .05; hips.add(belt);
+    const ell = (ph, r, y) => V3w(Math.sin(ph) * r, y, Math.cos(ph) * r * .74);
+    for (const dy of [-.0145, .0145]) stitchLine(Array.from({ length: 48 }, (_, k) => ell(k / 48 * Math.PI * 2, R0 + .0083, .05 + dy)), thr, hips, true);
+    const tip = new THREE.Mesh(band(R0 + .0075, .019, -.52, .5, 8), M(bc, { rough: .55 })); tip.scale.z = .74; tip.position.y = .05; hips.add(tip);
+    stitchLine(Array.from({ length: 8 }, (_, k) => ell(-.52 + k / 7 * .48, R0 + .0158, .05 + .0125)), thr, hips);
+    for (const ph of [-.53, .52, -1.4, 1.4, -2.35, 2.35, Math.PI]) { const lp = new THREE.Mesh(band(R0 + .011, .03, ph - .03, .06, 2), M(lpC)); lp.scale.z = .74; lp.position.y = .05; hips.add(lp); }
+    const bz = (R0 + .009) * .74 + .004, gm = M('#d9b45a', { metal: .8, rough: .25 }), w = .027, h = .023, rr = .008;
+    const frame = []; for (let k = 0; k < 4; k++) { const cx = (k === 0 || k === 3 ? 1 : -1) * (w - rr), cy = (k < 2 ? 1 : -1) * (h - rr), a0 = k * Math.PI / 2;
+      for (let q = 0; q <= 3; q++) { const a = a0 + q / 3 * Math.PI / 2; frame.push(V3w(cx + Math.cos(a) * rr, .05 + cy + Math.sin(a) * rr, bz)); } }
+    const fr = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(frame, true), 24, .0042, 5, true), gm); fr.castShadow = false; hips.add(fr);
+    const prong = new THREE.Mesh(new THREE.CylinderGeometry(.0022, .0022, w * 1.05, 6), gm); prong.rotation.z = Math.PI / 2; prong.position.set(-w * .45, .05, bz + .001); hips.add(prong);
+    blob(gm.color.getStyle(), .0048, .0035, .003, -w + .002, .05, bz + .0015, hips, { metal: .8, rough: .25, noShadow: true, tiny: true });
   }
   if (L.bag) for (const sx of [-1, 1]) { const st = cap(L.bag, .022, .34, sx * .13, .44, .15, hips); st.rotation.x = .18; }
   for (const sx of [-1, 1]) blob('#ff8f8f', .035, .02, .01, sx * .11, .065, .185, head, { opacity: .45, noShadow: true });
@@ -1830,10 +1855,21 @@ export function buildPerson(look) {
   for (const s of [-1, 1]) {
     const hp = new THREE.Group(); hp.position.set(s * .11, .02, 0); hips.add(hp);
     cap(L.pants, .085, .3, 0, -.2, 0, hp);
+    if (!L.skirt) {
+      // trouser details: a curved front pocket opening, a stitched patch pocket at the back and a stitched outer seam
+      const sr = .0868, on = (th, y, d = 0) => V3w(s * Math.sin(th) * (sr + d), y, Math.cos(th) * (sr + d)), thr = new THREE.Color(L.pants).lerp(new THREE.Color('#d9b27a'), .55).getStyle();
+      const po = [on(.28, -.052), on(.42, -.1), on(.75, -.138), on(1.18, -.152)];
+      const pm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(po), 12, .0026, 4), M(new THREE.Color(L.pants).multiplyScalar(.6).getStyle(), { rough: .8 })); pm.castShadow = false; hp.add(pm);
+      stitchLine([on(.36, -.055), on(.5, -.106), on(.8, -.15), on(1.18, -.166)], thr, hp);
+      const bc0 = Math.PI - .5, bk = [on(bc0 - .38, -.065), on(bc0 - .38, -.14), on(bc0, -.165), on(bc0 + .38, -.14), on(bc0 + .38, -.065)];
+      stitchLine(bk, thr, hp); stitchLine([on(bc0 - .38, -.065), on(bc0, -.066), on(bc0 + .38, -.065)], thr, hp);
+      stitchLine([on(Math.PI / 2, -.055), on(Math.PI / 2, -.2), on(Math.PI / 2, -.34)], thr, hp);
+    }
     const kn = new THREE.Group(); kn.position.y = -.42; hp.add(kn);
     blob(L.skirt ? L.skin : L.pants, .078, .078, .078, 0, 0, 0, kn, { lo: true });
     const pc = new THREE.Mesh(new THREE.TorusGeometry(.072, .016, 8, 20), M(L.skirt ? L.skin : new THREE.Color(L.pants).multiplyScalar(.85).getStyle())); pc.rotation.x = Math.PI / 2; pc.position.y = -.33; kn.add(pc);
     cap(L.skirt ? L.skin : L.pants, .07, .3, 0, -.18, 0, kn);
+    if (!L.skirt) { const r2 = .0718, thr = new THREE.Color(L.pants).lerp(new THREE.Color('#d9b27a'), .55).getStyle(); stitchLine([V3w(s * r2, -.03, 0), V3w(s * r2, -.18, 0), V3w(s * r2, -.31, 0)], thr, kn); }
     // shoe: shaped upper, toe cap, heel counter, padded collar, tongue, crossed laces and a real footprint sole
     const shoeStart = kn.children.length;
     const shoeDk = new THREE.Color(L.shoes).multiplyScalar(.72).getStyle(), shoeLt = new THREE.Color(L.shoes).lerp(new THREE.Color('#ffffff'), .18).getStyle();
