@@ -1269,6 +1269,13 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (Math.abs(_night - (R._shineN ?? -1)) > .02 || (R._shineN === undefined)) { R._shineN = _night; const k = Math.max(0, (_night - .35) / .65);
     if (!R._shineC) R._shineC = new THREE.Color(SHINE[(SPECIES[R.sp] || {}).shape] || '#ffd36a');
     R.eyes.forEach(e => { const pu = e.children[2]; if (!pu || !pu.material || !pu.material.emissive) return; pu.material.emissive.copy(R._shineC); pu.material.emissiveIntensity = 1.6 * k; }); }
+  // a soaked coat: after wading at the lake shore the fur, skin or scales turn darker and glossy, drying back slowly
+  const wet = Math.max(0, Math.min(1, R.wet || 0));
+  if (Math.abs(wet - (R._wetN ?? 0)) > .015 || (wet === 0 && R._wetN > 0)) { R._wetN = wet;
+    if (!R._wetMats) { const skip = new Set(); R.eyes.forEach(e => e.traverse(o => skip.add(o))); const seen = new Set(); R._wetMats = [];
+      R.root.traverse(o => { if (!o.isMesh || skip.has(o) || o.userData.isShadow) return; const m = o.material; if (!m || seen.has(m) || m.transparent || !m.color || m.roughness === undefined) return;
+        if (m.emissive && m.emissiveIntensity > .5 && m.emissive.getHex()) return; seen.add(m); R._wetMats.push({ m, c: m.color.clone(), r: m.roughness }); }); }
+    for (const w of R._wetMats) { w.m.color.copy(w.c).multiplyScalar(1 - .3 * wet); w.m.roughness = w.r * (1 - .55 * wet); } }
 }
 
 export function setFlash(R, amount, color = '#ffffff') {

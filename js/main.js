@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 94;
+export const UPDATE = 95;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1007,6 +1007,17 @@ function updateFollower(dt) {
   if (follower.watchT <= 0) { follower.watching = !follower.watching; follower.watchT = follower.watching ? 1.8 + Math.random() * 1.6 : 4 + Math.random() * 6; follower.rig.watchTilt = (Math.random() < .5 ? -1 : 1) * (.15 + Math.random() * .15); }
   if (follower.happyT > 0) { follower.happyT -= dt; if (state === 'idle') state = 'happy'; }
   follower.rig.watch = follower.watching && state !== 'walk' ? { x: P.pos.x, z: P.pos.z } : null;
+  // wading at the lake shore soaks the partner's coat; once it stops on dry ground it shakes itself off,
+  // flinging a spray of droplets, then the coat dries slowly back to its usual colour
+  const fw = follower.rig, lakeD = Math.hypot(follower.pos.x - LAKE.x, follower.pos.z - LAKE.z);
+  if (lakeD < LAKE.r + 2.2 && !fw.fly) { fw.wet = Math.min(1, (fw.wet || 0) + dt * .8); if (fw.wet > .45 && !fw.slide) follower.needShake = true; }
+  else if (fw.wet > 0) {
+    if (follower.needShake && state === 'idle' && !fw.act && !(fw.napK > .05) && !(fw.pantK > .3)) { follower.needShake = false; fw.act = 'shake'; fw.actP = 0; fw.actLen = 1.3; fw.actT = 9 + Math.random() * 6; }
+    const shaking = fw.act === 'shake';
+    fw.wet = Math.max(0, fw.wet - dt * (shaking ? .45 : .022));
+    if (shaking && fw.wet > .04 && Math.random() < dt * 40) { const sz = (SPECIES[follower.sp] || {}).size || 1, a = Math.random() * Math.PI * 2, r = .3 * sz;
+      stage.fx.spawn({ pos: follower.pos.clone().add(V(Math.cos(a) * r, (.35 + Math.random() * .3) * sz, Math.sin(a) * r)), vel: V(Math.cos(a) * (2 + Math.random() * 2), .8 + Math.random() * 1.6, Math.sin(a) * (2 + Math.random() * 2)), life: .55, size: .045, color: '#d8f4ff', grav: -9 }); }
+  }
   animateCreature(follower.rig, dt, state, sp);
 }
 function updateNpcs(dt) {
