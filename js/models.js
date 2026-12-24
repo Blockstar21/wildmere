@@ -1929,9 +1929,28 @@ export function buildPerson(look) {
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: '#ffcf7a', transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.setScalar(.55); halo.position.y = -.1; lg.add(halo); P.lanternHalo = halo;
     lg.traverse(o => { if (o.isMesh) o.castShadow = false; });
   }
+  // the ranger's folded paper map, taken out now and then to check the way
+  if (lookId === 'player') {
+    const geo = new THREE.PlaneGeometry(.36, .26, 6, 2), pa = geo.attributes.position;
+    for (let i = 0; i < pa.count; i++) { const col = Math.round((pa.getX(i) + .18) / .06); pa.setZ(i, (col % 2) * .012 + Math.abs(pa.getY(i)) * .03); }
+    geo.computeVertexNormals();
+    const mp = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: paperMapTex(), roughness: .9, side: THREE.DoubleSide }));
+    mp.position.set(0, .4, .3); mp.rotation.x = -1.0; mp.castShadow = false; mp.visible = false; hips.add(mp); P.paperMap = mp;
+  }
   return P;
 }
 const LANTERN = { player: 1, elder: 1, mom: 1, trader: 1, camper: 1, hiker: 1 };
+let _paperTex = null;
+function paperMapTex() {
+  if (_paperTex) return _paperTex; const c = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  if (c) { c.width = 128; c.height = 96; const g = c.getContext('2d');
+    if (g && g.fillRect) { g.fillStyle = '#e8dbb4'; g.fillRect(0, 0, 128, 96);
+      const blot = (x, y, r, col) => { g.fillStyle = col; g.beginPath && g.beginPath(); if (g.ellipse) { g.ellipse(x, y, r, r * .7, .4, 0, Math.PI * 2); g.fill(); } };
+      blot(84, 58, 18, '#9ec5d8'); blot(30, 30, 16, '#a9c98a'); blot(50, 74, 12, '#a9c98a'); blot(100, 20, 10, '#c9c2b0');
+      if (g.setLineDash) g.setLineDash([4, 3]); g.strokeStyle = '#8a5a34'; g.lineWidth = 2; if (g.beginPath) { g.beginPath(); g.moveTo(10, 80); g.lineTo(40, 60); g.lineTo(60, 40); g.lineTo(96, 24); g.stroke(); }
+      g.strokeStyle = 'rgba(120,90,50,.35)'; g.lineWidth = 1; if (g.setLineDash) g.setLineDash([]); for (let x = 21; x < 128; x += 21) { g.beginPath && g.beginPath(); g.moveTo && g.moveTo(x, 0); g.lineTo && g.lineTo(x, 96); g.stroke && g.stroke(); } } }
+  _paperTex = c ? new THREE.CanvasTexture(c) : new THREE.Texture(); return _paperTex;
+}
 let _haloTex = null;
 function haloTex() {
   if (_haloTex) return _haloTex; const c = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (c) { c.width = c.height = 64; const g = c.getContext('2d'); if (g && g.createRadialGradient) { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,230,170,1)'); gr.addColorStop(.35, 'rgba(255,190,110,.45)'); gr.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); } }
@@ -2038,8 +2057,9 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets'); if (P.paperMap) opts.push('map'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
   P.yawnK = 0; P.thinkK = 0;
+  if (P.paperMap && P.act !== 'map') P.paperMap.visible = false;
   if (P.act) {
     P.actP += dt / P.actLen; if (P.actP >= 1 || busyHands) { P.act = null; }
     else { const k = Math.min(1, Math.sin(Math.PI * P.actP) * 1.7) * idle, L0 = P.arms[0], R1 = P.arms[1], e0 = L0.userData.elbow, e1 = R1.userData.elbow;
@@ -2073,6 +2093,10 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
         [[R1, e1, 1], [L0, e0, -1]].forEach(([A, E, sg]) => { A.rotation.x += (-1.2 - A.rotation.x) * kk; A.rotation.z += (sg * .08 - A.rotation.z) * kk; E.rotation.x += (-.22 + Math.sin(t * 9 + sg) * .1 - E.rotation.x) * kk;
           const fs = E.userData.fingers; if (fs) fs.forEach((f, j) => { f.rotation.x += (.6 + Math.sin(t * 14 + j + sg) * .3 - f.rotation.x) * kk; }); });
         P.head.rotation.x -= .05 * kk; }
+      // checking the paper map: it comes out and unfolds between both hands held at chest height, the head
+      // tips down to read it with the eyes moving over it, then it folds away again
+      else if (P.act === 'map') { R1.rotation.x -= .2 * k; R1.rotation.z -= .4 * k; e1.rotation.x -= 1.25 * k; L0.rotation.x -= .2 * k; L0.rotation.z += .4 * k; e0.rotation.x -= 1.25 * k;
+        P.head.rotation.x += .38 * k; P.head.rotation.y += Math.sin(t * 1.3) * .08 * k; P.paperMap.visible = k > .2; P.paperMap.scale.set(Math.max(.05, (k - .2) / .8), 1, 1); }
       else if (P.act === 'cross') { L0.rotation.x -= .45 * k; L0.rotation.z += .32 * k; e0.rotation.x -= 1.75 * k; R1.rotation.x -= .55 * k; R1.rotation.z -= .32 * k; e1.rotation.x -= 1.75 * k; }
     } }
   if (P.mouth) {
