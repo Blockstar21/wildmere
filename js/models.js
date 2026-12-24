@@ -2077,7 +2077,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     lk.rotation.x = b0.x - a * .22 + Math.sin(w * 2 + i * .4) * .07 * a + Math.sin(t * 1.4 + i) * .02;
     lk.rotation.z = b0.z + Math.max(-.3, Math.min(.3, P.hairSwing)) + Math.sin(w + i) * .04 * a; });
   if (P.bunG) { P.bunG.position.y = .22 + Math.abs(Math.sin(w)) * .008 * a; P.bunG.rotation.z = Math.max(-.2, Math.min(.2, P.hairSwing)) * .6; }
-  if (P.bagG) { P.bagG.rotation.x = -Math.abs(Math.sin(w)) * .14 * a - a * .05; P.bagG.position.y = .6 + Math.abs(Math.cos(w)) * .012 * a; }
+  if (P.bagG) { P.bagG.rotation.z = 0; P.bagG.rotation.x = -Math.abs(Math.sin(w)) * .14 * a - a * .05; P.bagG.position.y = .6 + Math.abs(Math.cos(w)) * .012 * a; }
   if (P.coatM) { P.coatM.scale.set(1 + a * .03, 1, .78 * (1 + a * .07)); P.coatM.rotation.z = Math.sin(w) * .035 * a; }
   if (P.skirtM) { P.skirtM.scale.set(1 + a * .04, 1, .8 * (1 + a * .05)); P.skirtM.rotation.z = Math.sin(w) * .05 * a; }
   if (P.cape) P.cape.rotation.x = a * .32 + Math.sin(t * (2.2 + a * 5) + ph) * (.025 + a * .05);
@@ -2141,7 +2141,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets'); if (P.paperMap) opts.push('map'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets'); if (P.paperMap) opts.push('map'); if (P.bagG) opts.push('bag'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'bag' ? 2.6 : P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
   P.yawnK = 0; P.thinkK = 0;
   if (P.paperMap && P.act !== 'map') P.paperMap.visible = false;
   if (P.act) {
@@ -2188,6 +2188,10 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
         P.hips.rotation.y += -.4 * wind + .35 * fw; P.hips.position.y -= .06 * Math.max(wind, fw); P.legs.forEach(lg => { lg.userData.knee.rotation.x += .22 * Math.max(wind, fw); });
         L0.rotation.z -= .3 * wind; L0.rotation.x -= .25 * Math.max(wind, fw); P.head.rotation.y += .2 * wind;
         if (!P.skipDone && p >= .52) { P.skipDone = true; P.skipRelease = true; } if (p < .1) P.skipDone = false; }
+      // checking the backpack: one hand reaches round behind to pat and rummage in the pack while the head turns
+      // to look over the shoulder at it, the pack bumping as it is felt for
+      else if (P.act === 'bag') { R1.rotation.x += (1.45 - R1.rotation.x) * k; R1.rotation.z += (-.4 - R1.rotation.z) * k; e1.rotation.x += (-1.6 + Math.sin(t * 10) * .12 - e1.rotation.x) * k; P.head.rotation.y += .7 * k; P.head.rotation.x += .1 * k; P.hips.rotation.y += .15 * k;
+        if (P.bagG) P.bagG.rotation.z = Math.sin(t * 10) * .04 * k; }
       else if (P.act === 'cross') { L0.rotation.x -= .45 * k; L0.rotation.z += .32 * k; e0.rotation.x -= 1.75 * k; R1.rotation.x -= .55 * k; R1.rotation.z -= .32 * k; e1.rotation.x -= 1.75 * k; }
     } }
   if (P.mouth) {
