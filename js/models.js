@@ -1619,14 +1619,24 @@ function hairMat(color) {
       float strand = hn(vec2(ha * 34.0 + hn(vHP.xy * 6.0) * 3.0, vHP.y * 2.0)) * .6 + hn(vec2(ha * 90.0, vHP.y * 5.0)) * .4;
       float hUp = inverseTransformDirection(normal, viewMatrix).y;
       diffuseColor.rgb *= (.74 + strand * .38) * mix(.62, 1.06, smoothstep(-.7, .5, hUp));
+      // sun-lightened streaks through the top layer, warmer and lighter than the rest
+      float hStreak = smoothstep(.6, .85, hn(vec2(ha * 11.0 + hn(vHP.xz * 4.0) * 2.0, vHP.y * .9))) * smoothstep(-.25, .55, hUp);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.28, 1.16, 1.0) + vec3(.035, .028, .015), hStreak * .55);
       float sheen = exp(-pow((hUp - .5) / .16, 2.0)) * (.55 + strand * .6);
+      float sheen2 = exp(-pow((hUp - .22) / .11, 2.0)) * (.4 + strand * .5);
       #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
       totalEmissiveRadiance += diffuseColor.rgb * sheen * .32 + vec3(1.0, .96, .9) * sheen * .05;
+      totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * sheen2 * .55;
       float hRim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
       totalEmissiveRadiance += vec3(1.0, 0.94, 0.82) * hRim * .18;
+      // backlit: with the sun behind, light shines through the thin hair at the edges in a warm halo
+      #if NUM_DIR_LIGHTS > 0
+      { float hb = pow(clamp(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.0, 1.0), 4.0);
+        totalEmissiveRadiance += (diffuseColor.rgb * .6 + vec3(.35, .25, .12)) * hb * (.25 + hRim * 1.3) * directionalLights[0].color; }
+      #endif
       #include <lights_fragment_begin>`);
   };
-  m.customProgramCacheKey = () => 'hair1'; m.userData.hair = true; m.userData.rim = true;
+  m.customProgramCacheKey = () => 'hair2'; m.userData.hair = true; m.userData.rim = true;
   _hairCache.set(color, m); return m;
 }
 // iris: radial streaks, a darker limbal ring at the edge and a lighter collarette near the pupil
