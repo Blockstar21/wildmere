@@ -853,7 +853,15 @@ B.boar = (c, R) => {
   const head = new THREE.Group(); head.position.set(0, .82, .7); body.add(head); R.head = head;
   blob(c.a, .38, .34, .36, 0, 0, 0, head, { rough: .85 });
   blob('#c9b9a0', .2, .15, .14, 0, -.08, .32, head);
-  blob('#3a2a28', .04, .035, .03, -.07, -.06, .45, head); blob('#3a2a28', .04, .035, .03, .07, -.06, .45, head);
+  // a proper boar snout: a flat, oval disc of moist pebbled leather with a soft rolled rim, two deep oval
+  // nostrils set into its face, and a little groove between them
+  { const pr = [[0, .02], [.07, .018], [.105, .008], [.122, -.012], [.128, -.04], [.12, -.075]].map(q => new THREE.Vector2(q[0], q[1]));
+    const dg = new THREE.LatheGeometry(pr, 24); dg.rotateX(Math.PI / 2);
+    const sm = M('#b9a48c', { rough: .25, nose: 1 }); sm.userData.nose = true;
+    const disc = new THREE.Mesh(dg, sm); disc.scale.set(1, .78, 1); disc.position.set(0, -.075, .455); disc.castShadow = false; head.add(disc);
+    for (const sx of [-1, 1]) { const nh = blob('#1e1312', .03, .038, .02, sx * .052, -.075, .468, head, { noShadow: true, lo: true, rough: .5 }); nh.rotation.z = sx * .35;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(.034, .007, 5, 14), M('#8a7660', { rough: .5 })); rim.scale.set(.9, 1.15, .6); rim.rotation.z = sx * .35; rim.position.set(sx * .052, -.075, .472); rim.castShadow = false; head.add(rim); }
+    const gv = blob('#7d6a56', .006, .04, .006, 0, -.077, .476, head, { noShadow: true, tiny: true }); }
   R.eyes = [eye(head, -.17, .1, .26, .07, '#7a2a1a', -.4), eye(head, .17, .1, .26, .07, '#7a2a1a', .4)];
   // curved ivory tusks, thick at the root with growth rings, sharp at the tip
   for (const s of [-1, 1]) {
