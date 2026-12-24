@@ -114,6 +114,19 @@ function legs4(parent, col, paw, w, z, y, r, len, out) {
   return L;
 }
 
+// paw soles for the fox and ferret shapes: a lobed heel pad and a bean under each toe, leathery and a little
+// glossy (dark under dark paws, pink under pale ones), with small curved claws peeking out of the fur at the toe tips
+function pawPads(legs, paw, r, len) {
+  const pc = new THREE.Color(paw), lum = pc.r * .3 + pc.g * .59 + pc.b * .11, pad = lum > .5 ? '#d4979a' : new THREE.Color('#2b1d1d').lerp(pc, .15).getStyle();
+  const claw = lum > .5 ? '#cfc3b0' : '#e6dccb', po = { noShadow: true, tiny: true, rough: .38 };
+  for (const g of legs) {
+    blob(pad, r * .42, r * .1, r * .38, 0, -len - r * 1.31, r * .12, g, po);
+    for (const sx of [-1, 1]) blob(pad, r * .26, r * .09, r * .3, sx * r * .32, -len - r * 1.29, r * .36, g, po);
+    for (let k = -1; k <= 1; k++) { blob(pad, r * .2, r * .07, r * .22, k * r * .62, -len - r * 1.07, r * 1.6, g, po);
+      const cl = new THREE.Mesh(new THREE.ConeGeometry(r * .075, r * .34, 5), M(claw, { rough: .3 })); cl.castShadow = false; cl.rotation.x = Math.PI / 2 + .55; cl.position.set(k * r * .62, -len - r * .86, r * 1.98); g.add(cl); }
+  }
+}
+
 // ---------- creature builders -------------------------------------------------
 const B = {};
 B.fox = (c, R) => {
@@ -133,7 +146,7 @@ B.fox = (c, R) => {
     cone(c.c, .045, .1, 0, .3, 0, e, { emissive: c.c, ei: .8 });
     R.ears.push(e);
   }
-  R.legs = legs4(body, c.a, '#5a3523', .2, .32, .42, .07, .26);
+  R.legs = legs4(body, c.a, '#5a3523', .2, .32, .42, .07, .26); pawPads(R.legs, '#5a3523', .07, .26);
   // dark socks on the lower legs
   for (const l of R.legs) { const sk = cap('#4a2c1e', .074, .12, 0, -.2, 0, l); sk.castShadow = false; }
   // big bushy tail, fullest in the middle, turning to the tip colour, with a living flame on the end
@@ -755,7 +768,7 @@ B.ferret = (c, R) => {
     const tip = new THREE.Mesh(new THREE.ConeGeometry(r, h * .4, 6), iceM); tip.position.y = h * .9; g.add(tip); return g; };
   [[-.1, .24, -.1, -.5, .35, .16], [-.035, .27, -.12, -.6, .1, .22], [.035, .27, -.12, -.6, -.1, .2], [.1, .24, -.1, -.5, -.35, .15]].forEach(([x, y, z, rx, rz, h]) => crystal(head, x, y, z, rx, rz, h, .028));
   for (let k = 0; k < 3; k++) crystal(body, (k - 1) * .03, .74 - k * .02, .25 - k * .22, -.4, (k - 1) * .3, .14 - k * .02, .022);
-  R.legs = legs4(body, c.a, c.c, .17, .4, .34, .07, .16);
+  R.legs = legs4(body, c.a, c.c, .17, .4, .34, .07, .16); pawPads(R.legs, c.c, .07, .16);
   // long fluffy tail, frosted white toward the tip
   const tail = new THREE.Group(); tail.position.set(0, .55, -.62); body.add(tail); R.tail = tail;
   const tcv = new THREE.CatmullRomCurve3([V3w(0, 0, 0), V3w(0, .1, -.3), V3w(0, .3, -.5), V3w(0, .55, -.48)]);
