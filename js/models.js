@@ -2001,6 +2001,11 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.hips.rotation.z = -shift * .025 * idle;
   P.hips.rotation.x = .14 * run;
   P.hips.rotation.y = sw * (.08 + .06 * run) * a;
+  // leaning into turns: moving round a bend the whole body banks in toward the turn, more when running, with
+  // the head held a little more level than the body
+  { const yaw = P.root.rotation.y, py = P.prevYaw ?? yaw; let dy = yaw - py; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.prevYaw = yaw;
+    const want = Math.max(-.22, Math.min(.22, -(dy / Math.max(dt, 1e-3)) * a * (.05 + .07 * run)));
+    P.bank = (P.bank || 0) + (want - (P.bank || 0)) * Math.min(1, dt * 6); if (P.body) P.body.rotation.z = P.bank; }
   if (idle > .01) {
     P.legs[shift > 0 ? 1 : 0].userData.knee.rotation.x += Math.abs(shift) * .16 * idle;
     P.arms[0].rotation.x += Math.sin(t * 1.1 + ph) * .035 * idle; P.arms[1].rotation.x += Math.sin(t * 1.1 + ph + 1.3) * .035 * idle;
@@ -2030,7 +2035,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.lookY = (P.lookY || 0) + (want - (P.lookY || 0)) * Math.min(1, dt * 4);
   P.tilt = (P.tilt || 0) + (((extra.lookAt != null ? 0 : P.tiltTo) || 0) * idle - (P.tilt || 0)) * Math.min(1, dt * 3);
   P.head.rotation.y = -sw * .06 * a * (1 - run) - P.hips.rotation.y * run + (extra.look || 0) + P.lookY;
-  P.head.rotation.z = P.tilt;
+  P.head.rotation.z = P.tilt - (P.bank || 0) * .5;
   P.head.rotation.x = extra.lookAt != null ? -.05 : Math.sin(t * .6 + ph) * .03 * idle;
   // a small greeting nod
   // wiping the brow: having stopped after a hard run in the warm daytime, the back of the hand sweeps across the
