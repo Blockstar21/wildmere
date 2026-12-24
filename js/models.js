@@ -1104,7 +1104,17 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   }
   if (!R.slide) { const br = 1 + Math.sin(t * 2.4) * .018; b.scale.set(1 / Math.sqrt(br), br, 1 / Math.sqrt(br)); }
   R.legs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(t * k + (i % 2 === (i < 2 ? 0 : 1) ? 0 : Math.PI)) * .6 : 0; });
-  R.ears.forEach((e, i) => { e.rotation.x = Math.sin(t * 2.3 + i) * .08 + (Math.sin(t * .37 + i * 3) > .95 ? .3 : 0) + .22 * (R.watchK || 0); });
+  // ears: each one flicks on its own now and then (a quick twitch back and a little sideways shiver), and
+  // both swivel round to follow footsteps or a voice close by, easing back to the front when it goes quiet
+  if (!R.earFl) R.earFl = R.ears.map(() => ({ t: 1 + Math.random() * 5, k: 0 }));
+  let swT = 0; if (R.listen && !(R.napK > .3)) { const dx = R.listen.x - R.root.position.x, dz = R.listen.z - R.root.position.z;
+    let ang = Math.atan2(dx, dz) - R.root.rotation.y; ang = Math.atan2(Math.sin(ang), Math.cos(ang)); swT = Math.max(-1, Math.min(1, ang / 1.6)) * (Math.abs(ang) > 2.6 ? .5 : 1); }
+  R.earSw = (R.earSw || 0) + (swT - (R.earSw || 0)) * Math.min(1, dt * 5);
+  R.ears.forEach((e, i) => { const fl = R.earFl[i]; fl.t -= dt; if (fl.t < 0 && !(R.napK > .5)) { fl.t = 2 + Math.random() * 6; fl.k = 1; } fl.k = Math.max(0, fl.k - dt * 4.5);
+    const fk = Math.sin(fl.k * Math.PI);
+    e.rotation.x = Math.sin(t * 2.3 + i) * .08 + .45 * fk + .22 * (R.watchK || 0);
+    if (e.userData.y0 === undefined) e.userData.y0 = e.rotation.y;
+    e.rotation.y = e.userData.y0 + R.earSw * .55 + Math.sin(fl.k * Math.PI * 4) * .12 * fl.k; });
   R.tailPh = (R.tailPh || 0) + dt * (moving ? 9 : 2.6 + 9 * (R.watchK || 0));
   if (R.tail) { R.tail.rotation.y = Math.sin(R.tailPh) * (.35 + .15 * (R.watchK || 0)); R.tail.rotation.x = Math.sin(t * 1.7) * .08; }
   R.wings.forEach((w, i) => { const s = i ? 1 : -1; w.rotation.z = s * (R.fly ? Math.sin(t * 9) * .55 : (moving ? Math.sin(t * 14) * .4 : Math.sin(t * 2) * .05)); });

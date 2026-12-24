@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 96;
+export const UPDATE = 97;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -831,6 +831,7 @@ function footFx(pos, heading, run, patch) {
 
 // ---------- main loop ----------------------------------------------------------------------------------------------------------
 const clock = new THREE.Clock();
+let actualSpeedNow = 0;
 let lastArea = '', hudT = 0, stepT = 0, titleT = 0, spotCheckT = 0;
 const tmpV = V();
 
@@ -897,6 +898,7 @@ function updateWorld(dt) {
   P.pos.y = height(P.pos.x, P.pos.z);
   const moved = Math.hypot(P.pos.x - before.x, P.pos.z - before.z);
   const actualSpeed = moved / Math.max(dt, 1e-4);
+  actualSpeedNow = actualSpeed;
   player.root.position.copy(P.pos); player.root.rotation.y = P.heading;
   // body lean: tip forward when speeding up or running, back a touch when stopping, and bank into turns
   const sp01 = Math.min(1, actualSpeed / 7.8);
@@ -1023,6 +1025,7 @@ function updateFollower(dt) {
     if (shaking && fw.wet > .04 && Math.random() < dt * 40) { const sz = (SPECIES[follower.sp] || {}).size || 1, a = Math.random() * Math.PI * 2, r = .3 * sz;
       stage.fx.spawn({ pos: follower.pos.clone().add(V(Math.cos(a) * r, (.35 + Math.random() * .3) * sz, Math.sin(a) * r)), vel: V(Math.cos(a) * (2 + Math.random() * 2), .8 + Math.random() * 1.6, Math.sin(a) * (2 + Math.random() * 2)), life: .55, size: .045, color: '#d8f4ff', grav: -9 }); }
   }
+  follower.rig.listen = actualSpeedNow > .5 || (follower.watching && state !== 'walk') ? { x: P.pos.x, z: P.pos.z } : null;
   animateCreature(follower.rig, dt, state, sp);
 }
 function updateNpcs(dt) {
@@ -1057,6 +1060,7 @@ function updateNpcs(dt) {
       if (d < .2) { a.target = null; a.wait = Math.random() < .25 ? 25 + Math.random() * 25 : 1.5 + Math.random() * 4; } else { dir.normalize(); a.pos.addScaledVector(dir, 1.4 * dt); a.heading = Math.atan2(dir.x, dir.z); st = 'walk'; }
     }
     a.pos.y = height(a.pos.x, a.pos.z); a.c.root.position.copy(a.pos); a.c.root.rotation.y = a.heading;
+    a.c.listen = dA < 12 && (actualSpeedNow > .5 || dA < 4) ? { x: P.pos.x, z: P.pos.z } : null;
     animateCreature(a.c, dt, st, .3);
   }
 }
