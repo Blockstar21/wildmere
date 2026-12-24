@@ -1522,6 +1522,7 @@ export function buildPerson(look) {
   const P = { root, t: Math.random() * 5, blinkT: 2, walk: 0 };
   P.skinC = new THREE.Color(L.skin);
   P.noTuck = !!L.beard;
+  P.hasHat = !!L.hat;
   const sc = L.kid ? .78 : 1;
   const body = new THREE.Group(); body.scale.setScalar(sc); root.add(body); P.body = body;
   const hips = new THREE.Group(); hips.position.y = .92; body.add(hips); P.hips = hips;
@@ -1979,7 +1980,15 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.head.rotation.z = P.tilt;
   P.head.rotation.x = extra.lookAt != null ? -.05 : Math.sin(t * .6 + ph) * .03 * idle;
   // a small greeting nod
+  // a greeting nod from someone in a hat comes with a tip of the brim: the hand rises, pinches the brim and
+  // dips it with the nod, then drops back (the free hand if the other holds a lantern or a cane)
+  if (P.hasHat && P.nodT > .6 && !(P.tipT > 0) && extra.throw == null && !extra.talk) P.tipT = 1.15;
   if (P.nodT > 0) { P.nodT -= dt; const nk = 1 - Math.max(0, P.nodT) / .65; P.head.rotation.x += Math.sin(nk * Math.PI) * .2; }
+  if (P.tipT > 0) { P.tipT -= dt; const tp = 1 - Math.max(0, P.tipT) / 1.15, k = Math.min(1, Math.sin(Math.PI * tp) * 1.8), ci = P.lantern && P.lantern.visible ? 0 : 1;
+    if (!(ci === 0 && P.cane)) { const arm = P.arms[ci], el = arm.userData.elbow, sg = ci ? 1 : -1, dip = Math.max(0, Math.sin((tp - .3) / .4 * Math.PI)) * (tp > .3 && tp < .7 ? 1 : 0);
+      arm.rotation.x += (-2.45 + .15 * dip - arm.rotation.x) * k; arm.rotation.z += (sg * .32 - arm.rotation.z) * k; el.rotation.x += (-2.05 - .12 * dip - el.rotation.x) * k;
+      const fs = el.userData.fingers; if (fs) fs.forEach((f, j) => { f.rotation.x += ((j < 2 ? .9 : .5) - f.rotation.x) * k; });
+      if (P.hatG) P.hatG.rotation.x = .12 * dip * k; } }
   // now and then, standing still: a stretch, rubbing the neck, shading the eyes to look far off,
   // a glance at the watch, or folding the arms for a while
   // shivering in the cold on Rimecrest: arms hugged tight and rubbing, shoulders hunched, a fine tremble
