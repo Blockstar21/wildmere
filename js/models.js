@@ -1339,6 +1339,11 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
     const want = Math.max(-lim, Math.min(lim, -(dy / Math.max(dt, 1e-3)) * mv * (R.fly ? .2 : .08) * (.5 + speed)));
     R.bank = (R.bank || 0) + (want - (R.bank || 0)) * Math.min(1, dt * 5);
     if (Math.abs(R.bank) > .002) { b.rotation.z += R.bank; if (R.head) R.head.rotation.z -= R.bank * .4; if (R.fly) R.wings.forEach((w, i) => { w.rotation.z += (i ? 1 : -1) * R.bank * .6; }); } }
+  // pulling up and setting off: stopping short from a run the Wildkin plants its front paws and dips forward
+  // with the rear lifting, setting off it sinks back on its haunches to push, then settles level
+  if (!R.fly && !R.slide) { const sp = state === 'walk' ? speed : 0, acc = (sp - (R.prevSp ?? sp)) / Math.max(dt, 1e-3); R.prevSp = sp;
+    const want = Math.max(-.14, Math.min(.18, -acc * .1)); R.accV = (R.accV || 0) + ((want - (R.accLean || 0)) * 60 - (R.accV || 0) * 9) * Math.min(.05, dt);
+    R.accLean = (R.accLean || 0) + R.accV * Math.min(.05, dt); if (Math.abs(R.accLean) > .002) { b.rotation.x += R.accLean; if (R.head) R.head.rotation.x -= R.accLean * .5; if (R.tail) R.tail.rotation.x -= R.accLean * .8; } }
   // eyeshine: after dark the pupils catch the light with a soft glow, green-gold for foxes and ferrets, amber for others
   if (Math.abs(_night - (R._shineN ?? -1)) > .02 || (R._shineN === undefined)) { R._shineN = _night; const k = Math.max(0, (_night - .35) / .65);
     if (!R._shineC) R._shineC = new THREE.Color(SHINE[(SPECIES[R.sp] || {}).shape] || '#ffd36a');
