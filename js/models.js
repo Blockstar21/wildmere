@@ -1512,6 +1512,7 @@ export function buildPerson(look) {
   const root = new THREE.Group();
   const P = { root, t: Math.random() * 5, blinkT: 2, walk: 0 };
   P.skinC = new THREE.Color(L.skin);
+  P.noTuck = !!L.beard;
   const sc = L.kid ? .78 : 1;
   const body = new THREE.Group(); body.scale.setScalar(sc); root.add(body); P.body = body;
   const hips = new THREE.Group(); hips.position.y = .92; body.add(hips); P.hips = hips;
@@ -1981,7 +1982,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
   P.yawnK = 0; P.thinkK = 0;
   if (P.act) {
     P.actP += dt / P.actLen; if (P.actP >= 1 || busyHands) { P.act = null; }
@@ -1993,6 +1994,12 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       else if (P.act === 'chin') { R1.rotation.x -= 1.45 * k; R1.rotation.z += .12 * k; e1.rotation.x -= 2.25 * k; L0.rotation.x -= .5 * k; L0.rotation.z += .3 * k; e0.rotation.x -= 1.6 * k; P.head.rotation.z += .1 * k; P.head.rotation.x += .04 * k; P.head.rotation.y -= .12 * k; P.thinkK = k; }
       else if (P.act === 'scratch') { R1.rotation.x -= 2.65 * k; R1.rotation.z += .45 * k; e1.rotation.x -= (1.95 + Math.sin(t * 15) * .14) * k; P.head.rotation.z -= .12 * k; P.head.rotation.x += .08 * k; }
       else if (P.act === 'yawn') { R1.rotation.x -= 1.4 * k; R1.rotation.z += .08 * k; e1.rotation.x -= 2.2 * k; P.head.rotation.x -= .16 * k; P.yawnK = k; if (P.torso) P.torso.scale.y *= 1 + .02 * k; }
+      // tucking the hair back: the hand comes up beside the face, the fingers sweep the side locks back behind
+      // the ear with a small head tilt the other way, and the hair settles where it was pushed
+      else if (P.act === 'tuck') { const sw = THREE.MathUtils.smoothstep(P.actP, .25, .6);
+        R1.rotation.x -= 2.2 * k; R1.rotation.z += (.55 - .2 * sw) * k; e1.rotation.x -= (2.3 - .25 * sw) * k; P.head.rotation.z -= .1 * k; P.head.rotation.y += .1 * k;
+        const fs = e1.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x = .25 * k + f.rotation.x * (1 - k); });
+        P.locks.forEach(lk => { if (lk.position.x > .02) { lk.rotation.x -= .35 * sw * k; lk.rotation.z += .45 * sw * k; } }); }
       else if (P.act === 'cross') { L0.rotation.x -= .45 * k; L0.rotation.z += .32 * k; e0.rotation.x -= 1.75 * k; R1.rotation.x -= .55 * k; R1.rotation.z -= .32 * k; e1.rotation.x -= 1.75 * k; }
     } }
   if (P.mouth) {
