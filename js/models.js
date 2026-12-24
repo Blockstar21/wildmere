@@ -2094,15 +2094,20 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   if (P.clothU) { P.clothU.uT.value = P.t; const ca = .008 + Math.min(1, speed) * .03; P.clothU.uA.value += (ca - P.clothU.uA.value) * Math.min(1, dt * 4); }
   // soaked below the knee: wading at the lake shore darkens trouser legs, socks and shoes and gives them a wet
   // sheen; bare legs stay as they are; it dries back slowly once out of the water
-  const pw = Math.max(0, Math.min(1, P.wet || 0));
-  if (Math.abs(pw - (P._wetN ?? 0)) > .015 || (pw === 0 && P._wetN > 0)) { P._wetN = pw;
+  // dusty shoes: a long walk on dry trails and dirt leaves the shoes and sole edges coated in pale dust, matte
+  // and lighter; wading at the shore washes it off, and wet shoes stay clean
+  const pw = Math.max(0, Math.min(1, P.wet || 0)), pd = Math.max(0, Math.min(1, P.dust || 0));
+  if (Math.abs(pw - (P._wetN ?? 0)) > .015 || Math.abs(pd - (P._dustN ?? 0)) > .015 || (pw === 0 && P._wetN > 0) || (pd === 0 && P._dustN > 0)) { P._wetN = pw; P._dustN = pd;
     if (!P._wetMats) { P._wetMats = []; const cache = new Map();
       P.legs.forEach(lg => { const kn = lg.userData.knee; if (kn) kn.traverse(o => { if (!o.isMesh || o.userData.isShadow) return; const m = o.material;
         if (!m || m.transparent || !m.color || m.roughness === undefined) return;
         if (Math.abs(m.color.r - P.skinC.r) + Math.abs(m.color.g - P.skinC.g) + Math.abs(m.color.b - P.skinC.b) < .03) return;
-        let c = cache.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; cache.set(m, c); P._wetMats.push({ m: c, c: m.color.clone(), r: m.roughness }); }
+        let shoe = false; for (let q = o; q && q !== kn; q = q.parent) if (q === lg.userData.ankle) shoe = true;
+        const ck = m.uuid + (shoe ? 's' : ''); let c = cache.get(ck); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; cache.set(ck, c); P._wetMats.push({ m: c, c: m.color.clone(), r: m.roughness, shoe }); }
         o.material = c; }); }); }
-    for (const w of P._wetMats) { w.m.color.copy(w.c).multiplyScalar(1 - .32 * pw); w.m.roughness = w.r * (1 - .5 * pw); } }
+    const dk = pd * (1 - pw); if (!P._dustC) P._dustC = new THREE.Color('#bba98a');
+    for (const w of P._wetMats) { w.m.color.copy(w.c).multiplyScalar(1 - .32 * pw); w.m.roughness = w.r * (1 - .5 * pw);
+      if (dk > 0) { const a = (w.shoe ? .42 : .12) * dk; w.m.color.lerp(P._dustC, a); w.m.roughness += (1 - w.m.roughness) * a; } } }
   if (P.fly) { const fm = P.fly.material.userData; fm.uT.value = P.t; fm.uA.value += ((.004 + Math.min(1, speed) * .011) - fm.uA.value) * Math.min(1, dt * 3); }
   P.walk += dt * (4 + speed * 7) * (speed > .02 ? 1 : 0);
   const w = P.walk, a = Math.min(1, speed * 1.4);

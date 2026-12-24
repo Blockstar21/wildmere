@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 139;
+export const UPDATE = 140;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -952,6 +952,8 @@ function updateWorld(dt) {
   // wading at the lake shore soaks your trouser legs and shoes; out of the water they drip for a while and dry slowly
   const pLake = Math.hypot(P.pos.x - LAKE.x, P.pos.z - LAKE.z), inWater = pLake < LAKE.r + 1.6;
   player.wet = inWater ? Math.min(1, (player.wet || 0) + dt * .6) : Math.max(0, (player.wet || 0) - dt * .016);
+  { const snowy = Math.hypot(P.pos.x - 100, P.pos.z + 150) < 45, onGrass = !!world.patchAt(P.pos.x, P.pos.z);
+    player.dust = player.wet > .25 ? Math.max(0, (player.dust || 0) - dt * .5) : !snowy && !onGrass && !inWater ? Math.min(1, (player.dust || 0) + dt * .012 * Math.min(1, actualSpeedNow || 0)) : (player.dust || 0); }
   if (!inWater && player.wet > .2 && Math.random() < dt * 7 * player.wet) { const a = Math.random() * Math.PI * 2;
     stage.fx.spawn({ pos: P.pos.clone().add(V(Math.cos(a) * .12, .12 + Math.random() * .25, Math.sin(a) * .12)), vel: V(0, -.4, 0), life: .35, size: .025, color: '#d8f4ff', grav: -9 }); }
   { const ax = P.pos.x + Math.sin(P.heading) * 5, az = P.pos.z + Math.cos(P.heading) * 5; player.facingWater = pLake < LAKE.r + 4 && Math.hypot(ax - LAKE.x, az - LAKE.z) < LAKE.r - 1.5; }
