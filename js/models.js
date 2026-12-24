@@ -2008,7 +2008,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'pockets' ? 6 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
   P.yawnK = 0; P.thinkK = 0;
   if (P.act) {
     P.actP += dt / P.actLen; if (P.actP >= 1 || busyHands) { P.act = null; }
@@ -2026,6 +2026,12 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
         R1.rotation.x -= 2.2 * k; R1.rotation.z += (.55 - .2 * sw) * k; e1.rotation.x -= (2.3 - .25 * sw) * k; P.head.rotation.z -= .1 * k; P.head.rotation.y += .1 * k;
         const fs = e1.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x = .25 * k + f.rotation.x * (1 - k); });
         P.locks.forEach(lk => { if (lk.position.x > .02) { lk.rotation.x -= .35 * sw * k; lk.rotation.z += .45 * sw * k; } }); }
+      // hands in the pockets: both hands slide into the front pockets, elbows bent back a little and shoulders easy,
+      // with a relaxed lean onto one foot (only the free hand for someone holding a cane)
+      else if (P.act === 'pockets') { [[R1, e1, 1], [L0, e0, -1]].forEach(([A, E, sg], j) => { if (j === 1 && P.cane) return;
+          A.rotation.x += .25 * k; A.rotation.z -= sg * .1 * k; E.rotation.x -= .5 * k;
+          const fs = E.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x += (1.1 - f.rotation.x) * k; }); });
+        P.hips.position.x += .02 * k; P.hips.rotation.z -= .03 * k; P.head.rotation.z += .04 * k; }
       else if (P.act === 'cross') { L0.rotation.x -= .45 * k; L0.rotation.z += .32 * k; e0.rotation.x -= 1.75 * k; R1.rotation.x -= .55 * k; R1.rotation.z -= .32 * k; e1.rotation.x -= 1.75 * k; }
     } }
   if (P.mouth) {
