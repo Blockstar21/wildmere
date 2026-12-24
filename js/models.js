@@ -1148,14 +1148,19 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   // at a sound, a play-bow stretch, a quick scratch with a back foot, or a little loop in the air
   R.actT = (R.actT ?? (5 + Math.random() * 8)) - dt;
   if (!R.act && R.actT < 0) { R.actT = 8 + Math.random() * 9;
-    if (state === 'idle' && !R.mood && !(R.napK > .05) && !(R.pantK > .05)) { const o = ['sniff', 'yawn', 'perk'];
+    if (state === 'idle' && !R.mood && !(R.napK > .05) && !(R.pantK > .05)) { const o = ['sniff', 'yawn', 'perk', 'sneeze'];
       if (R.fly) o.push('loop', 'loop'); else { o.push('shake'); if (R.legs.length >= 4) o.push('bow', 'scratch'); else if (R.legs.length >= 2) o.push('bow'); }
-      R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { sniff: 2.4, yawn: 2.2, perk: 2.6, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6 }[R.act]; } }
+      R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { sniff: 2.4, yawn: 2.2, perk: 2.6, sneeze: 1.3, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6 }[R.act]; } }
   let actK = 0; if (!R.fly) b.rotation.z = 0; if (R.slide) b.rotation.x = 0;
   if (R.act) { R.actP += dt / R.actLen;
     if (R.actP >= 1 || state !== 'idle' || R.mood) R.act = null;
     else { actK = Math.min(1, Math.sin(Math.PI * R.actP) * 1.8); const a = R.act, h = R.head;
-      if (a === 'sniff') { if (h) { h.rotation.x += .5 * actK; h.rotation.y += Math.sin(t * 6) * .12 * actK; } if (!R.fly) b.rotation.x += .1 * actK; if (R.nose) R.nose.scale.y *= 1 - Math.max(0, Math.sin(t * 40)) * .12 * actK; }
+      // a sneeze: the head tips up with the eyes squeezing and the mouth parting as it builds, then snaps
+      // down with a jolt through the body and the ears flicking back, and a little shake of the head after
+      if (a === 'sneeze') { const p = R.actP, up = THREE.MathUtils.smoothstep(p, .05, .55) * (p < .6 ? 1 : 0), sn = p >= .55 && p < .8 ? Math.sin((p - .55) / .25 * Math.PI) : 0, after = p >= .8 ? Math.sin((p - .8) / .2 * Math.PI) : 0;
+        if (h) { h.rotation.x += -.38 * up + .6 * sn; h.rotation.z += Math.sin(t * 30) * .12 * after; } b.rotation.x += .14 * sn; b.position.y -= .035 * sn;
+        R.ears.forEach(e => { e.rotation.x -= .4 * sn; }); R.sneezeM = 1.2 * up + .6 * sn; R.sneezeEye = Math.max(.5 * up, .95 * sn, .3 * after); }
+      else if (a === 'sniff') { if (h) { h.rotation.x += .5 * actK; h.rotation.y += Math.sin(t * 6) * .12 * actK; } if (!R.fly) b.rotation.x += .1 * actK; if (R.nose) R.nose.scale.y *= 1 - Math.max(0, Math.sin(t * 40)) * .12 * actK; }
       else if (a === 'yawn') { if (h) h.rotation.x -= .38 * actK; if (R.mouth) { R.mouth.scale.y = 1 + 3 * actK; R.mouth.scale.x = 1 - .2 * actK; } }
       else if (a === 'perk') { if (h) { h.rotation.y = (R.perkY ?? (R.perkY = (Math.random() < .5 ? -1 : 1) * .7)) * actK + h.rotation.y * (1 - actK); h.rotation.x -= .12 * actK; } R.ears.forEach(e => { e.rotation.x = -.2 * actK; }); if (R.tail) R.tail.rotation.y *= 1 - actK; }
       else if (a === 'shake') { const sh = Math.sin(t * 34) * actK; b.rotation.z = sh * .16; if (h) h.rotation.z += sh * .25; R.ears.forEach((e, i) => { e.rotation.z = (e.userData.z0 ?? (e.userData.z0 = e.rotation.z)) + sh * .35 * (i ? 1 : -1); }); if (R.tail) R.tail.rotation.y += sh * .5; }
@@ -1193,6 +1198,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (md === 'hurt') { ey = .12; ex = 1.15; } else if (md === 'fierce') ey = Math.min(open, .6); else if (state === 'happy') ey = Math.min(open, .3);
   else if (R.act === 'yawn') ey = Math.min(open, 1 - .85 * actK); else if (R.act === 'perk') ey = Math.min(open * 1.15, 1 + .15 * actK);
   R.eyes.forEach(e => { e.scale.y = ey; e.scale.x = ex; });
+  if (R.sneezeEye > .01) R.eyes.forEach(e => { e.scale.y *= 1 - R.sneezeEye; }); R.sneezeEye = 0;
   // body language: fierce pins the ears back, drops into a forward crouch with the tail raised and lashing;
   // hurt flattens and droops the ears, tucks the tail and flinches back with a shiver; happy pricks the ears up and wags fast
   const bt = { f: md === 'fierce' ? 1 : 0, h: md === 'hurt' ? 1 : 0, j: state === 'happy' ? 1 : 0 };
@@ -1224,6 +1230,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.brows) R.brows.forEach(bw => { const on = md === 'fierce' || md === 'hurt'; bw.visible = on; if (on) { bw.rotation.z = bw.userData.side * (md === 'fierce' ? -.5 : .45); bw.scale.setScalar(.6 + .4 * mk); } });
   if (R.head && md === 'hurt') R.head.rotation.x -= .3 * mk;
   if (R.mouth && !(R.act === 'yawn' && !md)) { R.mouth.scale.y = md === 'hurt' ? 2.6 : md === 'fierce' ? .55 : state === 'happy' ? 2.2 : 1 + Math.max(0, Math.sin(t * 1.3)) * .25; R.mouth.scale.x = md === 'hurt' ? .75 : md === 'fierce' ? 1.2 : 1; }
+  if (R.sneezeM > .01 && R.mouth) R.mouth.scale.y *= 1 + R.sneezeM; R.sneezeM = 0;
   // naps: a Wildkin left resting for a while lies down (four-legged ones in a sphinx pose, two-legged ones sit,
   // flyers land), tucks its tail, lowers its head and ears, closes its eyes and breathes slow; little z's drift up
   if (R.canNap) {
