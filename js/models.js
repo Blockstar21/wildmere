@@ -1338,6 +1338,12 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
       else if (A.kind === 'gust') { const ph = (t * .5 + o) % 1, a = t * 3.2 + i * 1.26; const r = A.rad + .2 + Math.sin(i) * .08; m.position.set(Math.cos(a) * r, A.bot + (A.top - A.bot) * (.2 + ph * .8), Math.sin(a) * r); m.rotation.set(0, -a, 0); m.scale.set(.006, .006, .07).multiplyScalar(Math.sin(Math.PI * ph) * sl); }
     });
   }
+  // nose to the ground: ambling along slowly, a four-legged Wildkin now and then drops its nose to follow a scent,
+  // head sweeping side to side and ears forward, then lifts it again
+  if (R.legs.length >= 4 && !R.fly && !R.slide && !R.mood) { const slow = state === 'walk' && speed < .55 ? 1 : 0;
+    R.trackT = (R.trackT ?? 3 + Math.random() * 4) - dt * slow; if (R.trackT < 0 && slow) { R.trackT = 4 + Math.random() * 6; R.trackP = 0; }
+    if (R.trackP !== undefined && R.trackP < 1) { R.trackP += dt / 2.2; const tk = Math.min(1, Math.sin(Math.min(1, R.trackP) * Math.PI) * 2) * slow;
+      if (R.head && tk > .01) { R.head.rotation.x += .55 * tk; R.head.rotation.y += Math.sin(t * 5) * .25 * tk; } b.rotation.x += .06 * tk; if (R.tail) R.tail.rotation.x -= .15 * tk; } }
   // banking into turns: walking or flying round a bend the body tilts in toward the turn, flyers much more,
   // with the wings dipping on the inside, and the head stays a little more upright
   { const yaw = R.root.rotation.y, py = R.prevYaw ?? yaw; let dy = yaw - py; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); R.prevYaw = yaw;
