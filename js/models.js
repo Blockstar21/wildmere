@@ -2081,6 +2081,8 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   if (P.lookT < 0) { P.lookT = 2.5 + Math.random() * 4; P.lookTo = Math.random() < .45 ? 0 : (Math.random() - .5) * 1.2; P.tiltTo = (Math.random() - .5) * .2; }
   const want = extra.lookAt != null ? Math.max(-1.1, Math.min(1.1, extra.lookAt)) : (P.lookTo || 0) * idle;
   P.lookY = (P.lookY || 0) + (want - (P.lookY || 0)) * Math.min(1, dt * 4);
+  // looking back over the shoulder: past the neck's reach the shoulders and hips turn with it
+  P.twistK = (P.twistK || 0) + ((extra.twist != null ? Math.sign(extra.twist) * Math.min(.4, Math.max(0, Math.abs(extra.twist) - 1.1)) : 0) - (P.twistK || 0)) * Math.min(1, dt * 5); P.hips.rotation.y += P.twistK;
   P.tilt = (P.tilt || 0) + (((extra.lookAt != null ? 0 : P.tiltTo) || 0) * idle - (P.tilt || 0)) * Math.min(1, dt * 3);
   P.head.rotation.y = -sw * .06 * a * (1 - run) - P.hips.rotation.y * run + (extra.look || 0) + P.lookY;
   P.head.rotation.z = P.tilt - (P.bank || 0) * .5;

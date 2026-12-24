@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 131;
+export const UPDATE = 132;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -955,7 +955,11 @@ function updateWorld(dt) {
   if (!inWater && player.wet > .2 && Math.random() < dt * 7 * player.wet) { const a = Math.random() * Math.PI * 2;
     stage.fx.spawn({ pos: P.pos.clone().add(V(Math.cos(a) * .12, .12 + Math.random() * .25, Math.sin(a) * .12)), vel: V(0, -.4, 0), life: .35, size: .025, color: '#d8f4ff', grav: -9 }); }
   { const ax = P.pos.x + Math.sin(P.heading) * 5, az = P.pos.z + Math.cos(P.heading) * 5; player.facingWater = pLake < LAKE.r + 4 && Math.hypot(ax - LAKE.x, az - LAKE.z) < LAKE.r - 1.5; }
-  animatePerson(player, dt, Math.min(1, actualSpeed / 7.8), { lookAt: P.glanceYaw != null ? P.glanceYaw : undefined, grass: !!patch && actualSpeed > .5 });
+  // when the partner has dropped behind, you glance back over your shoulder for it every few seconds as you go
+  let lookBack; if (follower && actualSpeed > .5) { const fd = Math.hypot(follower.pos.x - P.pos.x, follower.pos.z - P.pos.z);
+    P.backT = (P.backT ?? 1) - dt; if (fd > 5 && P.backT < 0) { P.backT = 3.5 + Math.random() * 2; P.backOn = .9; }
+    if (P.backOn > 0) { P.backOn -= dt; const y = Math.atan2(follower.pos.x - P.pos.x, follower.pos.z - P.pos.z) - P.heading; lookBack = Math.atan2(Math.sin(y), Math.cos(y)); } }
+  animatePerson(player, dt, Math.min(1, actualSpeed / 7.8), { lookAt: lookBack != null ? lookBack : P.glanceYaw != null ? P.glanceYaw : undefined, twist: lookBack, grass: !!patch && actualSpeed > .5 });
   if (player.skipRelease) { player.skipRelease = false; skipStone.launch(P.pos, P.heading); }
   windU.uPlayer.value.copy(P.pos);
   // footsteps
