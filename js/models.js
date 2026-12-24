@@ -1538,6 +1538,7 @@ export function buildPerson(look) {
   P.skinC = new THREE.Color(L.skin);
   P.noTuck = !!L.beard;
   P.hasHat = !!L.hat;
+  P.skirt = !!L.skirt;
   const sc = L.kid ? .78 : 1;
   const body = new THREE.Group(); body.scale.setScalar(sc); root.add(body); P.body = body;
   const hips = new THREE.Group(); hips.position.y = .92; body.add(hips); P.hips = hips;
@@ -2015,7 +2016,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'pockets' ? 6 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
   P.yawnK = 0; P.thinkK = 0;
   if (P.act) {
     P.actP += dt / P.actLen; if (P.actP >= 1 || busyHands) { P.act = null; }
@@ -2039,6 +2040,17 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
           A.rotation.x += .25 * k; A.rotation.z -= sg * .1 * k; E.rotation.x -= .5 * k;
           const fs = E.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x += (1.1 - f.rotation.x) * k; }); });
         P.hips.position.x += .02 * k; P.hips.rotation.z -= .03 * k; P.head.rotation.z += .04 * k; }
+      // tying a shoelace: down on one knee with the other foot forward, leaning over it with the head down and both
+      // hands at the shoe, fingers working the laces, then back up
+      else if (P.act === 'lace') { const kk = Math.min(1, Math.sin(Math.PI * P.actP) * 1.6) * idle, lean = .85 * kk;
+        P.hips.position.y -= .46 * kk; P.hips.rotation.x += lean;
+        const FL = P.legs[1], BL = P.legs[0];
+        FL.rotation.x += (-1.45 - lean - FL.rotation.x) * kk; FL.userData.knee.rotation.x += (1.45 - FL.userData.knee.rotation.x) * kk;
+        BL.rotation.x += (.1 - lean - BL.rotation.x) * kk; BL.userData.knee.rotation.x += (1.68 - BL.userData.knee.rotation.x) * kk;
+        if (BL.userData.ankle) BL.userData.ankle.rotation.x += (.55 - BL.userData.ankle.rotation.x) * kk; if (FL.userData.ankle) FL.userData.ankle.rotation.x += (0 - FL.userData.ankle.rotation.x) * kk;
+        [[R1, e1, 1], [L0, e0, -1]].forEach(([A, E, sg]) => { A.rotation.x += (-1.2 - A.rotation.x) * kk; A.rotation.z += (sg * .08 - A.rotation.z) * kk; E.rotation.x += (-.22 + Math.sin(t * 9 + sg) * .1 - E.rotation.x) * kk;
+          const fs = E.userData.fingers; if (fs) fs.forEach((f, j) => { f.rotation.x += (.6 + Math.sin(t * 14 + j + sg) * .3 - f.rotation.x) * kk; }); });
+        P.head.rotation.x -= .05 * kk; }
       else if (P.act === 'cross') { L0.rotation.x -= .45 * k; L0.rotation.z += .32 * k; e0.rotation.x -= 1.75 * k; R1.rotation.x -= .55 * k; R1.rotation.z -= .32 * k; e1.rotation.x -= 1.75 * k; }
     } }
   if (P.mouth) {
