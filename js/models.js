@@ -2123,7 +2123,12 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     const want = cold > .3 && idle > .8 && !extra.talk && extra.throw == null && !extra.wave ? cold : 0; P.shiverK = (P.shiverK || 0) + (want - (P.shiverK || 0)) * Math.min(1, dt * 3);
     const k = P.shiverK; if (k > .01) { const L0 = P.arms[0], R1 = P.arms[1], e0 = L0.userData.elbow, e1 = R1.userData.elbow, rub = Math.sin(t * 8.5) * .1;
       L0.rotation.x -= .55 * k; L0.rotation.z += .42 * k; e0.rotation.x -= (1.85 + rub) * k; R1.rotation.x -= .5 * k; R1.rotation.z -= .42 * k; e1.rotation.x -= (1.85 - rub) * k;
-      P.hips.rotation.z += Math.sin(t * 47) * .007 * k; P.head.rotation.x += .1 * k; P.head.rotation.z += Math.sin(t * 43) * .012 * k; } }
+      P.hips.rotation.z += Math.sin(t * 47) * .007 * k; P.head.rotation.x += .1 * k; P.head.rotation.z += Math.sin(t * 43) * .012 * k;
+      // every few seconds the hands come up cupped in front of the mouth to blow warm breath into them
+      P.warmT = (P.warmT ?? 3) - dt; if (P.warmT < -2.4) P.warmT = 4 + Math.random() * 3;
+      const wk = k * (P.warmT < 0 ? Math.min(1, Math.sin(Math.min(1, -P.warmT / 2.4) * Math.PI) * 2) : 0); P.warmK = wk;
+      if (wk > .01) { [[R1, e1, 1], [L0, e0, -1]].forEach(([A, E, sg]) => { A.rotation.x += (-1.35 - A.rotation.x) * wk; A.rotation.z += (-sg * .78 - A.rotation.z) * wk; E.rotation.x += (-1.25 - E.rotation.x) * wk;
+          const fs = E.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x += (.7 - f.rotation.x) * wk; }); }); P.head.rotation.x += .06 * wk; } } else P.warmK = 0; }
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
@@ -2260,7 +2265,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const exert = P.puff || 0, wp = P.root.position, cold = THREE.MathUtils.smoothstep(80 - Math.hypot(wp.x - 100, wp.z + 150), 0, 30);
   if (exert > .25 && !extra.talk && !P.expr && P.mouthIn) { const pk = (exert - .25) / .75; P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + .016 * pk * (.6 + .4 * Math.sin(t * 10)), .01); }
   if (P.blush) P.blush.forEach(b => { b.material.opacity = Math.min(.42, exert * .34 + cold * .12); b.visible = b.material.opacity > .01; });
-  if (P.breathM) { const per = exert > .3 ? 1.3 : 2.4, ph = ((t + (P.phase || 0)) % per) / per, on = cold > .05 && ph < .45;
+  if (P.breathM) { const per = exert > .3 || (P.warmK || 0) > .3 ? 1.3 : 2.4, ph = ((t + (P.phase || 0)) % per) / per, on = cold > .05 && ph < .45;
     P.breathM.visible = on; if (on) { const k = ph / .45; P.breathM.position.set(0, .005 + k * .02, .2 + k * .2); P.breathM.scale.setScalar(.02 + k * .09); P.breathM.material.opacity = cold * .4 * Math.sin(Math.PI * k); } }
   // lips part with the mouth: the lower lip and chin drop, teeth and tongue show inside;
   // a wide smile shows the top teeth, and the corners lift for smiles and sag when sad
