@@ -1639,6 +1639,27 @@ function skinMat(src, freckles) {
   m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : ''); m.userData.noRimSwap = true;
   _skinCache.set(key, m); return m;
 }
+// lips: fine vertical lip lines, a soft lighter border along the upper lip, a little darker toward the inside,
+// and a moist gloss that catches a highlight on the fullest part of the lower lip
+const _lipCache = new Map();
+function lipMat(col, lower) {
+  const key = col + (lower ? 'L' : 'U'); if (_lipCache.has(key)) return _lipCache.get(key);
+  const m = new THREE.MeshStandardMaterial({ color: col, roughness: .3 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vLP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLP = position;');
+    sh.fragmentShader = 'varying vec3 vLP;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { float fw = length(fwidth(vLP.x * 34.0)), vis = 1.0 - smoothstep(0.5, 1.2, fw);
+        float ln = pow(abs(sin(vLP.x * 34.0 + sin(vLP.x * 7.0) * 0.6)), 10.0) * smoothstep(0.95, 0.2, abs(vLP.y)) * vis;
+        diffuseColor.rgb *= 1.0 - 0.16 * ln;
+        ${lower ? `float full = smoothstep(0.1, 0.65, vLP.y) * smoothstep(0.9, 0.2, abs(vLP.x)) * smoothstep(0.0, 0.5, vLP.z);
+        diffuseColor.rgb *= mix(0.9, 1.04, smoothstep(-0.6, 0.3, vLP.y)); roughnessFactor = mix(0.34, 0.14, full) + 0.25 * ln;`
+        : `diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 1.05, 1.04), smoothstep(0.55, 0.9, vLP.y) * 0.8);
+        diffuseColor.rgb *= mix(1.0, 0.88, smoothstep(0.0, -0.8, vLP.y)); roughnessFactor = 0.32 + 0.25 * ln;`} }
+      #include <lights_physical_fragment>`);
+  };
+  addRim(m, .1, '1.0, 0.8, 0.75'); m.customProgramCacheKey = () => 'lip1' + (lower ? 'L' : 'U'); m.userData.noRimSwap = true;
+  _lipCache.set(key, m); return m;
+}
 // cloth: a fine woven grain on clothes that fades out when it is too small to see (no shimmer on phones).
 // kind 0 = cotton plain weave, 1 = denim twill, 2 = wool coat. Uses the mesh's own scaled position so the
 // weave stays put on the cloth as people move.
@@ -1751,9 +1772,10 @@ export function buildPerson(look) {
   const bridge = blob(L.skin, .022, .045, .026, 0, .1, .19, head, { noShadow: true }); bridge.rotation.x = -.25;
   // lips: a shaped upper lip with a soft bow, a fuller lower lip, the groove above and a rounded chin
   const lipC = new THREE.Color(L.skin).lerp(new THREE.Color(L.lips || '#b85a56'), .5).getStyle(), lipM = { noShadow: true, lo: true, rough: .45 };
-  blob(lipC, .033, .0075, .011, 0, .019, .191, head, lipM);
-  for (const sx of [-1, 1]) { const bw = blob(lipC, .014, .0065, .009, sx * .011, .0225, .1925, head, lipM); bw.rotation.z = sx * -.35; }
+  blob(lipC, .033, .0075, .011, 0, .019, .191, head, lipM).material = lipMat(lipC, false);
+  for (const sx of [-1, 1]) { const bw = blob(lipC, .014, .0065, .009, sx * .011, .0225, .1925, head, lipM); bw.rotation.z = sx * -.35; bw.material = lipMat(lipC, false); }
   P.lipLow = blob(new THREE.Color(lipC).lerp(new THREE.Color('#ffffff'), .04).getStyle(), .029, .0095, .012, 0, .0035, .1915, head, lipM);
+  P.lipLow.material = lipMat(new THREE.Color(lipC).lerp(new THREE.Color('#ffffff'), .04).getStyle(), true);
   blob(new THREE.Color(L.skin).multiplyScalar(.93).getStyle(), .006, .014, .006, 0, .044, .1985, head, { noShadow: true, lo: true });
   P.chin = blob(L.skin, .04, .026, .028, 0, -.035, .168, head, { noShadow: true, lo: true });
   P.corners = [-1, 1].map(sx => blob(new THREE.Color(L.skin).lerp(new THREE.Color('#5a2a24'), .45).getStyle(), .0045, .0045, .004, sx * .036, .013, .186, head, { noShadow: true, tiny: true }));
