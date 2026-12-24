@@ -1568,6 +1568,7 @@ export function buildPerson(look) {
   P.skinC = new THREE.Color(L.skin);
   P.noTuck = !!L.beard;
   P.hasHat = !!L.hat;
+  P.kid = !!L.kid;
   P.skirt = !!L.skirt;
   const sc = L.kid ? .78 : 1;
   const body = new THREE.Group(); body.scale.setScalar(sc); root.add(body); P.body = body;
@@ -2013,6 +2014,13 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.hips.rotation.z = -shift * .025 * idle;
   P.hips.rotation.x = .14 * run;
   P.hips.rotation.y = sw * (.08 + .06 * run) * a;
+  // children skip instead of walking: a bouncy step-hop with the knees lifting high and the arms swinging wide,
+  // and standing about they bounce up onto their toes now and then
+  if (P.kid) { const sk = a * (1 - run * .5);
+    if (sk > .02) { P.hips.position.y += Math.max(0, Math.sin(w * 2 + .6)) * .07 * sk; P.legs.forEach((lg, i) => { lg.userData.knee.rotation.x += Math.max(0, i ? Math.cos(w) : -Math.cos(w)) * .45 * sk; lg.rotation.x -= Math.max(0, i ? Math.cos(w) : -Math.cos(w)) * .2 * sk; });
+      P.arms.forEach((arm, i) => { arm.rotation.x *= 1 + .5 * sk; arm.rotation.z += (i ? 1 : -1) * (.15 + Math.abs(Math.sin(w)) * .12) * sk; }); }
+    P.toeT = (P.toeT ?? 3) - dt * idle; if (P.toeT < 0) { P.toeT = 3 + Math.random() * 4; P.toeP = 0; }
+    if (P.toeP !== undefined && P.toeP < 1) { P.toeP += dt / .9; const tb = Math.max(0, Math.sin(Math.min(1, P.toeP) * Math.PI * 2)) * idle; P.hips.position.y += .035 * tb; P.legs.forEach(lg => { if (lg.userData.ankle) lg.userData.ankle.rotation.x += .5 * tb; }); } }
   // leaning into turns: moving round a bend the whole body banks in toward the turn, more when running, with
   // the head held a little more level than the body
   { const yaw = P.root.rotation.y, py = P.prevYaw ?? yaw; let dy = yaw - py; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.prevYaw = yaw;
