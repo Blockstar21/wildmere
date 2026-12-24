@@ -933,6 +933,18 @@ export function buildCreature(spId) {
   // give each creature its own materials so flashes and fades affect only it
   const furAmt = { jelly: .03, wisp: .03, turtle: .1, snail: .07, frog: .06, bird: .09, moth: .08 }[sp.shape] ?? .12;
   root.traverse(o => { if (o.isMesh) { own(o); const m = o.material; if (!m.transparent) addRim(m, .32, '1.0, 0.94, 0.82', (m.roughness < .3 || m.emissiveIntensity > .9 && m.emissive.getHex()) ? 0 : furAmt); } });
+  // thin ears let the light through: with the sun behind them they glow a warm translucent red-pink,
+  // brightest in tall bunny and fawn ears (shader only, no extra shapes)
+  if (!['snail', 'moth', 'wisp', 'jelly', 'turtle', 'frog'].includes(sp.shape)) for (const eg of R.ears) eg.traverse(o => {
+    if (!o.isMesh || o.material.transparent || o.material.userData.ear1 || (o.material.emissive && o.material.emissive.getHex() && o.material.emissiveIntensity > .3)) return;
+    const m = o.material; m.userData.ear1 = true; const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+    const k = ({ bunny: 1.1, fawn: .9 })[sp.shape] ?? .75;
+    m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r); shd.fragmentShader = shd.fragmentShader.replace('#include <lights_fragment_begin>', `#if NUM_DIR_LIGHTS > 0
+      { float tr = pow(clamp(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.0, 1.0), 3.0);
+        totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(1.0, 0.55, 0.5), 0.35) * vec3(1.0, 0.34, 0.24) * tr * ${k.toFixed(2)} * directionalLights[0].color; }
+      #endif
+      #include <lights_fragment_begin>`); };
+    m.customProgramCacheKey = () => key + '_ear1'; });
   // fur clumps and feather tips stir in the breeze, ruffle more on the move and fly about in a shake
   R.furU = { uT: { value: 0 }, uA: { value: .006 } };
   root.traverse(o => { if (!o.isMesh || !o.geometry.attributes.aFurTip) return; const m = o.material; if (m.userData.fur1) return; m.userData.fur1 = true;
