@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SPECIES, MOVES, ITEMS, TRAINERS, STORY, STARTERS, ZONES, TYPE_COLORS } from './data.js';
 import { buildWorld, resolveCollision, addPerson, TOWNS, PATCHES, windU, height, pathDist, LAKE } from './world.js';
-import { buildCreature, animateCreature, buildPerson, animatePerson, buildPod, setFlash, M, setNight } from './models.js';
+import { buildCreature, animateCreature, buildPerson, animatePerson, buildPod, setFlash, M, setNight, setSun } from './models.js';
 import { makeMon, stats, nameOf, healAll, movesFor, xpForLevel } from './mon.js';
 import { Stage, runBattle } from './battle.js';
 import { UI } from './ui.js';
@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 93;
+export const UPDATE = 94;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -242,7 +242,7 @@ function applyTime(t) {
   const elev = sunDir.y;
   const day = THREE.MathUtils.smoothstep(elev, -.12, .28);
   const dusk = Math.exp(-Math.pow(elev / .2, 2));
-  const night = 1 - THREE.MathUtils.smoothstep(elev, -.22, .02); NIGHT = night; setNight(night);
+  const night = 1 - THREE.MathUtils.smoothstep(elev, -.22, .02); NIGHT = night; setNight(night); setSun(sunDir);
   for (let i = 0; i < 3; i++) { tc[i].copy(SKY.night[i]).lerp(SKY.day[i], day).lerp(SKY.dusk[i], dusk * .85); }
   const u = world.sky.material.uniforms; u.top.value.copy(tc[0]); u.mid.value.copy(tc[1]); u.bot.value.copy(tc[2]); u.sun.value.copy(sunDir);
   scene.fog.color.copy(tc[1]).lerp(tc[2], .45);

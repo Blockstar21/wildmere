@@ -1065,6 +1065,7 @@ export function buildCreature(spId) {
 let _zzzTex = null; const _aV = new THREE.Vector3();
 // night: Wildkin eyes show eyeshine after dark, like animals caught in lamplight
 let _night = 0; export function setNight(v) { _night = v; }
+const _sunD = new THREE.Vector3(0, 1, 0), _hFwd = new THREE.Vector3(); export function setSun(d) { _sunD.copy(d); }
 const SHINE = { fox: '#c6ff73', ferret: '#c6ff73', boar: '#ffcf6a', fawn: '#a8e8ff' };
 function zzzTex() {
   if (_zzzTex) return _zzzTex; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
@@ -2003,6 +2004,15 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const lerp = (v) => 1 + (v - 1) * xk;
   P.eyes.forEach(e => { e.scale.y = open < 1 ? open : lerp(eyeY); e.scale.x = lerp(eyeX); });
   if (P.yawnK > .05) P.eyes.forEach(e => { e.scale.y *= 1 - .8 * P.yawnK; });
+  // light in the eyes: pupils open wide after dark and close down in daylight (and widen in surprise);
+  // facing a low bright sun, people squint with the brows drawn down and the cheeks pushed up
+  P.head.getWorldDirection(_hFwd);
+  const sunK = (1 - _night) * THREE.MathUtils.smoothstep(_hFwd.dot(_sunD), .25, .85) * (1 - (P.yawnK || 0));
+  P.squintK = (P.squintK || 0) + (sunK - (P.squintK || 0)) * Math.min(1, dt * 3);
+  const pupT = (.8 + .62 * THREE.MathUtils.smoothstep(_night, .3, .9) - .1 * P.squintK) * (xe === 'surprised' ? 1 + .22 * xk : 1);
+  P.pupilK = (P.pupilK ?? pupT) + (pupT - (P.pupilK ?? pupT)) * Math.min(1, dt * 1.5);
+  P.eyes.forEach(e => { const pu = e.children[2]; if (pu) { if (!pu.userData.s0) pu.userData.s0 = pu.scale.clone(); pu.scale.set(pu.userData.s0.x * P.pupilK, pu.userData.s0.y * P.pupilK, pu.userData.s0.z); }
+    if (P.squintK > .02 && open >= 1) e.scale.y *= 1 - .3 * P.squintK; });
   // gaze: small quick darts between points, eyes leading where the head is about to turn
   P.sacT = (P.sacT ?? 1) - dt;
   if (P.sacT < 0) { P.sacT = .5 + Math.random() * 2; const far = extra.lookAt != null ? .06 : .2; P.gx = (Math.random() - .5) * 2 * far; P.gy = (Math.random() - .5) * far * .8; }
@@ -2010,7 +2020,9 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.eyeX = (P.eyeX || 0) + (((P.gx || 0) + lead) - (P.eyeX || 0)) * Math.min(1, dt * 22); P.eyeY = (P.eyeY || 0) + ((P.gy || 0) + (P.thinkK || 0) * .11 - (P.eyeY || 0)) * Math.min(1, dt * 22);
   const ex2 = Math.max(-.26, Math.min(.26, P.eyeX)); P.eyes.forEach(e => { e.rotation.y = (e.userData.y0 || 0) + ex2; e.rotation.x = -Math.max(-.12, Math.min(.12, P.eyeY)); });
   if (P.brows) P.brows.forEach(bg => { bg.position.y = .19 + browY * xk + .012 * (P.shrugK || 0); bg.rotation.z = bg.userData.s * browR * xk - bg.userData.s * .12 * (P.shrugK || 0); });
-  if (P.cheeks) P.cheeks.forEach(c => { c.position.y = .082 + cheek * xk * .018; c.scale.set(.042 * (1 + cheek * xk * .25), .022 * (1 + cheek * xk * .5), .02 + cheek * xk * .008); });
+  if (P.squintK > .02 && P.brows) P.brows.forEach(bg => { bg.position.y -= .007 * P.squintK; bg.rotation.z += bg.userData.s * .16 * P.squintK; });
+  const ck = Math.max(cheek * xk, .45 * (P.squintK || 0));
+  if (P.cheeks) P.cheeks.forEach(c => { c.position.y = .082 + ck * .018; c.scale.set(.042 * (1 + ck * .25), .022 * (1 + ck * .5), .02 + ck * .008); });
   if (P.mouth && xe && xe !== 'chat') {
     const fk = frown ? xk : 0;
     P.mouth.rotation.z = Math.PI * (1 - (fk > .5 ? 1 : 0)); P.mouth.position.y = fk > .5 ? .006 : .0135;
