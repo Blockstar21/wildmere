@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 98;
+export const UPDATE = 99;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1025,6 +1025,9 @@ function updateFollower(dt) {
     if (shaking && fw.wet > .04 && Math.random() < dt * 40) { const sz = (SPECIES[follower.sp] || {}).size || 1, a = Math.random() * Math.PI * 2, r = .3 * sz;
       stage.fx.spawn({ pos: follower.pos.clone().add(V(Math.cos(a) * r, (.35 + Math.random() * .3) * sz, Math.sin(a) * r)), vel: V(Math.cos(a) * (2 + Math.random() * 2), .8 + Math.random() * 1.6, Math.sin(a) * (2 + Math.random() * 2)), life: .55, size: .045, color: '#d8f4ff', grav: -9 }); }
   }
+  // in tall grass the partner bounds along in arcs, kicking up grass bits each time it lands
+  follower.rig.inGrass = !!world.patchAt(follower.pos.x, follower.pos.z);
+  if ((follower.rig.landed || 0) !== (follower.landSeen || 0)) { follower.landSeen = follower.rig.landed; if (follower.rig.inGrass) for (let i = 0; i < 3; i++) stage.fx.spawn({ pos: follower.pos.clone().add(V((Math.random() - .5) * .4, .3 + Math.random() * .3, (Math.random() - .5) * .4)), vel: V((Math.random() - .5) * 1.4, 1 + Math.random(), (Math.random() - .5) * 1.4), life: .6, size: .08, color: Math.random() < .5 ? '#7cc456' : '#a6e06a', leaf: true, solid: true, spin: 8, grav: -4 }); }
   follower.rig.listen = actualSpeedNow > .5 || (follower.watching && state !== 'walk') ? { x: P.pos.x, z: P.pos.z } : null;
   animateCreature(follower.rig, dt, state, sp);
 }
@@ -1060,6 +1063,7 @@ function updateNpcs(dt) {
       if (d < .2) { a.target = null; a.wait = Math.random() < .25 ? 25 + Math.random() * 25 : 1.5 + Math.random() * 4; } else { dir.normalize(); a.pos.addScaledVector(dir, 1.4 * dt); a.heading = Math.atan2(dir.x, dir.z); st = 'walk'; }
     }
     a.pos.y = height(a.pos.x, a.pos.z); a.c.root.position.copy(a.pos); a.c.root.rotation.y = a.heading;
+    a.c.inGrass = !!world.patchAt(a.pos.x, a.pos.z);
     a.c.listen = dA < 12 && (actualSpeedNow > .5 || dA < 4) ? { x: P.pos.x, z: P.pos.z } : null;
     animateCreature(a.c, dt, st, .3);
   }

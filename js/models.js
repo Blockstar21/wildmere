@@ -1104,6 +1104,14 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   }
   if (!R.slide) { const br = 1 + Math.sin(t * 2.4) * .018; b.scale.set(1 / Math.sqrt(br), br, 1 / Math.sqrt(br)); }
   R.legs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(t * k + (i % 2 === (i < 2 ? 0 : 1) ? 0 : Math.PI)) * .6 : 0; });
+  // bounding through tall grass: walking Wildkin spring up in arcs to see over the blades, nose lifting on the
+  // way up, front paws reaching ahead and back legs pushing off, tucking in as they land; two-legged ones hop
+  R.boundK = (R.boundK || 0) + ((R.inGrass && moving && !R.fly && !R.slide && !R.hop && (SPECIES[R.sp] || {}).shape !== 'turtle' ? 1 : 0) - (R.boundK || 0)) * Math.min(1, dt * 5);
+  if (R.boundK > .01) { const g = R.boundK; R.bPh = (R.bPh || 0) + dt * (5.5 + speed * 2.5); const sn = Math.sin(R.bPh), up = Math.max(0, sn);
+    if (R._bs > 0 && sn <= 0) R.landed = (R.landed || 0) + 1; R._bs = sn;
+    b.position.y += up * .22 * g; b.rotation.x += -Math.cos(R.bPh) * .2 * g;
+    if (R.legs.length >= 4) R.legs.forEach((l, i) => { const tg = i < 2 ? -.75 * up + .25 * (1 - up) : .65 * up - .25 * (1 - up); l.rotation.x += (tg - l.rotation.x) * g; });
+    else R.legs.forEach(l => { l.rotation.x += (-.35 * up + .1 * (1 - up) - l.rotation.x) * g; }); }
   // ears: each one flicks on its own now and then (a quick twitch back and a little sideways shiver), and
   // both swivel round to follow footsteps or a voice close by, easing back to the front when it goes quiet
   if (!R.earFl) R.earFl = R.ears.map(() => ({ t: 1 + Math.random() * 5, k: 0 }));
