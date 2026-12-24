@@ -1486,6 +1486,7 @@ export function buildPerson(look) {
   MID = true;
   const root = new THREE.Group();
   const P = { root, t: Math.random() * 5, blinkT: 2, walk: 0 };
+  P.skinC = new THREE.Color(L.skin);
   const sc = L.kid ? .78 : 1;
   const body = new THREE.Group(); body.scale.setScalar(sc); root.add(body); P.body = body;
   const hips = new THREE.Group(); hips.position.y = .92; body.add(hips); P.hips = hips;
@@ -1876,6 +1877,17 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   if (P.lantern) { const on = !!P.lanternOn && extra.throw == null && !extra.wave; P.lanternK = (P.lanternK || 0) + ((on ? 1 : 0) - (P.lanternK || 0)) * Math.min(1, dt * 4); P.lantern.visible = P.lanternK > .02;
     if (P.lantern.visible) { const fl = .85 + Math.sin(P.t * 17) * .08 + Math.sin(P.t * 29) * .05; P.lanternGlass.material.emissiveIntensity = 1.4 * fl; P.lanternFlame.scale.set(.008, .016 * fl, .008); P.lanternHalo.material.opacity = .5 * fl * P.lanternK; P.lanternHalo.scale.setScalar(.5 + .06 * fl); P.lantern.scale.setScalar(Math.min(1, P.lanternK * 1.3)); } }
   if (P.clothU) { P.clothU.uT.value = P.t; const ca = .008 + Math.min(1, speed) * .03; P.clothU.uA.value += (ca - P.clothU.uA.value) * Math.min(1, dt * 4); }
+  // soaked below the knee: wading at the lake shore darkens trouser legs, socks and shoes and gives them a wet
+  // sheen; bare legs stay as they are; it dries back slowly once out of the water
+  const pw = Math.max(0, Math.min(1, P.wet || 0));
+  if (Math.abs(pw - (P._wetN ?? 0)) > .015 || (pw === 0 && P._wetN > 0)) { P._wetN = pw;
+    if (!P._wetMats) { P._wetMats = []; const cache = new Map();
+      P.legs.forEach(lg => { const kn = lg.userData.knee; if (kn) kn.traverse(o => { if (!o.isMesh || o.userData.isShadow) return; const m = o.material;
+        if (!m || m.transparent || !m.color || m.roughness === undefined) return;
+        if (Math.abs(m.color.r - P.skinC.r) + Math.abs(m.color.g - P.skinC.g) + Math.abs(m.color.b - P.skinC.b) < .03) return;
+        let c = cache.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; cache.set(m, c); P._wetMats.push({ m: c, c: m.color.clone(), r: m.roughness }); }
+        o.material = c; }); }); }
+    for (const w of P._wetMats) { w.m.color.copy(w.c).multiplyScalar(1 - .32 * pw); w.m.roughness = w.r * (1 - .5 * pw); } }
   if (P.fly) { const fm = P.fly.material.userData; fm.uT.value = P.t; fm.uA.value += ((.004 + Math.min(1, speed) * .011) - fm.uA.value) * Math.min(1, dt * 3); }
   P.walk += dt * (4 + speed * 7) * (speed > .02 ? 1 : 0);
   const w = P.walk, a = Math.min(1, speed * 1.4);
