@@ -129,6 +129,25 @@ function pawPads(legs, paw, r, len) {
   }
 }
 
+// a real leathery nose for the fox, otter and ferret shapes: a heart-shaped pad with a groove down the middle
+// running to the lip, comma-shaped nostrils curling out to the sides, and a pebbled, wet-looking surface
+let _noseG = null;
+function leatherNose(head, col, x, y, z, w) {
+  if (!_noseG) { _noseG = new THREE.SphereGeometry(1, 22, 16); const p = _noseG.attributes.position;
+    for (let i = 0; i < p.count; i++) { let px = p.getX(i), py = p.getY(i), pz = p.getZ(i);
+      px *= 1 - .3 * Math.max(0, -py); if (pz > 0) pz *= .82 + .18 * (1 - Math.abs(py)); if (py > .3) py = .3 + (py - .3) * .6;
+      if (pz > .2 && py < .35) pz -= .16 * Math.exp(-(px * px) / .02) * Math.min(1, (.35 - py) * 2);
+      p.setXYZ(i, px, py, pz); } _noseG.computeVertexNormals(); }
+  const g = new THREE.Group(); g.position.set(x, y, z); g.scale.set(w, w * .82, w * .85); head.add(g);
+  const nm = M(col, { rough: .2, nose: 1 }); nm.userData.nose = true;
+  const pad = new THREE.Mesh(_noseG, nm); pad.castShadow = false; g.add(pad);
+  const dk = new THREE.Color(col).multiplyScalar(.35).lerp(new THREE.Color('#0a0606'), .5).getStyle();
+  for (const sx of [-1, 1]) { const ns = new THREE.Mesh(new THREE.TorusGeometry(.2, .075, 5, 10, Math.PI * 1.1), M(dk, { rough: .6 })); ns.scale.set(1, .7, .5);
+    ns.position.set(sx * .4, -.02, .78); ns.rotation.set(-.25, sx * .5, sx > 0 ? Math.PI * .95 : Math.PI * .05 - .1); ns.castShadow = false; g.add(ns); }
+  const gr = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(0, -.25, .86), V3w(0, -.75, .82), V3w(0, -1.25, .62)), 6, .045, 4), M(dk, { rough: .6 })); gr.castShadow = false; g.add(gr);
+  return g;
+}
+
 // ---------- creature builders -------------------------------------------------
 const B = {};
 B.fox = (c, R) => {
@@ -139,7 +158,7 @@ B.fox = (c, R) => {
   blob(c.a, .36, .33, .34, 0, 0, 0, head);
   blob(c.b, .24, .16, .2, -.12, -.1, .18, head); blob(c.b, .24, .16, .2, .12, -.1, .18, head);
   blob(c.a, .15, .12, .22, 0, -.06, .32, head);
-  blob('#24161a', .055, .045, .045, 0, -.01, .53, head, { rough: .2 });
+  leatherNose(head, '#24161a', 0, -.01, .53, .058);
   R.eyes = [eye(head, -.15, .07, .26, .085, '#5a2b0b', -.35), eye(head, .15, .07, .26, .085, '#5a2b0b', .35)];
   R.ears = [];
   for (const s of [-1, 1]) {
@@ -193,7 +212,7 @@ B.otter = (c, R) => {
   const head = new THREE.Group(); head.position.set(0, 1.08, .2); body.add(head); R.head = head;
   blob(c.a, .38, .34, .34, 0, 0, 0, head);
   blob(c.b, .2, .14, .16, 0, -.1, .27, head);
-  blob('#1c2836', .07, .05, .05, 0, -.03, .41, head, { rough: .2 });
+  leatherNose(head, '#1c2836', 0, -.03, .41, .068);
   for (const s of [-1, 1]) for (let i = 0; i < 2; i++) {
     const w = new THREE.Mesh(new THREE.CylinderGeometry(.006, .006, .26, 6), M('#ffffff'));
     w.position.set(s * .16, -.1 + i * .04, .33); w.rotation.z = Math.PI / 2 + s * (i ? .12 : -.08); head.add(w);
@@ -760,7 +779,7 @@ B.ferret = (c, R) => {
   const head = new THREE.Group(); head.position.set(0, .78, .62); body.add(head); R.head = head;
   blob(c.a, .27, .24, .27, 0, 0, 0, head);
   blob(c.a, .12, .1, .16, 0, -.05, .22, head);
-  blob('#3a5068', .05, .04, .04, 0, -.02, .38, head);
+  leatherNose(head, '#3a5068', 0, -.02, .38, .05);
   R.eyes = [eye(head, -.12, .06, .19, .07, '#1e3d66', -.4), eye(head, .12, .06, .19, .07, '#1e3d66', .4)];
   R.ears = [blob(c.c, .08, .08, .04, -.18, .2, -.02, head), blob(c.c, .08, .08, .04, .18, .2, -.02, head)];
   // clear ice crystals: a crown on the head, a few along the spine and a cluster at the tail tip
@@ -933,6 +952,20 @@ export function buildCreature(spId) {
   // give each creature its own materials so flashes and fades affect only it
   const furAmt = { jelly: .03, wisp: .03, turtle: .1, snail: .07, frog: .06, bird: .09, moth: .08 }[sp.shape] ?? .12;
   root.traverse(o => { if (o.isMesh) { own(o); const m = o.material; if (!m.transparent) addRim(m, .32, '1.0, 0.94, 0.82', (m.roughness < .3 || m.emissiveIntensity > .9 && m.emissive.getHex()) ? 0 : furAmt); } });
+  // pebbled, glossy nose leather (the nose material is tagged in leatherNose and shaded here, after the clone)
+  root.traverse(o => { if (!o.isMesh || !o.material.userData.nose || o.material.userData.nose1) return; const m = o.material; m.userData.nose1 = true;
+    const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+    m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r);
+      shd.vertexShader = 'varying vec3 vNP;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vNP = position;');
+      shd.fragmentShader = `varying vec3 vNP;
+        vec3 nh3(vec3 p) { return fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)))) * 43758.5453); }
+        ` + shd.fragmentShader.replace('#include <lights_physical_fragment>', `
+        { vec3 q = vNP * 13.0, qi = floor(q), qf = fract(q); float d = 1.0;
+          for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int c = -1; c <= 1; c++) { vec3 o = vec3(float(a), float(b), float(c)); vec3 rr = o + nh3(qi + o) - qf; d = min(d, dot(rr, rr)); }
+          float cell = smoothstep(0.05, 0.55, d) * (1.0 - smoothstep(0.35, 0.9, length(fwidth(q))));
+          diffuseColor.rgb *= 1.0 - 0.38 * cell; roughnessFactor = mix(0.1, 0.55, cell); }
+        #include <lights_physical_fragment>`); };
+    m.customProgramCacheKey = () => key + '_nose1'; });
   // thin ears let the light through: with the sun behind them they glow a warm translucent red-pink,
   // brightest in tall bunny and fawn ears (shader only, no extra shapes)
   if (!['snail', 'moth', 'wisp', 'jelly', 'turtle', 'frog'].includes(sp.shape)) for (const eg of R.ears) eg.traverse(o => {
