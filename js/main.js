@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 120;
+export const UPDATE = 121;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1036,6 +1036,10 @@ function updateFollower(dt) {
   follower.rig.watch = follower.watching && state !== 'walk' ? { x: P.pos.x, z: P.pos.z } : null;
   // a skipping stone catches the partner's eye: head, ears and gaze follow it out across the water with the tail
   // going, and when it finally sinks after a good run of skips it gives a little hop of excitement
+  // meeting another Wildkin: when a town Wildkin is close by, the partner turns to look at it with ears up and a
+  // quicker wag, and the other one looks back (the stone still wins its attention)
+  follower.metKin = null; if (state !== 'walk') { let bd = 3.2; for (const a2 of ambient) { if (!a2.c.root.visible) continue; const d2 = Math.hypot(a2.pos.x - follower.pos.x, a2.pos.z - follower.pos.z); if (d2 < bd) { bd = d2; follower.metKin = a2; } } }
+  if (follower.metKin) { follower.rig.watch = { x: follower.metKin.pos.x, z: follower.metKin.pos.z }; follower.rig.watchTilt = .18; }
   if (skipStone.on && state !== 'walk') { const sp2 = skipStone.m.position; follower.rig.watch = { x: sp2.x, z: sp2.z }; follower.rig.watchTilt = .12; follower.rig.idleT = 0; follower.stoneSeen = true; }
   else if (follower.stoneSeen && !skipStone.on) { follower.stoneSeen = false; if (skipStone.hops >= 3 && state !== 'walk') follower.happyT = 1.4; }
   // wading at the lake shore soaks the partner's coat; once it stops on dry ground it shakes itself off,
@@ -1100,6 +1104,7 @@ function updateNpcs(dt) {
     }
     a.pos.y = height(a.pos.x, a.pos.z); a.c.root.position.copy(a.pos); a.c.root.rotation.y = a.heading;
     a.c.inGrass = !!world.patchAt(a.pos.x, a.pos.z);
+    a.c.watch = follower && follower.metKin === a && st !== 'walk' ? { x: follower.pos.x, z: follower.pos.z } : null;
     a.c.listen = dA < 12 && (actualSpeedNow > .5 || dA < 4) ? { x: P.pos.x, z: P.pos.z } : null;
     animateCreature(a.c, dt, st, .3);
   }
@@ -1191,4 +1196,4 @@ addEventListener('pointerdown', () => audio.init(), { once: true });
 addEventListener('keydown', () => audio.init(), { once: true });
 saves.init().then(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
 saves.onChange(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
-window.__wm = { G, P, player, skipStone, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
+window.__wm = { G, P, player, skipStone, ambient, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
