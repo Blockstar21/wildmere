@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 112;
+export const UPDATE = 113;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1017,6 +1017,9 @@ function updateFollower(dt) {
   // wading at the lake shore soaks the partner's coat; once it stops on dry ground it shakes itself off,
   // flinging a spray of droplets, then the coat dries slowly back to its usual colour
   const fw = follower.rig, lakeD = Math.hypot(follower.pos.x - LAKE.x, follower.pos.z - LAKE.z);
+  fw.nearWater = lakeD < LAKE.r + 3.5;
+  if (fw.act === 'drink' && fw.lapK > .3 && Math.random() < dt * 8) { const sz = (SPECIES[follower.sp] || {}).size || 1, fx2 = Math.sin(follower.heading), fz = Math.cos(follower.heading);
+    stage.fx.spawn({ pos: follower.pos.clone().add(V(fx2 * .5 * sz, .06, fz * .5 * sz)), vel: V((Math.random() - .5) * .6, .6 + Math.random() * .5, (Math.random() - .5) * .6), life: .35, size: .03, color: '#d8f4ff', grav: -9 }); }
   if (lakeD < LAKE.r + 2.2 && !fw.fly) { fw.wet = Math.min(1, (fw.wet || 0) + dt * .8); if (fw.wet > .45 && !fw.slide) follower.needShake = true; }
   else if (fw.wet > 0) {
     if (follower.needShake && state === 'idle' && !fw.act && !(fw.napK > .05) && !(fw.pantK > .3)) { follower.needShake = false; fw.act = 'shake'; fw.actP = 0; fw.actLen = 1.3; fw.actT = 9 + Math.random() * 6; }
