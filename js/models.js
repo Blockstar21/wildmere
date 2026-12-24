@@ -425,7 +425,19 @@ B.bird = (c, R) => {
   featherMesh(breast, body);
   const head = new THREE.Group(); head.position.set(0, 1.02, .12); body.add(head); R.head = head;
   blob(c.a, .28, .27, .27, 0, 0, 0, head);
-  const beak = cone(c.c, .07, .18, 0, -.03, .3, head); beak.rotation.x = Math.PI / 2;
+  // a real beak: a curved upper bill with a slight hook, darkening to the tip, a slimmer lower bill under it,
+  // a dark gape line where they meet and two small nostrils near the base
+  { const bc = new THREE.Color(c.c), dark = bc.clone().multiplyScalar(.55), lite = bc.clone().lerp(new THREE.Color('#fff4dc'), .18), tc = new THREE.Color();
+    const bill = (r, h, hook, sy) => { const g = new THREE.ConeGeometry(r, h, 16, 6); g.rotateX(Math.PI / 2); const p = g.attributes.position, cl = [];
+      for (let i = 0; i < p.count; i++) { const z = p.getZ(i), u = (z + h / 2) / h; p.setY(i, p.getY(i) * sy - hook * u * u * h); p.setX(i, p.getX(i) * .85);
+        tc.copy(lite).lerp(dark, Math.pow(u, 2.2)); cl.push(tc.r, tc.g, tc.b); }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.computeVertexNormals(); return g; };
+    const bm = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: .32 });
+    const up = new THREE.Mesh(bill(.07, .2, .22, .78), bm); up.position.set(0, -.01, .31); head.add(up);
+    const lo = new THREE.Mesh(bill(.05, .15, -.05, .5), bm); lo.position.set(0, -.055, .29); head.add(lo);
+    const gm = M(dark.getStyle(), { rough: .6 });
+    for (const sx of [-1, 1]) { const gp = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(sx * .052, -.04, .225), V3w(sx * .035, -.042, .3), V3w(sx * .012, -.046, .37)), 8, .0045, 4), gm); gp.castShadow = false; head.add(gp);
+      const ns = blob(dark.clone().multiplyScalar(.5).getStyle(), .009, .006, .014, sx * .026, .03, .27, head, { noShadow: true, tiny: true }); ns.rotation.y = sx * .4; } }
   R.eyes = [eye(head, -.13, .06, .19, .07, '#1a1a2a', -.45), eye(head, .13, .06, .19, .07, '#1a1a2a', .45)];
   // crest of three swept-back plumes
   featherMesh([0, 1, 2].map(i => placeFeather(featherGeo(.2 - i * .03, .04, c.a, c.c, 1, true, -.1), (i - 1) * .045, .23, .02 - i * .04, 1.05 + i * .2, (i - 1) * .18)), head);
@@ -446,7 +458,20 @@ B.bird = (c, R) => {
   const tail = new THREE.Group(); tail.position.set(0, .55, -.38); body.add(tail); R.tail = tail;
   featherMesh(Array.from({ length: 7 }, (_, i) => { const k = i - 3; return placeFeather(featherGeo(.42 - Math.abs(k) * .03, .06, i % 2 ? c.a : mid, dark, 1, true, -.04), k * .035, Math.abs(k) * -.006, 0, .12, k * .2); }), tail);
   R.legs = [];
-  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .14, .26, .05); body.add(l); cap(c.c, .03, .14, 0, -.08, 0, l); blob(c.c, .07, .03, .1, 0, -.2, .05, l); R.legs.push(l); }
+  // scaly bird feet: three toes spread forward and one behind, jointed with little knuckle pads and tipped with
+  // small dark claws, on a thin leg ringed with scales
+  const toeG = new THREE.CapsuleGeometry(.011, .07, 3, 8), hindG = new THREE.CapsuleGeometry(.011, .045, 3, 8), clawG = new THREE.ConeGeometry(.008, .03, 6), ringG = new THREE.TorusGeometry(.03, .004, 4, 12);
+  const clawM = M(new THREE.Color(c.c).multiplyScalar(.35).getStyle(), { rough: .3 }), scaleM = M(new THREE.Color(c.c).multiplyScalar(.82).getStyle());
+  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .14, .26, .05); body.add(l); cap(c.c, .03, .14, 0, -.08, 0, l);
+    for (let k = 0; k < 4; k++) { const rg = new THREE.Mesh(ringG, scaleM); rg.rotation.x = Math.PI / 2; rg.position.y = -.02 - k * .035; rg.castShadow = false; l.add(rg); }
+    blob(c.c, .035, .025, .035, 0, -.205, .01, l, { lo: true });
+    for (const a of [-.5, 0, .5]) { const tg = new THREE.Group(); tg.position.set(0, -.217, .015); tg.rotation.set(-.12, a, 0); l.add(tg);
+      const t = new THREE.Mesh(toeG, M(c.c)); t.rotation.x = Math.PI / 2; t.position.z = .05; tg.add(t);
+      for (const z of [.035, .07]) blob(c.c, .014, .011, .014, 0, -.002, z, tg, { tiny: true, noShadow: true });
+      const cl = new THREE.Mesh(clawG, clawM); cl.rotation.x = Math.PI / 2 + .5; cl.position.set(0, -.006, .102); cl.castShadow = false; tg.add(cl); }
+    { const tg = new THREE.Group(); tg.position.set(0, -.217, 0); tg.rotation.x = .15; l.add(tg); const t = new THREE.Mesh(hindG, M(c.c)); t.rotation.x = Math.PI / 2; t.position.z = -.035; tg.add(t);
+      const cl = new THREE.Mesh(clawG, clawM); cl.rotation.x = -Math.PI / 2 - .5; cl.position.set(0, -.006, -.072); cl.castShadow = false; tg.add(cl); }
+    R.legs.push(l); }
   R.height = 1.35;
 };
 // coiled snail shell: a tube swept along a growing spiral so each whorl wraps the last, with growth
