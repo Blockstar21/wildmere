@@ -66,7 +66,7 @@ function rimShared(mat) { if (!rimCache.has(mat.uuid)) rimCache.set(mat.uuid, ad
 function own(mesh) { mesh.material = mesh.material.clone(); return mesh; }
 
 export function blob(color, sx, sy, sz, x, y, z, parent, o = {}) {
-  const small = MID && !o.tiny && Math.max(sx, sy, sz) < .026;
+  const small = MID && !o.tiny && (o.sm || Math.max(sx, sy, sz) < .026);
   const m = new THREE.Mesh(o.tiny ? SPH_TINY : small ? SPH_SM : o.lo ? SPH_LO : MID ? SPH_MID : SPH, M(color, o));
   m.scale.set(sx, sy, sz); m.position.set(x, y, z);
   m.castShadow = !o.noShadow; m.receiveShadow = false;
@@ -1648,11 +1648,12 @@ const _skinCache = new Map();
 function skinMat(src, freckles) {
   const key = src.uuid + (freckles ? 'f' : ''); if (_skinCache.has(key)) return _skinCache.get(key);
   const m = src.clone();
-  const ear = !!src.userData.ear;
+  const ear = !!src.userData.ear; const hand = !!src.userData.hand;
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'varying vec3 vKP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vKP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`);
+    sh.vertexShader = 'varying vec3 vKP;\nvarying vec3 vKN;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vKP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vKN = normal;`);
     sh.fragmentShader = `varying vec3 vKP;
+      varying vec3 vKN;
       float kh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float kn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(kh(i), kh(i + vec3(1,0,0)), f.x), mix(kh(i + vec3(0,1,0)), kh(i + vec3(1,1,0)), f.x), f.y),
@@ -1663,7 +1664,11 @@ function skinMat(src, freckles) {
         diffuseColor.rgb *= 1.0 - kn(pp) * 0.07 * pv;
         ${freckles ? `float fr = smoothstep(0.78, 0.84, kn(vKP * 140.0)) * (1.0 - smoothstep(0.6, 1.6, length(fwidth(vKP * 140.0))));
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.56, 0.44), fr * 0.7);` : ''}
-        roughnessFactor = 0.55 + 0.1 * kn(vKP * 60.0); }
+        roughnessFactor = 0.55 + 0.1 * kn(vKP * 60.0);
+        ${hand ? `{ float palm = smoothstep(-0.1, 0.75, normalize(vKN).z);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.74, 0.66), palm * 0.38); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.97, 0.97), palm);
+          float cr = smoothstep(0.82, 0.9, kn(vec3(vKP.x * 260.0, vKP.y * 40.0, vKP.z * 40.0))) * palm * (1.0 - smoothstep(0.6, 1.4, length(fwidth(vKP * 260.0))));
+          diffuseColor.rgb *= 1.0 - 0.12 * cr; }` : ''} }
       #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
       #if NUM_DIR_LIGHTS > 0
       { float nl = dot(normal, directionalLights[0].direction);
@@ -1678,7 +1683,7 @@ function skinMat(src, freckles) {
       #include <lights_fragment_begin>`);
   };
   addRim(m, .14, '1.0, 0.82, 0.72');
-  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : ''); m.userData.noRimSwap = true;
+  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h' : ''); m.userData.noRimSwap = true;
   _skinCache.set(key, m); return m;
 }
 // teeth: separate teeth with fine dark gaps between them (wider front incisors, narrower toward the back), a
@@ -1978,22 +1983,24 @@ export function buildPerson(look) {
     const el = new THREE.Group(); el.position.y = -.27; sh.add(el);
     blob((L.coat || L.jacket) ? coatC : L.shirt, .066, .066, .066, 0, 0, 0, el, { lo: true });
     cap(L.skin, .055, .18, 0, -.11, 0, el);
-    const handC = L.gloves || L.skin;
-    blob(handC, .055, .06, .036, 0, -.24, .01, el);
+    const handC = L.gloves || L.skin, ho = L.gloves ? {} : { hand: 1 };
+    // bare hands get their own skin material so the palms and the inner fingers can be lighter and pinker
+    if (!L.gloves) M(L.skin, ho).userData.hand = true;
+    blob(handC, .055, .06, .036, 0, -.24, .01, el, ho);
     if (L.gloves) { const gc = new THREE.Mesh(new THREE.CylinderGeometry(.064, .058, .07, 16, 1, true), M(L.gloves, { side: THREE.DoubleSide })); gc.position.y = -.2; el.add(gc); }
     const nailC = new THREE.Color(L.skin).lerp(new THREE.Color('#ffeee8'), .45).getStyle(), knuckC = new THREE.Color(L.skin).multiplyScalar(.93).getStyle();
     el.userData.fingers = [];
     for (let f = 0; f < 4; f++) {
       const fg = new THREE.Group(); fg.position.set((f - 1.5) * .024, -.285, .012); fg.rotation.x = .35 + f * .05; el.add(fg);
-      cap(handC, .0115, .035 - Math.abs(f - 1.5) * .006, 0, -.02, 0, fg);
+      cap(handC, .0115, .035 - Math.abs(f - 1.5) * .006, 0, -.02, 0, fg, ho);
       const tg = new THREE.Group(); tg.position.set(0, -.038, 0); fg.add(tg); fg.userData.tip = tg;
-      const tip = cap(handC, .0105, .02, 0, -.007, .006, tg); tip.rotation.x = .5;
+      const tip = cap(handC, .0105, .02, 0, -.007, .006, tg, ho); tip.rotation.x = .5;
       if (!L.gloves) blob(nailC, .0075, .0095, .0035, 0, -.012, -.004, tg, { noShadow: true, tiny: true, rough: .25 }); // fingernail
       blob(L.gloves ? new THREE.Color(L.gloves).multiplyScalar(1.3).getStyle() : knuckC, .011, .008, .007, (f - 1.5) * .024, -.274, -.02, el, { noShadow: true, tiny: true }); // knuckle
       el.userData.fingers.push(fg);
     }
     const thg = new THREE.Group(); thg.position.set(-s * .04, -.22, .03); thg.rotation.z = s * .55; el.add(thg); el.userData.thumb = thg;
-    blob(handC, .02, .038, .02, 0, -.015, .005, thg, { noShadow: true });
+    { const tb = blob(handC, .02, .038, .02, 0, -.015, .005, thg, { noShadow: true, ...ho }); if (!L.gloves) tb.material.userData.hand = true; }
     if (!L.gloves) blob(nailC, .009, .011, .004, -s * .004, -.045, -.006, thg, { noShadow: true, tiny: true, rough: .25 });
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(.06, .018, 8, 18), M((L.coat || L.jacket) ? coatC : L.shirt2)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.19; el.add(cuff);
     // a wristwatch on the left wrist for those who keep to a schedule
@@ -2033,7 +2040,7 @@ export function buildPerson(look) {
     blob(shoeDk, .074, .066, .06, 0, -.39, -.045, kn, { lo: true });
     const collarS = new THREE.Mesh(new THREE.TorusGeometry(.062, .016, 8, 20), M(shoeDk)); collarS.rotation.x = Math.PI / 2 + .15; collarS.position.set(0, -.345, -.005); kn.add(collarS);
     const tongue = blob(L.shoes, .038, .055, .018, 0, -.35, .075, kn, { noShadow: true, lo: true }); tongue.rotation.x = -.45;
-    for (let k = 0; k < 3; k++) for (const sx of [-1, 1]) { const lc = blob(L.shoes === '#f2f2f2' || L.shoes === '#ffffff' ? '#3a3a40' : '#f4f1ea', .007, .03, .007, 0, -.365 - k * .018, .085 + k * .025, kn, { noShadow: true, lo: true }); lc.rotation.set(-.9, 0, sx * .9); }
+    for (let k = 0; k < 3; k++) for (const sx of [-1, 1]) { const lc = blob(L.shoes === '#f2f2f2' || L.shoes === '#ffffff' ? '#3a3a40' : '#f4f1ea', .007, .03, .007, 0, -.365 - k * .018, .085 + k * .025, kn, { noShadow: true, lo: true, sm: true }); lc.rotation.set(-.9, 0, sx * .9); }
     if (!SOLE_G) { const fp = new THREE.Shape(); for (let i = 0; i <= 40; i++) { const t = i / 40 * Math.PI * 2, c = Math.cos(t); const w = .066 + .016 * c; const x = Math.sin(t) * w, y = .045 + c * .15; if (i === 0) fp.moveTo(x, y); else fp.lineTo(x, y); }
       SOLE_G = new THREE.ExtrudeGeometry(fp, { depth: .022, bevelEnabled: true, bevelThickness: .008, bevelSize: .008, bevelSegments: 2, curveSegments: 4 }); SOLE_G.rotateX(Math.PI / 2); }
     const sole = new THREE.Mesh(SOLE_G, M('#2a221c', { rough: .95 })); sole.position.y = -.44; kn.add(sole);
