@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 114;
+export const UPDATE = 115;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1014,6 +1014,7 @@ function updateWorld(dt) {
 function updateFollower(dt) {
   if (!follower || mode === 'title') return;
   const behind = P.pos.clone().add(V(-Math.sin(P.heading) * 1.7 + Math.cos(P.heading) * .7, 0, -Math.cos(P.heading) * 1.7 - Math.sin(P.heading) * .7));
+  behind.y = follower.pos.y; // compare on the ground plane only: on slopes and at the shore the heights differ and the partner would walk on the spot
   const d = follower.pos.distanceTo(behind);
   let state = 'idle', sp = 0;
   if (d > .35) {
@@ -1033,6 +1034,10 @@ function updateFollower(dt) {
   if (follower.watchT <= 0) { follower.watching = !follower.watching; follower.watchT = follower.watching ? 1.8 + Math.random() * 1.6 : 4 + Math.random() * 6; follower.rig.watchTilt = (Math.random() < .5 ? -1 : 1) * (.15 + Math.random() * .15); }
   if (follower.happyT > 0) { follower.happyT -= dt; if (state === 'idle') state = 'happy'; }
   follower.rig.watch = follower.watching && state !== 'walk' ? { x: P.pos.x, z: P.pos.z } : null;
+  // a skipping stone catches the partner's eye: head, ears and gaze follow it out across the water with the tail
+  // going, and when it finally sinks after a good run of skips it gives a little hop of excitement
+  if (skipStone.on && state !== 'walk') { const sp2 = skipStone.m.position; follower.rig.watch = { x: sp2.x, z: sp2.z }; follower.rig.watchTilt = .12; follower.rig.idleT = 0; follower.stoneSeen = true; }
+  else if (follower.stoneSeen && !skipStone.on) { follower.stoneSeen = false; if (skipStone.hops >= 3 && state !== 'walk') follower.happyT = 1.4; }
   // wading at the lake shore soaks the partner's coat; once it stops on dry ground it shakes itself off,
   // flinging a spray of droplets, then the coat dries slowly back to its usual colour
   const fw = follower.rig, lakeD = Math.hypot(follower.pos.x - LAKE.x, follower.pos.z - LAKE.z);
@@ -1050,7 +1055,7 @@ function updateFollower(dt) {
   // in tall grass the partner bounds along in arcs, kicking up grass bits each time it lands
   follower.rig.inGrass = !!world.patchAt(follower.pos.x, follower.pos.z);
   if ((follower.rig.landed || 0) !== (follower.landSeen || 0)) { follower.landSeen = follower.rig.landed; if (follower.rig.inGrass) for (let i = 0; i < 3; i++) stage.fx.spawn({ pos: follower.pos.clone().add(V((Math.random() - .5) * .4, .3 + Math.random() * .3, (Math.random() - .5) * .4)), vel: V((Math.random() - .5) * 1.4, 1 + Math.random(), (Math.random() - .5) * 1.4), life: .6, size: .08, color: Math.random() < .5 ? '#7cc456' : '#a6e06a', leaf: true, solid: true, spin: 8, grav: -4 }); }
-  follower.rig.listen = actualSpeedNow > .5 || (follower.watching && state !== 'walk') ? { x: P.pos.x, z: P.pos.z } : null;
+  follower.rig.listen = skipStone.on ? { x: skipStone.m.position.x, z: skipStone.m.position.z } : actualSpeedNow > .5 || (follower.watching && state !== 'walk') ? { x: P.pos.x, z: P.pos.z } : null;
   animateCreature(follower.rig, dt, state, sp);
 }
 function updateNpcs(dt) {
