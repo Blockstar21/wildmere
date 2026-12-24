@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 134;
+export const UPDATE = 135;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1073,6 +1073,15 @@ function updateFollower(dt) {
     if (shaking && fw.wet > .04 && Math.random() < dt * 40) { const sz = (SPECIES[follower.sp] || {}).size || 1, a = Math.random() * Math.PI * 2, r = .3 * sz;
       stage.fx.spawn({ pos: follower.pos.clone().add(V(Math.cos(a) * r, (.35 + Math.random() * .3) * sz, Math.sin(a) * r)), vel: V(Math.cos(a) * (2 + Math.random() * 2), .8 + Math.random() * 1.6, Math.sin(a) * (2 + Math.random() * 2)), life: .55, size: .045, color: '#d8f4ff', grav: -9 }); }
   }
+  // walking the Rimecrest drifts packs little clumps of snow into the partner's paw and belly fur; once back off
+  // the snow it shakes them loose in a white puff, or they melt away slowly (Ember types melt it as it lands)
+  { const ty = (SPECIES[follower.sp] || {}).types || [], c = fw.cold || 0;
+    if (!ty.includes('Ember') && !fw.fly && !fw.slide && c > .4 && state === 'walk') fw.snow = Math.min(1, (fw.snow || 0) + dt * .06 * c);
+    else if (fw.snow > 0) { if (c < .2 && fw.snow > .2) follower.needShake = true;
+      if (follower.needShake && state === 'idle' && !fw.act && !(fw.napK > .05) && !(fw.pantK > .3) && !(fw.wet > 0)) { follower.needShake = false; fw.act = 'shake'; fw.actP = 0; fw.actLen = 1.3; fw.actT = 9 + Math.random() * 6; }
+      const sh = fw.act === 'shake'; fw.snow = Math.max(0, fw.snow - dt * (sh ? .9 : c < .2 ? .012 : 0));
+      if (sh && fw.snow > .03 && Math.random() < dt * 30) { const sz = (SPECIES[follower.sp] || {}).size || 1, a = Math.random() * Math.PI * 2, r = .25 * sz;
+        stage.fx.spawn({ pos: follower.pos.clone().add(V(Math.cos(a) * r, (.12 + Math.random() * .25) * sz, Math.sin(a) * r)), vel: V(Math.cos(a) * (1.2 + Math.random()), .5 + Math.random(), Math.sin(a) * (1.2 + Math.random())), life: .6, size: .05, color: '#f4f8ff', grav: -6 }); } } }
   // in tall grass the partner bounds along in arcs, kicking up grass bits each time it lands
   follower.rig.inGrass = !!world.patchAt(follower.pos.x, follower.pos.z);
   if ((follower.rig.landed || 0) !== (follower.landSeen || 0)) { follower.landSeen = follower.rig.landed; if (follower.rig.inGrass) for (let i = 0; i < 3; i++) stage.fx.spawn({ pos: follower.pos.clone().add(V((Math.random() - .5) * .4, .3 + Math.random() * .3, (Math.random() - .5) * .4)), vel: V((Math.random() - .5) * 1.4, 1 + Math.random(), (Math.random() - .5) * 1.4), life: .6, size: .08, color: Math.random() < .5 ? '#7cc456' : '#a6e06a', leaf: true, solid: true, spin: 8, grav: -4 }); }
@@ -1130,6 +1139,7 @@ function updateNpcs(dt) {
     a.pos.y = height(a.pos.x, a.pos.z); a.c.root.position.copy(a.pos); a.c.root.rotation.y = a.heading;
     a.c.inGrass = !!world.patchAt(a.pos.x, a.pos.z);
     a.c.cold = THREE.MathUtils.smoothstep(60 - Math.hypot(a.pos.x - 100, a.pos.z + 150), 0, 25);
+    a.c.snow = Math.max(0, Math.min(1, (a.c.snow || 0) + dt * (a.c.cold > .4 && st === 'walk' && !((SPECIES[a.c.sp] || {}).types || []).includes('Ember') ? .06 * a.c.cold : a.c.cold < .2 ? -.012 : 0)));
     a.c.watch = follower && follower.metKin === a && st !== 'walk' ? { x: follower.pos.x, z: follower.pos.z } : null;
     a.c.listen = dA < 12 && (actualSpeedNow > .5 || dA < 4) ? { x: P.pos.x, z: P.pos.z } : null;
     animateCreature(a.c, dt, st, .3);

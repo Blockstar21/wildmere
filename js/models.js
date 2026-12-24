@@ -1378,11 +1378,24 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (Math.abs(_night - (R._shineN ?? -1)) > .02 || (R._shineN === undefined)) { R._shineN = _night; const k = Math.max(0, (_night - .35) / .65);
     if (!R._shineC) R._shineC = new THREE.Color(SHINE[(SPECIES[R.sp] || {}).shape] || '#ffd36a');
     R.eyes.forEach(e => { const pu = e.children[2]; if (!pu || !pu.material || !pu.material.emissive) return; pu.material.emissive.copy(R._shineC); pu.material.emissiveIntensity = 1.6 * k; }); }
+  // snow caked in the fur: walking through the drifts on Rimecrest, little clumps of snow ball up on the feet and
+  // lower legs and then along the belly, growing the longer it walks, until a shake or the warmth clears them
+  { const sn = Math.max(0, Math.min(1, R.snow || 0));
+    if (sn > .004 && !R._snowC && !R.fly && !R.slide) { R._snowC = []; const g = new THREE.SphereGeometry(1, 6, 5), m = new THREE.MeshStandardMaterial({ color: '#f3f7ff', roughness: .85, emissive: '#c9dcff', emissiveIntensity: .08 });
+      const boxIn = (grp, deep) => { grp.updateMatrixWorld(true); const inv = grp.matrixWorld.clone().invert(), bb = new THREE.Box3();
+        grp.traverse(o => { if (!o.isMesh || o.userData.isShadow || (!deep && o.parent !== grp)) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); bb.union(o.geometry.boundingBox.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld))); }); return bb; };
+      let k = 0; const add = (par, x, y, z, r) => { const c = new THREE.Mesh(g, m); c.castShadow = false; c.userData.snow = true; c.position.set(x, y, z);
+        c.userData.r = r * (.8 + Math.sin(k * 7.3) * .2); c.userData.th = Math.min(.8, (k % 7) / 7 * .75 + (par === R.body ? .25 : 0)); c.userData.sq = .7 + (k % 3) * .12; c.scale.setScalar(0); par.add(c); R._snowC.push(c); k++; };
+      for (const l of R.legs) { const bb = boxIn(l, true); if (bb.isEmpty()) continue; const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2, w = Math.max(.02, Math.min(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * .42), h = bb.max.y - bb.min.y;
+        for (let i = 0; i < 3; i++) { const a = i * 2.1 + l.position.x * 5; add(l, cx + Math.sin(a) * w, bb.min.y + h * (.06 + i * .1), cz + Math.cos(a) * w, Math.max(.018, w * .55)); } }
+      const bb = boxIn(R.body, false); if (!bb.isEmpty()) { const cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2, hx = (bb.max.x - bb.min.x) / 2, hz = (bb.max.z - bb.min.z) / 2, hy = (bb.max.y - bb.min.y) / 2, cy = (bb.min.y + bb.max.y) / 2;
+        for (let i = 0; i < 6; i++) { const u = ((i % 3) - 1) * .45, v = (Math.floor(i / 3) - .5) * .7; add(R.body, cx + u * hx, cy - hy * Math.sqrt(Math.max(.05, 1 - u * u - v * v)) + .01, cz + v * hz, Math.max(.02, Math.min(hx, hz) * .16)); } } }
+    if (R._snowC) for (const c of R._snowC) { const s = THREE.MathUtils.smoothstep(sn, c.userData.th, c.userData.th + .2), r = c.userData.r * s; c.visible = s > .01; c.scale.set(r, r * c.userData.sq, r); } }
   // a soaked coat: after wading at the lake shore the fur, skin or scales turn darker and glossy, drying back slowly
   const wet = Math.max(0, Math.min(1, R.wet || 0));
   if (Math.abs(wet - (R._wetN ?? 0)) > .015 || (wet === 0 && R._wetN > 0)) { R._wetN = wet;
     if (!R._wetMats) { const skip = new Set(); R.eyes.forEach(e => e.traverse(o => skip.add(o))); const seen = new Set(); R._wetMats = [];
-      R.root.traverse(o => { if (!o.isMesh || skip.has(o) || o.userData.isShadow) return; const m = o.material; if (!m || seen.has(m) || m.transparent || !m.color || m.roughness === undefined) return;
+      R.root.traverse(o => { if (!o.isMesh || skip.has(o) || o.userData.isShadow || o.userData.snow) return; const m = o.material; if (!m || seen.has(m) || m.transparent || !m.color || m.roughness === undefined) return;
         if (m.emissive && m.emissiveIntensity > .5 && m.emissive.getHex()) return; seen.add(m); R._wetMats.push({ m, c: m.color.clone(), r: m.roughness }); }); }
     for (const w of R._wetMats) { w.m.color.copy(w.c).multiplyScalar(1 - .3 * wet); w.m.roughness = w.r * (1 - .55 * wet); } }
 }
