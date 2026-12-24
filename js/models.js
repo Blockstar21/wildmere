@@ -1349,6 +1349,12 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
     R.trackT = (R.trackT ?? 3 + Math.random() * 4) - dt * slow; if (R.trackT < 0 && slow) { R.trackT = 4 + Math.random() * 6; R.trackP = 0; }
     if (R.trackP !== undefined && R.trackP < 1) { R.trackP += dt / 2.2; const tk = Math.min(1, Math.sin(Math.min(1, R.trackP) * Math.PI) * 2) * slow;
       if (R.head && tk > .01) { R.head.rotation.x += .55 * tk; R.head.rotation.y += Math.sin(t * 5) * .25 * tk; } b.rotation.x += .06 * tk; if (R.tail) R.tail.rotation.x -= .15 * tk; } }
+  // cold on the snowy slope: standing still on Rimecrest a Wildkin hunches with its fur puffed out, a fine shiver
+  // running through it, ears back and tail tucked in; Frost and Ember types don't feel it
+  { const ty = (SPECIES[R.sp] || {}).types || []; const want = !ty.includes('Frost') && !ty.includes('Ember') && state !== 'walk' && !R.mood ? (R.cold || 0) : 0;
+    R.coldK = (R.coldK || 0) + (want - (R.coldK || 0)) * Math.min(1, dt * 2); const ck = R.coldK * (1 - (R.napK || 0) * .6);
+    if (ck > .01) { b.rotation.z += Math.sin(t * 46) * .012 * ck; b.position.y -= .025 * ck; if (!R.slide) { b.scale.x *= 1 + .05 * ck; b.scale.z *= 1 + .05 * ck; }
+      if (R.head) R.head.rotation.x += .12 * ck; R.ears.forEach(e => { e.rotation.x -= .25 * ck; }); if (R.tail) { R.tail.rotation.x += .4 * ck; R.tail.rotation.y += .3 * ck; } } }
   // banking into turns: walking or flying round a bend the body tilts in toward the turn, flyers much more,
   // with the wings dipping on the inside, and the head stays a little more upright
   { const yaw = R.root.rotation.y, py = R.prevYaw ?? yaw; let dy = yaw - py; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); R.prevYaw = yaw;

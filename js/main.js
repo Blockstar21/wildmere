@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 128;
+export const UPDATE = 129;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1069,6 +1069,7 @@ function updateFollower(dt) {
   if ((follower.rig.landed || 0) !== (follower.landSeen || 0)) { follower.landSeen = follower.rig.landed; if (follower.rig.inGrass) for (let i = 0; i < 3; i++) stage.fx.spawn({ pos: follower.pos.clone().add(V((Math.random() - .5) * .4, .3 + Math.random() * .3, (Math.random() - .5) * .4)), vel: V((Math.random() - .5) * 1.4, 1 + Math.random(), (Math.random() - .5) * 1.4), life: .6, size: .08, color: Math.random() < .5 ? '#7cc456' : '#a6e06a', leaf: true, solid: true, spin: 8, grav: -4 }); }
   // at night the partner now and then lifts its head and calls softly into the dark
   follower.rig.nightCall = NIGHT > .6 && !follower.rig.fly;
+  follower.rig.cold = THREE.MathUtils.smoothstep(60 - Math.hypot(follower.pos.x - 100, follower.pos.z + 150), 0, 25);
   if (follower.rig.act === 'call' && follower.lastAct !== 'call') audio.cry(follower.sp, .3); follower.lastAct = follower.rig.act;
   follower.rig.listen = skipStone.on ? { x: skipStone.m.position.x, z: skipStone.m.position.z } : actualSpeedNow > .5 || (follower.watching && state !== 'walk') ? { x: P.pos.x, z: P.pos.z } : null;
   animateCreature(follower.rig, dt, state, sp);
@@ -1119,6 +1120,7 @@ function updateNpcs(dt) {
     }
     a.pos.y = height(a.pos.x, a.pos.z); a.c.root.position.copy(a.pos); a.c.root.rotation.y = a.heading;
     a.c.inGrass = !!world.patchAt(a.pos.x, a.pos.z);
+    a.c.cold = THREE.MathUtils.smoothstep(60 - Math.hypot(a.pos.x - 100, a.pos.z + 150), 0, 25);
     a.c.watch = follower && follower.metKin === a && st !== 'walk' ? { x: follower.pos.x, z: follower.pos.z } : null;
     a.c.listen = dA < 12 && (actualSpeedNow > .5 || dA < 4) ? { x: P.pos.x, z: P.pos.z } : null;
     animateCreature(a.c, dt, st, .3);
