@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 119;
+export const UPDATE = 120;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1078,6 +1078,15 @@ function updateNpcs(dt) {
     }
     let lookAt = null;
     if (dP < 6 && sp === 0) { const yaw = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z) - n.rig.root.rotation.y; lookAt = Math.atan2(Math.sin(yaw), Math.cos(yaw)); if (Math.abs(lookAt) > 1.6) lookAt = null; }
+    // with nobody to talk to, townsfolk now and then watch Wildkin pottering past: for a few seconds the head
+    // follows the nearest one close by, with a small smile the first time it comes near
+    n.kinT = (n.kinT ?? Math.random() * 6) - ndt; if (n.kinT < -(3 + (n.kinLen || 1))) { n.kinT = 5 + Math.random() * 5; n.kinLen = Math.random() * 2; }
+    if (lookAt == null && sp === 0 && !far && !n.talking && n.kinT < 0) { let best = null, bd = 5;
+      const cand = follower ? [follower.pos] : []; for (const a of ambient) if (a.c.root.visible) cand.push(a.pos);
+      for (const q of cand) { const d = Math.hypot(q.x - n.pos.x, q.z - n.pos.z); if (d < bd) { bd = d; best = q; } }
+      if (best) { const yaw = Math.atan2(best.x - n.pos.x, best.z - n.pos.z) - n.rig.root.rotation.y; const la = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+        if (Math.abs(la) < 1.5) { lookAt = la; if (!n.kinSmile && !n.rig.expr) { n.rig.expr = 'happy'; n.rig.exprT = 1.4; } n.kinSmile = true; } }
+      else n.kinSmile = false; }
     n.rig.lanternOn = NIGHT > .45; if (!far) animatePerson(n.rig, ndt, sp, { lookAt, talk: !!n.talking && !!(ui.dialog) });
   }
   for (const a of ambient) {
