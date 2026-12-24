@@ -1343,6 +1343,13 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
       else if (A.kind === 'gust') { const ph = (t * .5 + o) % 1, a = t * 3.2 + i * 1.26; const r = A.rad + .2 + Math.sin(i) * .08; m.position.set(Math.cos(a) * r, A.bot + (A.top - A.bot) * (.2 + ph * .8), Math.sin(a) * r); m.rotation.set(0, -a, 0); m.scale.set(.006, .006, .07).multiplyScalar(Math.sin(Math.PI * ph) * sl); }
     });
   }
+  // a full gallop when racing to catch up: the stride lengthens into bounds with the body rocking front to back,
+  // ears pinned back in the wind and the tail streaming out straight behind
+  { const gw = state === 'walk' && speed > .8 && !R.fly && !R.slide && !R.hop && !(R.boundK > .3) ? THREE.MathUtils.smoothstep(speed, .8, 1) : 0;
+    R.gallopK = (R.gallopK || 0) + (gw - (R.gallopK || 0)) * Math.min(1, dt * 4); const gk = R.gallopK;
+    if (gk > .01) { R.gPh = (R.gPh || 0) + dt * 13; const s2 = Math.sin(R.gPh); b.position.y += Math.max(0, s2) * .1 * gk; b.rotation.x += Math.cos(R.gPh) * .12 * gk;
+      if (R.legs.length >= 4) R.legs.forEach((l, i) => { l.rotation.x += ((i < 2 ? 1 : -1) * Math.sin(R.gPh + (i % 2) * .4) * .85 - l.rotation.x) * gk; });
+      R.ears.forEach(e => { e.rotation.x -= .45 * gk; }); if (R.tail) { R.tail.rotation.x -= .35 * gk; R.tail.rotation.y *= 1 - .7 * gk; } if (R.head) R.head.rotation.x += .1 * gk; } }
   // nose to the ground: ambling along slowly, a four-legged Wildkin now and then drops its nose to follow a scent,
   // head sweeping side to side and ears forward, then lifts it again
   if (R.legs.length >= 4 && !R.fly && !R.slide && !R.mood) { const slow = state === 'walk' && speed < .55 ? 1 : 0;

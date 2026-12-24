@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 132;
+export const UPDATE = 133;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1055,7 +1055,7 @@ function updateFollower(dt) {
   // with its head and now and then bats at it when it comes within reach
   follower.bug = null; if (state !== 'walk' && !follower.metKin && !((follower.rig.napK || 0) > .3)) { let bd = 3; const lists = [fireflies.on ? fireflies.list : [], butterflies.list || []];
     for (const L2 of lists) for (const bgg of L2) { const q = bgg.cur || bgg.pos; if (!q || (bgg.g && !bgg.g.visible)) continue; const d3 = Math.hypot(q.x - follower.pos.x, q.z - follower.pos.z); if (d3 < bd && q.y - follower.pos.y < 2.2) { bd = d3; follower.bug = q; } }
-    if (follower.bug) { follower.rig.watch = { x: follower.bug.x, z: follower.bug.z }; follower.rig.watchTilt = -.15; follower.rig.idleT = Math.min(follower.rig.idleT || 0, 5);
+    if (follower.bug) { follower.rig.watch = { x: follower.bug.x, z: follower.bug.z }; follower.rig.watchTilt = -.15;
       follower.swatT = (follower.swatT ?? 2) - dt; if (follower.swatT < 0 && bd < 1.6 && !follower.rig.act && !follower.rig.fly) { follower.swatT = 4 + Math.random() * 4; follower.rig.act = 'swat'; follower.rig.actP = 0; follower.rig.actLen = 1.3; } } }
   if (skipStone.on && state !== 'walk') { const sp2 = skipStone.m.position; follower.rig.watch = { x: sp2.x, z: sp2.z }; follower.rig.watchTilt = .12; follower.rig.idleT = 0; follower.stoneSeen = true; }
   else if (follower.stoneSeen && !skipStone.on) { follower.stoneSeen = false; if (skipStone.hops >= 3 && state !== 'walk') follower.happyT = 1.4; }
