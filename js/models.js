@@ -293,7 +293,14 @@ B.fawn = (c, R) => {
     for (const [x, y, z, rz, L] of spots) { const lf = new THREE.Mesh(leafGeo(L * .55, L * .22, lcD, lcL, .25), lm); lf.position.set(x, y, z); lf.rotation.set(-.3, s * .3, rz); lf.castShadow = true; st.add(lf); R.leaves.push(lf); }
   }
   R.legs = legs4(body, c.a, '#3a2a1c', .17, .34, .66, .055, .5);
-  for (const l of R.legs) { const cl = blob('#120c08', .006, .04, .03, 0, -.56, .085, l, { noShadow: true, tiny: true }); cl.rotation.x = .25; }
+  // cloven hooves: two glossy dark keratin toes split down the middle and splayed a touch, a band of shorter
+  // darker hair at the top of the hoof, and two small dewclaws higher up at the back
+  for (const l of R.legs) { l.children.slice(1, 5).forEach(o => l.remove(o));
+    const hoofC = '#2a1e16', ho = { rough: .25 };
+    for (const sx of [-1, 1]) { const h = blob(hoofC, .03, .044, .062, sx * .031, -.53, .016, l, ho); h.rotation.y = sx * .12; h.rotation.x = -.08;
+      blob('#4a3a2c', .02, .006, .03, sx * .031, -.571, .02, l, { noShadow: true, tiny: true, rough: .7 }); }
+    const cor = new THREE.Mesh(new THREE.TorusGeometry(.052, .013, 6, 18), M(new THREE.Color(c.a).multiplyScalar(.7).getStyle(), { rough: .9 })); cor.rotation.x = Math.PI / 2; cor.position.y = -.488; cor.castShadow = false; l.add(cor);
+    for (const sx of [-1, 1]) { const dw = blob(hoofC, .012, .018, .014, sx * .026, -.47, -.05, l, { noShadow: true, tiny: true, rough: .3 }); dw.rotation.x = .5; } }
   const tail = new THREE.Group(); tail.position.set(0, .98, -.54); body.add(tail); R.tail = tail;
   blob(c.b, .08, .11, .07, 0, .02, 0, tail);
   const tl = []; for (let k = 0; k < 3; k++) { const g = leafGeo(.16, .05, lcD, lcL, .3); g.rotateX(-2.4); g.rotateZ((k - 1) * .5); g.translate(0, .06, -.02); tl.push(g); }
