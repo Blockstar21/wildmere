@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 130;
+export const UPDATE = 131;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -1019,7 +1019,12 @@ function updateFollower(dt) {
   behind.y = follower.pos.y; // compare on the ground plane only: on slopes and at the shore the heights differ and the partner would walk on the spot
   const d = follower.pos.distanceTo(behind);
   let state = 'idle', sp = 0;
-  if (d > .35) {
+  // woken from a nap by you moving off, the partner first has a good stretch, front paws out and rump up, and a
+  // yawn, then trots after you
+  const fr = follower.rig;
+  if ((fr.napK || 0) > .6 && d > .6 && !(follower.stretchT > 0) && !fr.fly) { follower.stretchT = 2.4; fr.idleT = 0; fr.act = fr.legs.length >= 2 ? 'bow' : 'yawn'; fr.actP = 0; fr.actLen = 1.4; follower.yawned = false; }
+  if (follower.stretchT > 0) { follower.stretchT -= dt; if (follower.stretchT < 1 && !follower.yawned) { follower.yawned = true; fr.act = 'yawn'; fr.actP = 0; fr.actLen = 1; } }
+  if (d > .35 && !(follower.stretchT > 0)) {
     const dir = behind.clone().sub(follower.pos).setY(0).normalize();
     const v = Math.min(d * 3.2, 9); follower.pos.addScaledVector(dir, v * dt);
     const th = Math.atan2(dir.x, dir.z); let dh = th - follower.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); follower.heading += dh * Math.min(1, dt * 10);
@@ -1044,7 +1049,7 @@ function updateFollower(dt) {
   if (follower.metKin) { follower.rig.watch = { x: follower.metKin.pos.x, z: follower.metKin.pos.z }; follower.rig.watchTilt = .18; }
   // chasing bugs: a firefly at night or a butterfly by day drifting close catches the partner's eye; it follows it
   // with its head and now and then bats at it when it comes within reach
-  follower.bug = null; if (state !== 'walk' && !follower.metKin) { let bd = 3; const lists = [fireflies.on ? fireflies.list : [], butterflies.list || []];
+  follower.bug = null; if (state !== 'walk' && !follower.metKin && !((follower.rig.napK || 0) > .3)) { let bd = 3; const lists = [fireflies.on ? fireflies.list : [], butterflies.list || []];
     for (const L2 of lists) for (const bgg of L2) { const q = bgg.cur || bgg.pos; if (!q || (bgg.g && !bgg.g.visible)) continue; const d3 = Math.hypot(q.x - follower.pos.x, q.z - follower.pos.z); if (d3 < bd && q.y - follower.pos.y < 2.2) { bd = d3; follower.bug = q; } }
     if (follower.bug) { follower.rig.watch = { x: follower.bug.x, z: follower.bug.z }; follower.rig.watchTilt = -.15; follower.rig.idleT = Math.min(follower.rig.idleT || 0, 5);
       follower.swatT = (follower.swatT ?? 2) - dt; if (follower.swatT < 0 && bd < 1.6 && !follower.rig.act && !follower.rig.fly) { follower.swatT = 4 + Math.random() * 4; follower.rig.act = 'swat'; follower.rig.actP = 0; follower.rig.actLen = 1.3; } } }
