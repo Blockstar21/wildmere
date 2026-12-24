@@ -1664,6 +1664,30 @@ function skinMat(src, freckles) {
   m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : ''); m.userData.noRimSwap = true;
   _skinCache.set(key, m); return m;
 }
+// teeth: separate teeth with fine dark gaps between them (wider front incisors, narrower toward the back), a
+// faintly see-through bluish biting edge with tiny notches between the teeth, and the pink gum line above them
+const _toothCache = new Map();
+function toothMat(col, upper) {
+  const key = col + (upper ? 'U' : 'L'); if (_toothCache.has(key)) return _toothCache.get(key);
+  const m = new THREE.MeshStandardMaterial({ color: col, roughness: .22 });
+  const bounds = upper ? [.2, .37, .53, .69, .84, 1.0, 1.18, 1.38] : [.15, .29, .43, .58, .74, .9, 1.06, 1.24];
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vTP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTP = position;');
+    sh.fragmentShader = 'varying vec3 vTP;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { float th = abs(atan(vTP.x, vTP.z)), d = th, idx = 0.0;
+        ${bounds.map((b, i) => `if (abs(th - ${b.toFixed(2)}) < d) { d = abs(th - ${b.toFixed(2)}); } if (th > ${b.toFixed(2)}) idx = ${(i + 1).toFixed(1)};`).join('\n        ')}
+        float h = vTP.y / ${upper ? '0.0045' : '0.003'} * ${upper ? '1.0' : '-1.0'};
+        float gap = 1.0 - smoothstep(0.0, 0.03, d), edge = smoothstep(-0.35, -0.95, h), gum = smoothstep(0.55, 0.85, h);
+        diffuseColor.rgb *= 1.0 - 0.45 * gap * (0.6 + 0.4 * edge) - 0.05 * fract(sin(idx * 12.9898) * 43758.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.88, 0.95), edge * 0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.0, 0.97, 0.88), smoothstep(2.0, 4.0, idx) * 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.42, 0.42), gum);
+        roughnessFactor = mix(0.2, 0.45, gum + gap * 0.5); }
+      #include <lights_physical_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'tooth1' + (upper ? 'U' : 'L'); m.userData.noRimSwap = true;
+  _toothCache.set(key, m); return m;
+}
 // lips: fine vertical lip lines, a soft lighter border along the upper lip, a little darker toward the inside,
 // and a moist gloss that catches a highlight on the fullest part of the lower lip
 const _lipCache = new Map();
@@ -1815,8 +1839,8 @@ export function buildPerson(look) {
   const mouth = new THREE.Mesh(mg, M('#5e2a26')); mouth.rotation.z = Math.PI; mouth.position.set(0, .0135, .1935); head.add(mouth); P.mouth = mouth;
   const mouthIn = blob('#4a1c1a', .03, .012, .01, 0, .011, .186, head, { noShadow: true, lo: true }); mouthIn.visible = false; P.mouthIn = mouthIn;
   // teeth and tongue, seen when talking, smiling wide or gasping
-  P.teeth = new THREE.Mesh(new THREE.CylinderGeometry(.026, .026, .009, 18, 1, true, -Math.PI * .45, Math.PI * .9), M('#f2ece0', { rough: .3 })); P.teeth.position.set(0, .016, .166); P.teeth.visible = false; head.add(P.teeth);
-  P.teethLow = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .006, 16, 1, true, -Math.PI * .4, Math.PI * .8), M('#e9e2d4', { rough: .35 })); P.teethLow.position.set(0, .004, .166); P.teethLow.visible = false; head.add(P.teethLow);
+  P.teeth = new THREE.Mesh(new THREE.CylinderGeometry(.026, .026, .009, 18, 1, true, -Math.PI * .45, Math.PI * .9), toothMat('#f2ece0', true)); P.teeth.position.set(0, .016, .166); P.teeth.visible = false; head.add(P.teeth);
+  P.teethLow = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .006, 16, 1, true, -Math.PI * .4, Math.PI * .8), toothMat('#e9e2d4', false)); P.teethLow.position.set(0, .004, .166); P.teethLow.visible = false; head.add(P.teethLow);
   P.tongue = blob('#c4615e', .02, .007, .016, 0, .004, .176, head, { noShadow: true, lo: true, rough: .5 }); P.tongue.visible = false;
   // hair
   const hairCap = new THREE.Mesh(new THREE.SphereGeometry(.215, 22, 12, 0, Math.PI * 2, 0, Math.PI * .55), M(L.hair, { rough: .8 }));
