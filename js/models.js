@@ -2002,6 +2002,14 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.head.rotation.z = P.tilt;
   P.head.rotation.x = extra.lookAt != null ? -.05 : Math.sin(t * .6 + ph) * .03 * idle;
   // a small greeting nod
+  // wiping the brow: having stopped after a hard run in the warm daytime, the back of the hand sweeps across the
+  // forehead once, the head dipping a little and then lifting with a breath out (not in the snow, once per run)
+  if ((P.puff || 0) < .15) P.wiped = false;
+  { const wp = P.root.position, cold = Math.hypot(wp.x - 100, wp.z + 150) < 70;
+    if (!P.wiped && P.puff > .55 && speed < .05 && _night < .3 && !cold && extra.throw == null && !extra.talk && !extra.wave && !(P.cheerT > 0) && !((P.lanternK || 0) > .3)) { P.wiped = true; P.wipeT = 1.4; } }
+  if (P.wipeT > 0) { P.wipeT -= dt; const wp2 = 1 - Math.max(0, P.wipeT) / 1.4, k = Math.min(1, Math.sin(Math.PI * wp2) * 2.2), sw = THREE.MathUtils.smoothstep(wp2, .3, .7), R1 = P.arms[1], e1 = R1.userData.elbow;
+    R1.rotation.x += (-2.35 - R1.rotation.x) * k; R1.rotation.z += (.75 - .55 * sw - R1.rotation.z) * k; e1.rotation.x += (-2.25 - e1.rotation.x) * k;
+    P.head.rotation.x += (.12 * (1 - sw) - .1 * sw) * k; P.head.rotation.z -= .06 * k * (1 - sw); }
   // a greeting nod from someone in a hat comes with a tip of the brim: the hand rises, pinches the brim and
   // dips it with the nod, then drops back (the free hand if the other holds a lantern or a cane)
   if (P.hasHat && P.nodT > .6 && !(P.tipT > 0) && extra.throw == null && !extra.talk) P.tipT = 1.15;
