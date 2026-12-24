@@ -780,7 +780,7 @@ B.moth = (c, R) => {
     blob(c.b, .05, .05, .05, s * .2, .25, .02, a, { emissive: c.b, ei: 1 }); R.ears.push(a);
   }
   R.wings = [];
-  const wingMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .85 });
+  const wingMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .85 }); wingMat.userData.mothWing = true;
   const root = new THREE.Color(c.c).lerp(new THREE.Color(c.a), .3).getStyle(), edge = new THREE.Color(c.c).multiplyScalar(.8).getStyle();
   for (const s of [-1, 1]) {
     const w = new THREE.Group(); w.position.set(s * .1, 1.08, .05); body.add(w);
@@ -991,6 +991,23 @@ export function buildCreature(spId) {
           diffuseColor.rgb *= 1.0 - 0.38 * cell; roughnessFactor = mix(0.1, 0.55, cell); }
         #include <lights_physical_fragment>`); };
     m.customProgramCacheKey = () => key + '_nose1'; });
+  // moth wings are covered in tiny overlapping scales, rows of them, each a touch lighter at its tip, and they
+  // throw a soft shimmer that shifts colour from violet to teal as the wing tilts to the light
+  root.traverse(o => { if (!o.isMesh || !o.material.userData.mothWing || o.material.userData.wing1) return; const m = o.material; m.userData.wing1 = true;
+    const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+    m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r);
+      shd.vertexShader = 'varying vec3 vWS;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWS = position;');
+      shd.fragmentShader = 'varying vec3 vWS;\n' + shd.fragmentShader.replace('#include <lights_physical_fragment>', `
+        { vec2 q = vWS.xz * 90.0; float rowI = floor(q.y); vec2 cl = fract(vec2(q.x + 0.5 * mod(rowI, 2.0), q.y));
+          float vis = 1.0 - smoothstep(0.4, 1.0, length(fwidth(q)));
+          float tip = smoothstep(0.15, 0.95, cl.y) * (1.0 - smoothstep(0.35, 0.5, abs(cl.x - 0.5)) * 0.6);
+          diffuseColor.rgb *= 1.0 - 0.16 * vis + 0.22 * vis * tip; roughnessFactor = mix(roughnessFactor, 0.55, tip * vis); }
+        #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
+        { float vd = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+          vec3 ir = 0.5 + 0.5 * cos(6.2832 * (vd * 1.4 + vec3(0.55, 0.75, 0.95)));
+          totalEmissiveRadiance += ir * vec3(0.55, 0.5, 0.75) * pow(1.0 - vd, 1.4) * 0.22; }
+        #include <lights_fragment_begin>`); };
+    m.customProgramCacheKey = () => key + '_wing1'; });
   // thin ears let the light through: with the sun behind them they glow a warm translucent red-pink,
   // brightest in tall bunny and fawn ears (shader only, no extra shapes)
   if (!['snail', 'moth', 'wisp', 'jelly', 'turtle', 'frog'].includes(sp.shape)) for (const eg of R.ears) eg.traverse(o => {
