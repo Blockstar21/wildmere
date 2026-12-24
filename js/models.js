@@ -2061,7 +2061,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets'); if (P.paperMap) opts.push('map'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets'); if (P.paperMap) opts.push('map'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
   P.yawnK = 0; P.thinkK = 0;
   if (P.paperMap && P.act !== 'map') P.paperMap.visible = false;
   if (P.act) {
@@ -2101,6 +2101,13 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       // tips down to read it with the eyes moving over it, then it folds away again
       else if (P.act === 'map') { R1.rotation.x -= .2 * k; R1.rotation.z -= .4 * k; e1.rotation.x -= 1.25 * k; L0.rotation.x -= .2 * k; L0.rotation.z += .4 * k; e0.rotation.x -= 1.25 * k;
         P.head.rotation.x += .38 * k; P.head.rotation.y += Math.sin(t * 1.3) * .08 * k; P.paperMap.visible = k > .2; P.paperMap.scale.set(Math.max(.05, (k - .2) / .8), 1, 1); }
+      // skipping a stone across the lake: a low sidearm wind-up with the hips turned away and the knees bent,
+      // then a quick whip of the arm across the body as the hips turn through, the stone let go flat and low
+      else if (P.act === 'skip') { const p = P.actP, wind = THREE.MathUtils.smoothstep(p, 0, .42) * (p < .5 ? 1 : 0), whip = p >= .45 && p < .62 ? (p - .45) / .17 : 0, fol = p >= .62 ? 1 - THREE.MathUtils.smoothstep(p, .62, 1) : 0, fw = Math.max(whip, fol);
+        R1.rotation.z += .95 * wind + .5 * whip * (1 - whip) * 2; R1.rotation.x += .45 * wind - 1.1 * fw; e1.rotation.x -= .55 * wind + .25 * fw;
+        P.hips.rotation.y += -.4 * wind + .35 * fw; P.hips.position.y -= .06 * Math.max(wind, fw); P.legs.forEach(lg => { lg.userData.knee.rotation.x += .22 * Math.max(wind, fw); });
+        L0.rotation.z -= .3 * wind; L0.rotation.x -= .25 * Math.max(wind, fw); P.head.rotation.y += .2 * wind;
+        if (!P.skipDone && p >= .52) { P.skipDone = true; P.skipRelease = true; } if (p < .1) P.skipDone = false; }
       else if (P.act === 'cross') { L0.rotation.x -= .45 * k; L0.rotation.z += .32 * k; e0.rotation.x -= 1.75 * k; R1.rotation.x -= .55 * k; R1.rotation.z -= .32 * k; e1.rotation.x -= 1.75 * k; }
     } }
   if (P.mouth) {

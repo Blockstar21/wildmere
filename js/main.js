@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 113;
+export const UPDATE = 114;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -808,6 +808,23 @@ function updateFish(dt) {
   fish.from.set(LAKE.x + Math.cos(a) * r, -.35, LAKE.z + Math.sin(a) * r); fish.to.copy(fish.from).add(V(Math.sin(dir) * 1.8, 0, Math.cos(dir) * 1.8));
   fish.g.rotation.set(0, dir, 0); fish.g.visible = true; fish.t = .001; splash(fish.from);
 }
+// a skipping stone: flies out low and flat, skips across the water with shrinking hops and little splashes, then sinks
+const skipStone = (() => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(.045, 12, 8), new THREE.MeshStandardMaterial({ color: '#8d8a82', roughness: .7 })); m.scale.set(1, .38, .8); m.visible = false; m.castShadow = true; scene.add(m);
+  const s = { m, v: V(), on: false, hops: 0 };
+  s.launch = (pos, hd) => { m.position.set(pos.x + Math.sin(hd) * .4 + Math.cos(hd) * .25, pos.y + .95, pos.z + Math.cos(hd) * .4 - Math.sin(hd) * .25); s.v.set(Math.sin(hd) * 10, 1.2, Math.cos(hd) * 10); s.on = true; s.hops = 0; m.visible = true; };
+  s.update = (dt) => { if (!s.on) return; s.v.y -= 9.8 * dt; m.position.addScaledVector(s.v, dt); m.rotation.y += dt * 30;
+    const overLake = Math.hypot(m.position.x - LAKE.x, m.position.z - LAKE.z) < LAKE.r - .5;
+    if (overLake && m.position.y < -.28 && s.v.y < 0) { const sp = Math.hypot(s.v.x, s.v.z);
+      if (s.hops < 6 && sp > 2.5) { s.hops++; s.v.y = 2.4 * (1 - s.hops / 7); s.v.x *= .78; s.v.z *= .78; m.position.y = -.28; skipSplash(m.position, .5); }
+      else { s.on = false; m.visible = false; skipSplash(m.position, 1); } }
+    else if (!overLake && m.position.y < height(m.position.x, m.position.z) + .02) { s.on = false; m.visible = false; } };
+  return s;
+})();
+function skipSplash(p, big) {
+  if (world.waterRip) { const rp = world.waterRip[fish.slot = (fish.slot + 1) % 4]; rp.set(p.x, p.z, windU.uTime.value); }
+  for (let i = 0; i < 4 + big * 5; i++) { const a = Math.random() * 6.28, sp = .3 + Math.random() * .8; stage.fx.spawn({ pos: V(p.x, -.3, p.z), vel: V(Math.cos(a) * sp, 1 + Math.random() * 1.4 * (.5 + big), Math.sin(a) * sp), life: .5, size: .035, color: '#d8f4ff', grav: -9 }); }
+}
 function splash(p) {
   if (world.waterRip) { const rp = world.waterRip[fish.slot = (fish.slot + 1) % 4]; rp.set(p.x, p.z, windU.uTime.value); }
   if (Math.hypot(P.pos.x - p.x, P.pos.z - p.z) > 45) return;
@@ -935,7 +952,9 @@ function updateWorld(dt) {
   player.wet = inWater ? Math.min(1, (player.wet || 0) + dt * .6) : Math.max(0, (player.wet || 0) - dt * .016);
   if (!inWater && player.wet > .2 && Math.random() < dt * 7 * player.wet) { const a = Math.random() * Math.PI * 2;
     stage.fx.spawn({ pos: P.pos.clone().add(V(Math.cos(a) * .12, .12 + Math.random() * .25, Math.sin(a) * .12)), vel: V(0, -.4, 0), life: .35, size: .025, color: '#d8f4ff', grav: -9 }); }
+  { const ax = P.pos.x + Math.sin(P.heading) * 5, az = P.pos.z + Math.cos(P.heading) * 5; player.facingWater = pLake < LAKE.r + 4 && Math.hypot(ax - LAKE.x, az - LAKE.z) < LAKE.r - 1.5; }
   animatePerson(player, dt, Math.min(1, actualSpeed / 7.8), { lookAt: P.glanceYaw != null ? P.glanceYaw : undefined, grass: !!patch && actualSpeed > .5 });
+  if (player.skipRelease) { player.skipRelease = false; skipStone.launch(P.pos, P.heading); }
   windU.uPlayer.value.copy(P.pos);
   // footsteps
   stepT += moved; if (stepT > (run ? 1.6 : 1.1)) { stepT = 0; audio.step(!!patch); footFx(P.pos, P.heading, run, patch); }
@@ -1126,7 +1145,7 @@ renderer.setAnimationLoop(() => {
     if (!stage.vrFaced) { stage.vrFaced = true; rig.rotation.y = Math.atan2(-stage.f.x, -stage.f.z); }
   }
   stage.update(dt);
-  updateFish(dt);
+  updateFish(dt); skipStone.update(dt);
   updateFollower(dt); updateNpcs(dt);
   // VR panel placement
   if (ui.vr) { const need = ui.active() || !!ui.hudData; if (need && !ui._wasShown) ui.placePanel(camera); ui._wasShown = need; }
@@ -1158,4 +1177,4 @@ addEventListener('pointerdown', () => audio.init(), { once: true });
 addEventListener('keydown', () => audio.init(), { once: true });
 saves.init().then(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
 saves.onChange(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
-window.__wm = { G, P, player, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
+window.__wm = { G, P, player, skipStone, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
