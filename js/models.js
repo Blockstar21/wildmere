@@ -1099,10 +1099,21 @@ export function buildCreature(spId) {
     const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_fur1'; });
   // see-through jelly bell: brighter at the edges, like light caught in glass
   root.traverse(o => { if (!o.isMesh || !o.userData.jellyGlow) return; const m = o.material, cg = new THREE.Color(sp.col.a);
-    m.onBeforeCompile = (shd) => { shd.fragmentShader = shd.fragmentShader.replace('#include <lights_fragment_begin>', `
+    const bt = R.bellT || (R.bellT = { value: 0 });
+    m.onBeforeCompile = (shd) => { shd.uniforms.uBT = bt;
+      shd.vertexShader = 'varying vec3 vJP;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vJP = position;');
+      shd.fragmentShader = 'uniform float uBT;\nvarying vec3 vJP;\n' + shd.fragmentShader.replace('#include <lights_fragment_begin>', `
+      // fine rings of swimming muscle around the lower bell, faint lines fanning out from the crown, and a soft
+      // glow that runs down from the top in time with each pulse
+      { float ph = atan(vJP.x, vJP.z); float vis = 1.0 - smoothstep(0.4, 1.0, length(fwidth(vJP * 60.0)));
+        float rings = smoothstep(0.55, 1.0, sin(vJP.y * 62.0)) * smoothstep(1.45, 0.9, vJP.y) * smoothstep(0.0, 0.25, vJP.y) * vis;
+        float rays = pow(abs(sin(ph * 24.0)), 10.0) * smoothstep(0.3, 1.2, vJP.y) * vis;
+        float wave = exp(-pow((1.72 - vJP.y) - fract(uBT * 0.4775) * 2.1, 2.0) * 28.0);
+        diffuseColor.rgb *= 1.0 - 0.18 * rings; diffuseColor.a = min(1.0, diffuseColor.a + 0.12 * rings + 0.08 * rays);
+        totalEmissiveRadiance += vec3(${cg.r.toFixed(3)}, ${cg.g.toFixed(3)}, ${cg.b.toFixed(3)}) * (0.25 * rays + 0.9 * wave); }
       { float jf = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.2); totalEmissiveRadiance += vec3(${cg.r.toFixed(3)}, ${cg.g.toFixed(3)}, ${cg.b.toFixed(3)}) * jf * 1.4; diffuseColor.a = mix(diffuseColor.a * 0.7, 1.0, jf); }
       #include <lights_fragment_begin>`); };
-    m.customProgramCacheKey = () => 'jelly1'; });
+    m.customProgramCacheKey = () => 'jelly2'; });
   // frosted fur: cool blue at the edges and tiny ice glints that twinkle as the view changes
   if (R.frost) { const hs = R.frost.map(h => new THREE.Color(h).getHex());
     root.traverse(o => { if (!o.isMesh || o.userData.isShadow) return; const m = o.material; if (!m.color || !hs.includes(m.color.getHex()) || m.transparent) return;
@@ -1301,7 +1312,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.flameU) R.flameU.forEach(fl => { const u = fl.material.uniforms; if (u && u.uT) u.uT.value = t + fl.rotation.y; });
   if (R.embers) R.embers.forEach((em, k) => { const ph = (t * .45 + em.userData.ph) % 1; em.position.set(Math.sin(t * 2 + k * 2.1) * .07 * ph, .95 + ph * .55, -.2 + Math.cos(t * 1.7 + k) * .05 * ph); em.scale.setScalar(.018 * (1 - ph) + .002); });
   if (R.tendrils) R.tendrils.forEach(g => { g.userData.segs.forEach((s, j) => { s.position.x += Math.sin(t * 3 + g.userData.phase + j * .5) * .0015; }); g.rotation.y = Math.sin(t * .9) * .2; });
-  if (R.bell) { const s = 1 + Math.sin(t * 3) * .05; R.bell.scale.set(.5 * s, .42 / s, .5 * s); }
+  if (R.bell) { const s = 1 + Math.sin(t * 3) * .05; R.bell.scale.set(.5 * s, .42 / s, .5 * s); if (R.bellT) R.bellT.value = t; }
   if (R.sparks) R.sparks.forEach((sp, i) => { sp.visible = Math.sin(t * 19 + i * 7.1) * Math.sin(t * 7.3 + i * 2.3) > .55; });
   if (R.throat) { const s = 1 + Math.max(0, Math.sin(t * 2.5)) * .5; R.throat.scale.set(.2 * s, .15 * s, .15 * s); }
   if (R.nose) { const tw = Math.sin(t * 9) > .2 && Math.sin(t * .8) > -.2 ? Math.sin(t * 38) * .5 + .5 : 0; R.nose.position.y = -.035 + tw * .006; R.nose.scale.set(1 + tw * .08, 1 - tw * .1, 1); }
