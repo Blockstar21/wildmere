@@ -577,6 +577,25 @@ function shellRimGeo(cA) {
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.rotateX(Math.PI / 2); g.computeVertexNormals(); return g;
 }
+// Pebbuck's tail and legs: the little cone tail becomes a real thick-based tail that tapers to a fine point and
+// curls down at the tip, with a row of small raised scales along its top; the fronts of the forelegs get big
+// overlapping shield scales laid like roof tiles, each lower edge lifted a little proud of the one beneath
+let _tScaleG = null;
+function turtleTailLegs(R, tail, c) {
+  if (!_tScaleG) _tScaleG = new THREE.SphereGeometry(1, 12, 8);
+  const pr = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pr.push(new THREE.Vector2(Math.max(.004, .085 * Math.pow(1 - t, 1.25) + .004), -t * .34)); }
+  const tg = new THREE.LatheGeometry(pr, 16); tg.rotateX(Math.PI / 2); const p = tg.attributes.position;
+  for (let i = 0; i < p.count; i++) { const z = p.getZ(i), k = Math.max(0, -z - .1); p.setY(i, p.getY(i) - 1.1 * k * k); p.setX(i, p.getX(i) * (1 + .1 * (p.getY(i) < 0 ? 1 : 0))); }
+  tg.computeVertexNormals();
+  const tm = new THREE.Mesh(tg, M(c.b)); tm.castShadow = true; tm.position.z = .02; tail.add(tm);
+  const ridgeC = new THREE.Color(c.b).multiplyScalar(.8).getStyle();
+  for (let k = 0; k < 6; k++) { const t = (k + .6) / 7, z = -t * .34, kk = Math.max(0, -z - .1), r = .085 * Math.pow(1 - t, 1.25) + .004;
+    const sc = new THREE.Mesh(_tScaleG, M(ridgeC, { rough: .7 })); sc.scale.set(r * .55, r * .38, r * .7); sc.position.set(0, r * .86 - 1.1 * kk * kk, z + .02); sc.rotation.x = -.35 - 2.2 * kk; sc.castShadow = false; tail.add(sc); }
+  const shieldC = new THREE.Color(c.b).lerp(new THREE.Color(c.c), .25).getStyle();
+  for (const l of R.legs.slice(0, 2)) for (let row = 0; row < 3; row++) for (let col = 0; col < 2 - (row === 2 ? 1 : 0); col++) {
+    const nc = row === 2 ? 1 : 2, x = (col - (nc - 1) / 2) * .072 + (row === 1 ? .018 : 0), y = -.02 - row * .062;
+    const sc = new THREE.Mesh(_tScaleG, M(shieldC, { rough: .65 })); sc.scale.set(.041, .036, .013); sc.rotation.order = 'YXZ'; sc.rotation.set(-.32, Math.asin(x / .1), 0); sc.position.set(x, y, Math.sqrt(.01 - x * x) + .001 + row * .002); sc.castShadow = false; sc.userData.legShield = true; l.add(sc); }
+}
 B.turtle = (c, R) => {
   const body = R.body;
   blob(c.b, .5, .22, .58, 0, .38, 0, body);
@@ -597,7 +616,7 @@ B.turtle = (c, R) => {
   // little claws on each foot
   for (const l of R.legs) for (let k = -1; k <= 1; k++) { const cl = cone('#e8dcc2', .018, .05, k * .045, -.26, .17, l, { rough: .4 }); cl.rotation.x = Math.PI / 2; cl.castShadow = false; }
   const tail = new THREE.Group(); tail.position.set(0, .35, -.6); body.add(tail); R.tail = tail;
-  cone(c.b, .08, .2, 0, 0, -.06, tail).rotation.x = -Math.PI / 2;
+  turtleTailLegs(R, tail, c);
   R.scaly = c.b; R.height = 1.15;
 };
 B.jelly = (c, R) => {
