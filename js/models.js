@@ -1711,6 +1711,34 @@ function skinMat(src, freckles) {
   m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h' : ''); m.userData.noRimSwap = true;
   _skinCache.set(key, m); return m;
 }
+// eyebrows: fine individual hairs instead of a solid patch, angled upward at the inner end and sweeping out
+// flat toward the tail, fuller at the head and thinning toward the tail, with a soft, broken edge where the
+// hairs give way to skin
+const _browCache = new Map();
+function browMat(hair, skin, side) {
+  const key = hair + skin + side; if (_browCache.has(key)) return _browCache.get(key);
+  const m = new THREE.MeshStandardMaterial({ color: hair, roughness: .7 });
+  const sk = new THREE.Color(skin);
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vBP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBP = position;');
+    sh.fragmentShader = `varying vec3 vBP;
+      float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { float t = clamp((1.0 + ${side.toFixed(1)} * vBP.x) * 0.5, 0.0, 1.0), ang = mix(1.15, 0.12, t);
+        vec2 d = vec2(${side.toFixed(1)} * cos(ang), sin(ang)), pr = vec2(-d.y, d.x), P = vec2(vBP.x * 0.045, vBP.y * 0.012);
+        float q = dot(P, pr) * 1500.0, row = floor(q), jit = bh(vec2(row, 3.1));
+        float hairL = pow(1.0 - abs(fract(q) - 0.5) * 2.0, 2.5) * step(0.25, jit);
+        float vis = 1.0 - smoothstep(0.5, 1.2, length(fwidth(vec2(q))));
+        float edge = smoothstep(0.5, 0.98, length(vBP.xy) + (bh(floor(vBP.xy * 22.0)) - 0.5) * 0.25) + t * t * 0.45;
+        vec3 skinC = vec3(${sk.r.toFixed(3)}, ${sk.g.toFixed(3)}, ${sk.b.toFixed(3)});
+        float cover = clamp(1.0 - edge * 0.85, 0.0, 1.0) * mix(1.0, 0.55 + 0.45 * hairL, vis);
+        diffuseColor.rgb = mix(skinC, diffuseColor.rgb * (0.85 + 0.3 * hairL), cover);
+        roughnessFactor = mix(0.6, 0.75, cover); }
+      #include <lights_physical_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'brow1' + side; m.userData.noRimSwap = true;
+  _browCache.set(key, m); return m;
+}
 // eye whites: not pure white but a soft warm ivory, shading to a cooler grey toward the edges and corners
 // where the lids shadow them, a faint pink in the inner and outer corners with a few fine red capillaries
 // creeping in from the sides, and a wet gloss
@@ -1900,7 +1928,7 @@ export function buildPerson(look) {
   P.chin = blob(L.skin, .04, .026, .028, 0, -.035, .168, head, { noShadow: true, lo: true });
   P.corners = [-1, 1].map(sx => blob(new THREE.Color(L.skin).lerp(new THREE.Color('#5a2a24'), .45).getStyle(), .0045, .0045, .004, sx * .036, .013, .186, head, { noShadow: true, tiny: true }));
   // brows and cheeks move for expressions (happy, surprised, fierce, sad)
-  P.brows = [-1, 1].map(s => { const bg = new THREE.Group(); bg.position.set(s * .075, .19, .185); bg.userData.s = s; head.add(bg); const b = blob(L.hair, .045, .012, .015, 0, 0, 0, bg); b.rotation.z = s * .1; return bg; });
+  P.brows = [-1, 1].map(s => { const bg = new THREE.Group(); bg.position.set(s * .075, .19, .185); bg.userData.s = s; head.add(bg); const b = blob(L.hair, .045, .012, .015, 0, 0, 0, bg); b.rotation.z = s * .1; b.material = browMat(L.hair, L.skin, s); return bg; });
   // a flush in the cheeks after running (and a touch in the cold), and a breath cloud on cold slopes
   P.blush = [-1, 1].map(s => { const b = new THREE.Mesh(SPH_LO, new THREE.MeshStandardMaterial({ color: '#df5f66', roughness: .7, transparent: true, opacity: 0, depthWrite: false })); b.scale.set(.04, .024, .012); b.position.set(s * .078, .086, .182); b.castShadow = false; b.renderOrder = 2; head.add(b); return b; });
   P.breathM = new THREE.Mesh(SPH_LO, new THREE.MeshStandardMaterial({ color: '#f2f7fb', roughness: 1, transparent: true, opacity: 0, depthWrite: false, emissive: '#dfeaf2', emissiveIntensity: .25 })); P.breathM.visible = false; P.breathM.castShadow = false; head.add(P.breathM);
