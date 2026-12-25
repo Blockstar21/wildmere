@@ -284,7 +284,12 @@ B.fawn = (c, R) => {
   const head = new THREE.Group(); head.position.set(0, 1.35, .55); body.add(head); R.head = head;
   blob(c.a, .27, .26, .3, 0, 0, 0, head);
   blob(c.b, .15, .13, .17, 0, -.08, .22, head);
-  blob('#221810', .05, .04, .04, 0, -.04, .38, head);
+  // a deer's nose: a broad, moist, dark leather pad with curled nostrils and a groove to the lip, a pale band
+  // circling the muzzle just behind it, and a dark chin patch under the lower lip
+  { const ng = leatherNose(head, '#221810', 0, -.038, .372, .06); ng.scale.x *= 1.3;
+    const bc = new THREE.Color(c.b).lerp(new THREE.Color('#f4efe6'), .65).getStyle();
+    const band = new THREE.Mesh(new THREE.TorusGeometry(1, .1, 6, 28), M(bc, { rough: .9 })); band.scale.set(.114, .1, .12); band.position.set(0, -.082, .33); band.castShadow = false; band.userData.muzzleBand = true; head.add(band);
+    const chin = blob(new THREE.Color(c.a).multiplyScalar(.45).getStyle(), .05, .026, .04, 0, -.198, .27, head, { noShadow: true, lo: true, rough: .85 }); chin.rotation.x = -.35; chin.userData.chinPatch = true; }
   R.eyes = [eye(head, -.14, .06, .18, .085, '#2c1b0d', -.45), eye(head, .14, .06, .18, .085, '#2c1b0d', .45)];
   R.ears = [];
   for (const s of [-1, 1]) {
