@@ -1759,6 +1759,35 @@ function browMat(hair, skin, side) {
 // where the lids shadow them, a faint pink in the inner and outer corners with a few fine red capillaries
 // creeping in from the sides, and a wet gloss
 let _scleraM = null;
+// fingernails: a pink nail bed, a pale half-moon at the base, a thin skin fold over the base, a creamy
+// free edge at the tip, faint lengthwise ridges and a clean gloss (the nail blob's local y runs base +1 to tip -1)
+const _nailCache = new Map();
+function nailMat(col) {
+  if (_nailCache.has(col)) return _nailCache.get(col);
+  const m = new THREE.MeshStandardMaterial({ color: col, roughness: .18 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vNP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vNP = position;');
+    sh.fragmentShader = 'varying vec3 vNP;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { float y = vNP.y, ax = abs(vNP.x);
+        float bed = smoothstep(0.75, -0.2, y) * smoothstep(-0.95, -0.45, y);
+        float moon = smoothstep(0.32, 0.5, y + ax * ax * 0.35) * (1.0 - smoothstep(0.78, 0.86, y));
+        float fold = smoothstep(0.8, 0.92, y + ax * ax * 0.2);
+        float edge = smoothstep(-0.55, -0.72, y);
+        float side = smoothstep(0.72, 0.95, ax);
+        float vis = 1.0 - smoothstep(0.4, 1.0, length(fwidth(vNP.xy * 40.0)));
+        float ridge = (0.5 + 0.5 * sin(vNP.x * 44.0 + sin(y * 6.0) * 0.4)) * vis;
+        vec3 c = diffuseColor.rgb;
+        c = mix(c, c * vec3(1.04, 0.86, 0.86), bed * 0.55);
+        c = mix(c, vec3(0.96, 0.93, 0.9), moon * 0.55);
+        c = mix(c, vec3(0.97, 0.94, 0.86), edge * 0.8);
+        c = mix(c, c * vec3(0.86, 0.74, 0.7), fold * 0.6 + side * 0.25);
+        c *= 0.97 + 0.05 * ridge;
+        diffuseColor.rgb = c;
+        roughnessFactor = mix(roughnessFactor, 0.5, fold + side * 0.4) + 0.06 * ridge * (1.0 - fold); }
+      #include <lights_physical_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'nail1'; m.userData.noRimSwap = true; m.userData.nail = true; _nailCache.set(col, m); return m;
+}
 function scleraMat() {
   if (_scleraM) return _scleraM;
   const m = new THREE.MeshStandardMaterial({ color: '#f6f2ea', roughness: .12 });
@@ -2088,13 +2117,13 @@ export function buildPerson(look) {
       cap(handC, .0115, .035 - Math.abs(f - 1.5) * .006, 0, -.02, 0, fg, ho);
       const tg = new THREE.Group(); tg.position.set(0, -.038, 0); fg.add(tg); fg.userData.tip = tg;
       const tip = cap(handC, .0105, .02, 0, -.007, .006, tg, ho); tip.rotation.x = .5;
-      if (!L.gloves) blob(nailC, .0075, .0095, .0035, 0, -.012, -.004, tg, { noShadow: true, tiny: true, rough: .25 }); // fingernail
+      if (!L.gloves) blob(nailC, .0075, .0095, .0035, 0, -.012, -.004, tg, { noShadow: true, tiny: true, rough: .25 }).material = nailMat(nailC); // fingernail
       blob(L.gloves ? new THREE.Color(L.gloves).multiplyScalar(1.3).getStyle() : knuckC, .011, .008, .007, (f - 1.5) * .024, -.274, -.02, el, { noShadow: true, tiny: true }); // knuckle
       el.userData.fingers.push(fg);
     }
     const thg = new THREE.Group(); thg.position.set(-s * .04, -.22, .03); thg.rotation.z = s * .55; el.add(thg); el.userData.thumb = thg;
     { const tb = blob(handC, .02, .038, .02, 0, -.015, .005, thg, { noShadow: true, ...ho }); if (!L.gloves) tb.material.userData.hand = true; }
-    if (!L.gloves) blob(nailC, .009, .011, .004, -s * .004, -.045, -.006, thg, { noShadow: true, tiny: true, rough: .25 });
+    if (!L.gloves) blob(nailC, .009, .011, .004, -s * .004, -.045, -.006, thg, { noShadow: true, tiny: true, rough: .25 }).material = nailMat(nailC);
     const cuff = new THREE.Mesh(new THREE.TorusGeometry(.06, .018, 8, 18), M((L.coat || L.jacket) ? coatC : L.shirt2)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.19; el.add(cuff);
     // a wristwatch on the left wrist for those who keep to a schedule
     if (s < 0 && WATCH[lookId] && !L.gloves) {
