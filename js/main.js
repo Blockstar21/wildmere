@@ -11,7 +11,7 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 
-export const UPDATE = 150;
+export const UPDATE = 151;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -750,25 +750,26 @@ let footSide = 1;
 // footprints: shoe prints pressed into snow on Rimecrest, wet sand at the lake shore and the dirt of the trails; they fade after a while
 const prints = (() => {
   const up = V(0, 1, 0), nrm = V(), sc = V(), p0 = V(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), yq = new THREE.Quaternion();
-  const C = { snow: new THREE.Color('#8fa6b8'), sand: new THREE.Color('#9c7f55'), dirt: new THREE.Color('#5e4630') };
+  const C = { snow: new THREE.Color('#8fa6b8'), sand: new THREE.Color('#9c7f55'), dirt: new THREE.Color('#5e4630'), slime: new THREE.Color('#d6ecd8') };
   function surface(x, z) {
     if (Math.hypot(x - 100, z + 150) < 50) return 'snow';
     const ld = Math.hypot(x - LAKE.x, z - LAKE.z); if (ld > LAKE.r - .5 && ld < LAKE.r + 6) return 'sand';
     if (pathDist(x, z) < 2.2) return 'dirt'; return null;
   }
   // one pool of prints built from soft ovals [rx, rz, x, z]
-  function pool(ovals, N, opacity) {
+  function pool(ovals, N, opacity, glossy) {
     const pos = [], idx = []; let off = 0;
     for (const [rx, rz, cx, cz] of ovals) { const g = new THREE.CircleGeometry(1, 12); g.scale(rx, rz, 1); g.translate(cx, cz, 0); const pa = g.attributes.position.array; for (let i = 0; i < pa.length; i++) pos.push(pa[i]); const ix = g.index.array; for (let i = 0; i < ix.length; i++) idx.push(ix[i] + off); off += g.attributes.position.count; }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.rotateX(-Math.PI / 2); geo.rotateY(Math.PI);
-    const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const mo = { color: '#ffffff', transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+    const mat = glossy ? new THREE.MeshStandardMaterial({ ...mo, roughness: .06, metalness: .25 }) : new THREE.MeshBasicMaterial(mo);
     const im = new THREE.InstancedMesh(geo, mat, N); im.frustumCulled = false; im.renderOrder = 1; scene.add(im);
     const L = []; for (let i = 0; i < N; i++) { L.push({ age: 99, x: 0, z: 0, y: -99, h: 0, side: 1, s: 1, nx: 0, ny: 1, nz: 0, life: 9 }); im.setMatrixAt(i, m4.makeScale(0, 0, 0)); im.setColorAt(i, new THREE.Color('#000')); }
     let next = 0;
     return {
-      add(x, z, h, side, s = 1) { const kind = surface(x, z); if (!kind) return; const i = next, e = L[i]; next = (next + 1) % N;
+      add(x, z, h, side, s = 1, force) { const kind = force || surface(x, z); if (!kind) return; const i = next, e = L[i]; next = (next + 1) % N;
         const y = height(x, z), dx = height(x + .3, z) - height(x - .3, z), dz = height(x, z + .3) - height(x, z - .3); nrm.set(-dx / .6, 1, -dz / .6).normalize();
-        Object.assign(e, { age: 0, x, z, y: y + .025, h, side, s, nx: nrm.x, ny: nrm.y, nz: nrm.z, life: kind === 'snow' ? 22 : kind === 'sand' ? 14 : 9 }); im.setColorAt(i, C[kind]); im.instanceColor.needsUpdate = true; },
+        Object.assign(e, { age: 0, x, z, y: y + .025, h, side, s, nx: nrm.x, ny: nrm.y, nz: nrm.z, life: kind === 'slime' ? 18 : kind === 'snow' ? 22 : kind === 'sand' ? 14 : 9 }); im.setColorAt(i, C[kind]); im.instanceColor.needsUpdate = true; },
       active() { return L.filter(e => e.age < 90).length; },
       update(dt) { let dirty = false;
         for (let i = 0; i < N; i++) { const e = L[i]; if (e.age > 90) continue; e.age += dt; const k = e.age < e.life ? 1 : Math.max(0, 1 - (e.age - e.life) / 4); if (e.age > e.life + 4) e.age = 99;
@@ -780,11 +781,14 @@ const prints = (() => {
   const shoes = pool([[.05, .075, 0, .055], [.042, .05, 0, -.075]], 90, .42);
   // a Wildkin's paw: a broad heel pad and four toe beans
   const paws = pool([[.05, .04, 0, -.02], [.017, .022, -.045, .04], [.017, .024, -.016, .062], [.017, .024, .016, .062], [.017, .022, .045, .04]], 70, .4);
+  // a snail's glistening slime trail: long overlapping glossy ovals laid down on any ground, drying away slowly
+  const slime = pool([[.075, .11, 0, 0], [.05, .08, 0, .07]], 120, .32, true);
   return {
     add: (x, z, h, side) => shoes.add(x, z, h, side),
     addPaw: (x, z, h, side, s) => paws.add(x, z, h, side, s),
-    active: () => shoes.active() + paws.active(), pawCount: () => paws.active(),
-    update(dt) { shoes.update(dt); paws.update(dt); },
+    addSlime: (x, z, h, s) => slime.add(x, z, h, 1, s, 'slime'),
+    active: () => shoes.active() + paws.active(), pawCount: () => paws.active(), slimeCount: () => slime.active(),
+    update(dt) { shoes.update(dt); paws.update(dt); slime.update(dt); },
   };
 })();
 // ---------- fish that leap out of Glassmere now and then ------------------------------------------------------
@@ -1036,6 +1040,7 @@ function updateFollower(dt) {
     const th = Math.atan2(dir.x, dir.z); let dh = th - follower.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); follower.heading += dh * Math.min(1, dt * 10);
     state = 'walk'; sp = v / 9;
     follower.stepT = (follower.stepT || 0) + v * dt;
+    if (follower.rig.slide) { follower.slimeT = (follower.slimeT || 0) + v * dt; if (follower.slimeT > .1) { follower.slimeT = 0; const ss = (SPECIES[follower.sp].size || 1); prints.addSlime(follower.pos.x - Math.sin(follower.heading) * .2 * ss, follower.pos.z - Math.cos(follower.heading) * .2 * ss, follower.heading, ss); } }
     follower.pawT = (follower.pawT || 0) + v * dt; if (follower.pawT > .45 && !follower.rig.fly && !follower.rig.slide) { follower.pawT = 0; follower.pawSide = -(follower.pawSide || 1); const hd = follower.heading, ps = .78 * (SPECIES[follower.sp].size || 1); prints.addPaw(follower.pos.x + Math.cos(hd) * .13 * ps * follower.pawSide, follower.pos.z - Math.sin(hd) * .13 * ps * follower.pawSide, hd, follower.pawSide, ps * 1.15); }
     if (follower.stepT > 1.4) { follower.stepT = 0; if (v > 5) stage.fx.spawn({ pos: follower.pos.clone().add(V(0, .1, 0)), vel: V(0, .3, 0), life: .7, size: .14, grow: 2, soft: true, alpha: .25, color: '#d9c4a0' }); }
   } else { let dh = P.heading - follower.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); follower.heading += dh * dt * 3; }
