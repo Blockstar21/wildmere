@@ -1926,9 +1926,30 @@ function shirtCollar(hips, L) {
 // dished middle, four thread holes and a cross of thread through them; each button finds the shirt surface
 // with a ray so it sits right on the fabric and faces out along it
 let _btnGeo = null;
-function shirtButtons(hips, L) {
+function btnGeo() {
   if (!_btnGeo) { const pr = [[0, -.0025], [.0135, -.0025], [.0158, -.0015], [.0164, .0008], [.0154, .0028], [.0128, .0032], [.0098, .0022], [.006, .0016], [0, .0015]].map(q => new THREE.Vector2(q[0], q[1]));
     _btnGeo = new THREE.LatheGeometry(pr, 20); _btnGeo.rotateX(Math.PI / 2); }
+  return _btnGeo;
+}
+// rolled sleeves: the plain ring that sat on the wrist is gone; sleeves are now rolled up to just below the
+// elbow in two soft folds with a groove between them, the hem edge stitched, and on shirts a little tab
+// buttoned onto the roll on the outer side of the arm to hold it up
+let _cuffGeo = null;
+function sleeveCuff(el, s, col, shirt, L) {
+  if (!_cuffGeo) { const pr = [[.053, .026], [.06, .03], [.0665, .027], [.0705, .019], [.0712, .009], [.0668, .0], [.0702, -.008], [.0714, -.017], [.0688, -.024], [.0615, -.0275], [.054, -.025]].map(q => new THREE.Vector2(q[0], q[1]));
+    _cuffGeo = new THREE.LatheGeometry(pr, 22); }
+  const g = new THREE.Group(); g.position.y = -.042; el.add(g);
+  const band = new THREE.Mesh(_cuffGeo, M(col)); band.castShadow = true; g.add(band);
+  const thr = new THREE.Color(col).lerp(new THREE.Color(L.shirt || col), .4).lerp(new THREE.Color('#efe9dc'), .3).getStyle();
+  stitchLine(Array.from({ length: 16 }, (_, k) => { const a = k / 16 * Math.PI * 2; return V3w(Math.sin(a) * .0704, -.0215, Math.cos(a) * .0704); }), thr, g, true, .0012);
+  if (!shirt) return;
+  const a = s * Math.PI / 2, nx = Math.sin(a), nz = Math.cos(a);
+  const tab = blob(col, .011, .02, .0042, nx * .0716, .004, nz * .0716, g, { noShadow: true, lo: true }); tab.rotation.y = a;
+  const btnC = new THREE.Color(col).lerp(new THREE.Color('#f2ece0'), .2).getStyle();
+  const b = new THREE.Mesh(btnGeo(), M(btnC, { rough: .3 })); b.castShadow = false; b.scale.setScalar(.72); b.position.set(nx * .0762, .009, nz * .0762); b.rotation.y = a; g.add(b);
+}
+function shirtButtons(hips, L) {
+  btnGeo();
   hips.updateWorldMatrix(true, true);
   const targets = [], ws = new THREE.Vector3(); hips.traverseVisible(o => { if (!o.isMesh || o.material.transparent) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); o.getWorldScale(ws);
     if (g.boundingSphere.radius * Math.max(ws.x, ws.y, ws.z) > .05) targets.push(o); }); // the shirt and anything big lying on it, not beads or stitches
@@ -2364,7 +2385,7 @@ export function buildPerson(look) {
     const thg = new THREE.Group(); thg.position.set(-s * .04, -.22, .03); thg.rotation.z = s * .55; el.add(thg); el.userData.thumb = thg;
     { const tb = blob(handC, .02, .038, .02, 0, -.015, .005, thg, { noShadow: true, ...ho }); if (!L.gloves) tb.material.userData.hand = true; }
     if (!L.gloves) blob(nailC, .009, .011, .004, -s * .004, -.045, -.006, thg, { noShadow: true, tiny: true, rough: .25 }).material = nailMat(nailC);
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(.06, .018, 8, 18), M((L.coat || L.jacket) ? coatC : L.shirt2)); cuff.rotation.x = Math.PI / 2; cuff.position.y = -.19; el.add(cuff);
+    sleeveCuff(el, s, (L.coat || L.jacket) ? coatC : L.shirt2, !(L.coat || L.jacket), L);
     // a wristwatch on the left wrist for those who keep to a schedule
     if (s < 0 && WATCH[lookId] && !L.gloves) {
       const band = new THREE.Mesh(new THREE.TorusGeometry(.05, .008, 6, 20), M(WATCH[lookId], { rough: .55 })); band.rotation.x = Math.PI / 2; band.position.y = -.213; el.add(band);
