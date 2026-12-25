@@ -1900,6 +1900,27 @@ function shoeMat(col) {
   addRim(m, .18);
   m.customProgramCacheKey = () => 'shoe1'; m.userData.noRimSwap = true; _shoeCache.set(col, m); return m;
 }
+// shirt collar: two collar leaves folded down over the band, running from the back of the neck round to
+// pointed tips at the front, rolled a little at the fold and fitted to the shirt with rays so they lie on it
+function shirtCollar(hips, L) {
+  hips.updateWorldMatrix(true, true);
+  const tg = []; hips.children.forEach(o => { if (o.isMesh && !o.material.transparent && (o.geometry.type === 'LatheGeometry' || (o.geometry.type === 'TorusGeometry' && o.geometry.parameters.radius === .12))) tg.push(o); });
+  if (!tg.length) return;
+  const rc = new THREE.Raycaster(), o = new THREE.Vector3(), t = new THREE.Vector3();
+  const surf = (a, y, def) => { o.set(Math.sin(a) * .5, y, Math.cos(a) * .5).applyMatrix4(hips.matrixWorld); t.set(0, y, 0).applyMatrix4(hips.matrixWorld); rc.set(o, t.sub(o).normalize()); const h = rc.intersectObjects(tg, false)[0]; return h ? .5 - h.distance : def; };
+  const N = 22, pos = [], idx = [], ss = (e0, e1, x) => { const k = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
+  for (const sx of [-1, 1]) { const base = pos.length / 3;
+    for (let i = 0; i <= N; i++) { const a = .24 + (Math.PI - .28) * (1 - i / N), tipK = ss(.8, .24, a);
+      const yi = .676, yo = .618 - .032 * tipK, ym = (yi + yo) / 2 + .006;
+      const ri = surf(a, yi, .13) + .004, ro = surf(a, yo, .17) + .006 + .01 * tipK, rm = Math.max(ri, ro) * .5 + Math.min(ri, ro) * .5 + .012;
+      for (const [r, y] of [[ri, yi], [rm, ym], [ro, yo]]) pos.push(sx * Math.sin(a) * r, y, Math.cos(a) * r); }
+    for (let i = 0; i < N; i++) for (let j = 0; j < 2; j++) { const p0 = base / 1 + i * 3 + j, p1 = p0 + 3; if (sx > 0) idx.push(p0, p1, p0 + 1, p1, p1 + 1, p0 + 1); else idx.push(p0, p0 + 1, p1, p1, p0 + 1, p1 + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const col = L.shirt2 || L.shirt, m = new THREE.Mesh(g, M(col, { side: THREE.DoubleSide })); m.castShadow = true; hips.add(m);
+  // a fine stitch line just inside the outer edge of each leaf
+  const thr = new THREE.Color(col).lerp(new THREE.Color(L.shirt), .5).getStyle();
+  for (const sx of [-1, 1]) stitchLine(Array.from({ length: 14 }, (_, k) => { const a = .3 + (Math.PI - .4) * (k / 13), tipK = ss(.8, .24, a), y = .624 - .028 * tipK, r = surf(a, y, .17) + .008 + .009 * tipK; return V3w(sx * Math.sin(a) * r, y + .002, Math.cos(a) * r); }), thr, hips);
+}
 // shirt buttons: real sewn-on buttons sitting on the shirt front, each a rounded disc with a raised rim and a
 // dished middle, four thread holes and a cross of thread through them; each button finds the shirt surface
 // with a ray so it sits right on the fabric and faces out along it
@@ -2500,6 +2521,7 @@ export function buildPerson(look) {
     m.customProgramCacheKey = () => pkey + '_hem1'; cm.material = m; }
   // buttons go on last, once everything that lies on the shirt front is in place
   if (!L.coat && !L.jacket) shirtButtons(hips, L);
+  if (!L.coat && !L.jacket && !L.hood) shirtCollar(hips, L);
   const keep = new Set(); for (const v of Object.values(P)) for (const o of [].concat(v)) if (o && o.isObject3D) keep.add(o);
   mergeStatic(root, keep);
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair && !o.material.userData.cloth && !o.material.userData.noRimSwap) o.material = rimShared(o.material); } });
