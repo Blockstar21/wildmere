@@ -1602,6 +1602,15 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
       R.root.traverse(o => { if (!o.isMesh || skip.has(o) || o.userData.isShadow || o.userData.snow) return; const m = o.material; if (!m || seen.has(m) || m.transparent || !m.color || m.roughness === undefined) return;
         if (m.emissive && m.emissiveIntensity > .5 && m.emissive.getHex()) return; seen.add(m); R._wetMats.push({ m, c: m.color.clone(), r: m.roughness }); }); }
     for (const w of R._wetMats) { w.m.color.copy(w.c).multiplyScalar(1 - .3 * wet); w.m.roughness = w.r * (1 - .55 * wet); } }
+  // turning: as it swings round, the body banks in toward the turn, the head leads with a look the way it's
+  // going, and the tail trails behind the turn, then swings back past the middle and settles
+  { const yaw = R.root.rotation.y; if (R._yaw0 === undefined) R._yaw0 = yaw; let dy = yaw - R._yaw0; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); R._yaw0 = yaw;
+    const rate = dt > 0 ? Math.max(-6, Math.min(6, dy / dt)) : 0; R.turnV = (R.turnV || 0) + (rate - (R.turnV || 0)) * Math.min(1, dt * 8);
+    const asleep = R.napK > .3, mv = moving ? Math.min(1, .5 + speed * .5) : .35, tv = asleep ? 0 : R.turnV * mv; R.turnK = tv;
+    if (!R.fly) b.rotation.z += Math.max(-.16, Math.min(.16, -tv * .07));
+    if (R.head) R.head.rotation.y += Math.max(-.35, Math.min(.35, tv * .14));
+    if (R.tail) { const h = Math.min(dt, .05), want = -tv * .22; R.tailSwV = (R.tailSwV || 0) + ((want - (R.tailSw || 0)) * 40 - (R.tailSwV || 0) * 4) * h; R.tailSw = (R.tailSw || 0) + R.tailSwV * h;
+      R.tail.rotation.y += Math.max(-.7, Math.min(.7, R.tailSw)); } }
 }
 
 export function setFlash(R, amount, color = '#ffffff') {
