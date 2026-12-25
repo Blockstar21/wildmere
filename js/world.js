@@ -654,13 +654,26 @@ export function buildWorld(scene, quality = 1) {
     tpath[i] = pk * (1 - cover); twet[i] = ld < LAKE.r + 3 ? sstep(LAKE.r + 2.6, LAKE.r - .5, ld) : 0;
     tcol[i * 3] = tmp.r; tcol[i * 3 + 1] = tmp.g; tcol[i * 3 + 2] = tmp.b;
   }
+  // ambient occlusion baked into the ground: hollows, ditches and the foot of slopes get a little darker
+  { const GW = tg.parameters.widthSegments + 1, GH = tg.parameters.heightSegments + 1, K = 2;
+    for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) { const i = gy * GW + gx; let sum = 0, cnt = 0;
+      for (let oy = -K; oy <= K; oy += K) for (let ox = -K; ox <= K; ox += K) { if (!ox && !oy) continue; const xx = gx + ox, yy = gy + oy; if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue; sum += tp.getY(yy * GW + xx); cnt++; }
+      const cav = cnt ? sum / cnt - tp.getY(i) : 0; const ao = 1 - Math.max(0, Math.min(.32, cav * .22));
+      tcol[i * 3] *= ao; tcol[i * 3 + 1] *= ao; tcol[i * 3 + 2] *= ao; } }
   tg.setAttribute('color', new THREE.BufferAttribute(tcol, 3)); tg.computeVertexNormals();
   tg.setAttribute('aPath', new THREE.BufferAttribute(tpath, 1)); tg.setAttribute('aWet', new THREE.BufferAttribute(twet, 1));
   const lin = (c) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
   const terrMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 });
   terrMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = windU.uTime; sh.uniforms.uSun = skyMat.uniforms.sun;
     sh.vertexShader = 'attribute float aPath; attribute float aWet; varying float vPath; varying float vWet; varying vec3 vTw; varying vec3 vTn;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vTw = (modelMatrix * vec4(transformed, 1.0)).xyz; vTn = normal; vPath = aPath; vWet = aWet;');
-    sh.fragmentShader = `varying vec3 vTw; varying vec3 vTn; varying float vPath; varying float vWet;
+    sh.fragmentShader = (terrMat.userData.antiTile ? '#define TERR_ANTITILE\n' : '') + `uniform float uTime; uniform vec3 uSun; varying vec3 vTw; varying vec3 vTn; varying float vPath; varying float vWet;
+      // water caustics: two drifting layers of cell edges, where light focused by the ripples lands on the lakebed
+      vec2 ch2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+      float caus(vec2 p, float t) { vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)); vec2 h = ch2(i + o); vec2 r = o + 0.5 + 0.42 * sin(t + 6.2831 * h) - f; float d = dot(r, r);
+          if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+        return 1.0 - smoothstep(0.0, 0.16, sqrt(d2) - sqrt(d1)); }
       float th(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float tn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(th(i), th(i + vec2(1, 0)), f.x), mix(th(i + vec2(0, 1)), th(i + vec2(1, 1)), f.x), f.y); }
       ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -687,11 +700,30 @@ export function buildWorld(scene, quality = 1) {
       diffuseColor.rgb = mix(diffuseColor.rgb, dirt, dm);
       diffuseColor.rgb *= 1.0 - (smoothstep(.2, .45, vPath + (rag - .5) * .55) - dm) * .12;
       // wet sand and mud right at the lake's edge
-      diffuseColor.rgb *= 1.0 - vWet * (.32 + tn(vTw.xz * 5.0) * .1);`)
+      diffuseColor.rgb *= 1.0 - vWet * (.32 + tn(vTw.xz * 5.0) * .1);
+      { float dW = ${(-.35).toFixed(2)} - vTw.y;
+        if (dW > 0.0) { float sunUp = smoothstep(-.02, .25, uSun.y);
+          float c = caus(vTw.xz * 1.15 + vec2(uTime * .05, uTime * .03), uTime * .9);
+          #ifdef TERR_ANTITILE
+          c = min(c, caus(vTw.xz * .8 - vec2(uTime * .04, -uTime * .06) + 13.0, uTime * .7) + .35) * 1.1;
+          #endif
+          float k = smoothstep(0.0, .25, dW) * exp(-dW * .32) * sunUp;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.78, .92, .95), smoothstep(0.0, 2.5, dW) * .5);
+          diffuseColor.rgb *= 1.0 + c * 1.1 * k; } }`)
+        .replace('#include <normal_fragment_maps>', `#ifdef USE_NORMALMAP_TANGENTSPACE
+      { vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+        #ifdef TERR_ANTITILE
+        // a second, rotated and larger sample blended in by noise, so the ground grain never shows a repeat
+        vec3 mapN2 = texture2D(normalMap, mat2(.8, -.6, .6, .8) * vNormalMapUv * .41 + vec2(.37, .11)).xyz * 2.0 - 1.0;
+        mapN = normalize(mix(mapN, mapN2, smoothstep(.3, .7, tn(vTw.xz * .08))));
+        #endif
+        mapN.xy *= normalScale * mix(.55, 1.6, vPath) * (1.0 - vWet * .5);
+        normal = normalize(tbn * mapN); }
+      #endif`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor, .38, vWet);`);
   };
-  terrMat.customProgramCacheKey = () => 'terrain3';
+  terrMat.customProgramCacheKey = () => 'terrain4' + (terrMat.userData.antiTile ? 'a' : '');
   const terrain = new THREE.Mesh(tg, terrMat); terrain.receiveShadow = true; scene.add(terrain); W.terrain = terrain;
 
   // lake water
@@ -702,8 +734,9 @@ export function buildWorld(scene, quality = 1) {
   wm.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = waterU.uTime; sh.uniforms.uRip = { value: W.waterRip };
     sh.uniforms.uSkyTop = skyMat.uniforms.top; sh.uniforms.uSkyMid = skyMat.uniforms.mid; sh.uniforms.uSun = skyMat.uniforms.sun;
-    sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWp = (modelMatrix * vec4(transformed,1.)).xyz;');
-    sh.fragmentShader = `uniform float uTime; uniform vec3 uRip[4]; uniform vec3 uSkyTop; uniform vec3 uSkyMid; uniform vec3 uSun; varying vec3 vWp;
+    const mir = wm.userData.mirror; if (mir) Object.assign(sh.uniforms, mir);
+    sh.vertexShader = (mir ? 'uniform mat4 uTexMat;\nvarying vec4 vRefl;\n' : '') + 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWp = (modelMatrix * vec4(transformed,1.)).xyz;' + (mir ? '\n vRefl = uTexMat * vec4(transformed, 1.0);' : ''));
+    sh.fragmentShader = (mir ? '#define LAKE_MIRROR\nuniform sampler2D tRefl;\nuniform float uReflOn;\nvarying vec4 vRefl;\n' : '') + `uniform float uTime; uniform vec3 uRip[4]; uniform vec3 uSkyTop; uniform vec3 uSkyMid; uniform vec3 uSun; varying vec3 vWp;
       float wh2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float wn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh2(i), wh2(i + vec2(1, 0)), f.x), mix(wh2(i + vec2(0, 1)), wh2(i + vec2(1, 1)), f.x), f.y); }
       float wsurf(vec2 q) { return wn(q * .55 + vec2(uTime * .13, uTime * .07)) + .5 * wn(q * 1.4 - vec2(uTime * .2, -uTime * .12)) + .25 * wn(q * 3.3 + vec2(-uTime * .34, uTime * .25)); }
@@ -728,6 +761,14 @@ export function buildWorld(scene, quality = 1) {
       vec3 Vv = normalize(vViewPosition); vec3 Rv = reflect(-Vv, normal); vec3 Rw = normalize((vec4(Rv, 0.0) * viewMatrix).xyz);
       float fres = pow(1.0 - clamp(dot(normal, Vv), 0.0, 1.0), 3.0) * .85 + .05;
       vec3 skyC = mix(uSkyMid, uSkyTop, smoothstep(0.0, .7, Rw.y));
+      #ifdef LAKE_MIRROR
+      // a real mirror image of the shore, trees, houses and Wildkin, broken up by the ripples
+      { vec2 ruv = vRefl.xy / vRefl.w + nW.xz * .045; vec3 rc = texture2D(tRefl, clamp(ruv, .002, .998)).rgb;
+        #ifdef TONE_MAPPING
+        rc = toneMapping(rc);
+        #endif
+        rc = linearToOutputTexel(vec4(rc, 1.0)).rgb; skyC = mix(skyC, rc, uReflOn); }
+      #endif
       gl_FragColor.rgb = mix(gl_FragColor.rgb, skyC, fres * .8);
       float sunUp = smoothstep(-.05, .15, uSun.y);
       gl_FragColor.rgb += vec3(1.0, .93, .8) * (pow(max(dot(Rw, normalize(uSun)), 0.0), 420.0) * 3.2 + pow(max(dot(Rw, normalize(uSun)), 0.0), 40.0) * .18) * sunUp;
@@ -737,7 +778,7 @@ export function buildWorld(scene, quality = 1) {
       gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.93, .98, 1.0), clamp(foam, 0.0, 1.0) * .7);
       gl_FragColor.a = mix(gl_FragColor.a * mix(1.0, .72, shallow), 1.0, fres * .35 + foam * .3);`);
   };
-  wm.customProgramCacheKey = () => 'lake3';
+  wm.customProgramCacheKey = () => 'lake3' + (wm.userData.mirror ? 'm' : '');
   const water = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r + 6, 80), wm); water.rotation.x = -Math.PI / 2; water.position.set(LAKE.x, -.35, LAKE.z); water.receiveShadow = true; scene.add(water); W.water = water;
   // lily pads
   const lr = rng(5);
@@ -841,8 +882,36 @@ export function buildWorld(scene, quality = 1) {
     if (tr() < .6) { bushItems.push({ x, z, y: h - .1, s: .8 + tr() * .6, ry: tr() * 6 }); }
     else { const s = .5 + tr() * (h > 10 ? 2 : 1); rockItems.push({ x, z, y: h - .2 * s, s, ry: tr() * 6, rx: tr() * .3 }); if (s > .9) colliders.push({ x, z, r: s * .9 }); }
   }
-  const vcMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 });
+  const vcMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), woodMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 });
+  // rocks: the generated rock normal / occlusion / roughness maps, laid on in world space from three sides
+  vcMat.onBeforeCompile = (sh) => { const u = vcMat.userData; if (!u.rockN || !u.triplanar) return;
+    sh.uniforms.tRockN = { value: u.rockN }; sh.uniforms.tRockO = { value: u.rockO };
+    sh.vertexShader = 'varying vec3 vRw;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+      { vec4 rwp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+        rwp = instanceMatrix * rwp;
+        #endif
+        vRw = (modelMatrix * rwp).xyz; }`);
+    sh.fragmentShader = 'uniform sampler2D tRockN;\nuniform sampler2D tRockO;\nvarying vec3 vRw;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 nWr = inverseTransformDirection(normal, viewMatrix); vec3 bw = pow(abs(nWr), vec3(4.0)); bw /= bw.x + bw.y + bw.z;
+        vec2 ux = vRw.zy * .7, uy = vRw.xz * .7, uz = vRw.xy * .7;
+        vec2 nx = texture2D(tRockN, ux).xy * 2.0 - 1.0, ny = texture2D(tRockN, uy).xy * 2.0 - 1.0, nz = texture2D(tRockN, uz).xy * 2.0 - 1.0;
+        vec3 nW2 = normalize(nWr + (vec3(0.0, nx.y, nx.x) * bw.x + vec3(ny.x, 0.0, ny.y) * bw.y + vec3(nz.x, nz.y, 0.0) * bw.z) * .9);
+        normal = normalize((viewMatrix * vec4(nW2, 0.0)).xyz);
+        vec2 o = texture2D(tRockO, ux).rg * bw.x + texture2D(tRockO, uy).rg * bw.y + texture2D(tRockO, uz).rg * bw.z;
+        diffuseColor.rgb *= mix(1.0, o.x, .55); roughnessFactor = clamp(roughnessFactor * o.y / .82, .3, 1.0); }`); };
+  vcMat.customProgramCacheKey = () => 'rock1' + (vcMat.userData.triplanar ? 't' : '');
+  W.rockMat = vcMat;
   const leafMat = windMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }), .25, false);
+  // leaves glow a warm yellow-green when the sun shines through them from behind (light passing through)
+  { const prevL = leafMat.onBeforeCompile, keyL = leafMat.customProgramCacheKey();
+    leafMat.onBeforeCompile = (sh, r) => { prevL(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', `
+      #if NUM_DIR_LIGHTS > 0
+      { float tr = pow(clamp(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.0, 1.0), 4.0);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(.85, 1.0, .45) * tr * .28 * directionalLights[0].color; }
+      #endif
+      #include <lights_fragment_begin>`); };
+    leafMat.customProgramCacheKey = () => keyL + '_leafsss'; }
   treeItems.forEach((arr, k) => instChunks(scene, treeGeo(100 + k * 17, 'oak', k < 3 ? 'green' : k < 5 ? 'autumn' : 'gold'), leafMat, arr, { cast: true, receive: true }));
   W.treeSpots = treeItems.flat().map(t => [t.x, t.z, t.s]);
   instChunks(scene, treeGeo(55, 'pine'), leafMat, pineItems, { cast: true, receive: true });
@@ -891,7 +960,7 @@ export function buildWorld(scene, quality = 1) {
   const postG = new THREE.CylinderGeometry(.09, .12, 1.3, 10, 5); { const pp = postG.attributes.position; for (let i = 0; i < pp.count; i++) { const y = pp.getY(i), a = Math.atan2(pp.getZ(i), pp.getX(i)); const k = 1 + Math.sin(a * 5 + y * 3) * .06 + Math.sin(y * 9) * .02; pp.setX(i, pp.getX(i) * k); pp.setZ(i, pp.getZ(i) * k); } }
   postG.translate(0, .62, 0); postG.computeVertexNormals();
   const postTop = new THREE.SphereGeometry(.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); postTop.scale(1, .55, 1); postTop.translate(0, 1.27, 0);
-  instChunks(scene, mergeGeometries([shadeBark(strip(postG), '#8a6a4a', 5), colorGeo(strip(postTop), '#7a5a3e')]), vcMat, posts, { cast: true });
+  instChunks(scene, mergeGeometries([shadeBark(strip(postG), '#8a6a4a', 5), colorGeo(strip(postTop), '#7a5a3e')]), woodMat, posts, { cast: true });
   const fr = rng(512), railParts = [], railBase = new THREE.Color('#a8825a'), railDark = new THREE.Color('#6e5238'), rc = new THREE.Color();
   for (const r of rails) {
     for (const yy of [0, .4]) {
@@ -904,7 +973,7 @@ export function buildWorld(scene, quality = 1) {
     }
     colliders.push({ x: r.x, z: r.z, r: 1.3 });
   }
-  if (railParts.length) { const rm = new THREE.Mesh(mergeGeometries(railParts), vcMat); rm.castShadow = true; rm.receiveShadow = true; scene.add(rm); }
+  if (railParts.length) { const rm = new THREE.Mesh(mergeGeometries(railParts), woodMat); rm.castShadow = true; rm.receiveShadow = true; scene.add(rm); }
   const fTufts = posts.map(p => ({ x: p.x + (fr() - .5) * .3, z: p.z + (fr() - .5) * .3, y: p.y, s: .9 + fr() * .7, ry: fr() * 6.28 }));
   instChunks(scene, meadow, windMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .9 }), .6, false), fTufts, { receive: true });
 

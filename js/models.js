@@ -43,10 +43,20 @@ export function addRim(mat, strength = .32, color = '1.0, 0.94, 0.82', fur = 0) 
       diffuseColor.rgb *= 1.0 - ${fur.toFixed(2)} + fz * ${(fur * 2).toFixed(2)};` : ''}
       #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
       float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.6);
-      totalEmissiveRadiance += vec3(${color}) * rimF * ${strength.toFixed(2)};
+      vec3 rimC = vec3(${color}) * ${strength.toFixed(2)};
+      #if NUM_DIR_LIGHTS > 0
+      // the rim follows the sun: bright and warm on the sunny edge when the sun is behind, soft on the shady side,
+      // and it fades with the daylight
+      { vec3 Ld = directionalLights[0].direction; float sunK = min(length(directionalLights[0].color) / 3.0, 1.2);
+        float back = smoothstep(-0.1, 0.8, -dot(normalize(vViewPosition), Ld)), lit = smoothstep(-0.25, 0.35, dot(normal, Ld));
+        rimC *= (0.55 + 1.15 * back * lit) * (0.35 + 0.65 * sunK);
+        ${fur > 0 ? `float nl = dot(normal, Ld); float band = smoothstep(-0.3, 0.05, nl) * (1.0 - smoothstep(0.05, 0.45, nl));
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(0.5, 0.2, 0.1) * band * 0.3 * directionalLights[0].color;` : ''} }
+      #endif
+      totalEmissiveRadiance += rimC * rimF;
       #include <lights_fragment_begin>`);
   };
-  mat.customProgramCacheKey = () => 'rim3' + strength + '_' + fur;
+  mat.customProgramCacheKey = () => 'rim4' + strength + '_' + fur;
   return mat;
 }
 let shadowTex = null;

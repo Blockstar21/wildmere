@@ -10,8 +10,10 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
+import { patchFog, setupFX } from './fx.js';
+patchFog();
 
-export const UPDATE = 155;
+export const UPDATE = 156;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -46,6 +48,7 @@ const SC = 38; Object.assign(sun.shadow.camera, { left: -SC, right: SC, top: SC,
 sun.shadow.bias = -.0006; sun.shadow.normalBias = .04;
 scene.add(sun); scene.add(sun.target);
 const SUN_DIR = V(.5, .6, .3).normalize();
+const shX = V(), shY = V(), shZ = V(), shF = V();
 const LIGHT_DIR = SUN_DIR.clone();
 
 // ---------- systems ---------------------------------------------------------------------------
@@ -55,6 +58,9 @@ const ui = new UI(audio); scene.add(ui.panel);
 const input = new Input(); input.layout = settings.layout;
 const saves = new Saves();
 const world = buildWorld(scene, quality);
+// lighting and surface effects (generated normal, roughness and occlusion maps; lake mirror and bloom on Sharper)
+const fx = setupFX({ renderer, scene, camera, world, quality });
+addEventListener('resize', () => fx.resize(innerWidth, innerHeight));
 // the world map: full map screen with zoom and a waypoint pin, a corner minimap, and the pin standing in the world
 const wmap = new WorldMap({ scene, springs: world.springs, onToast: (t) => ui && ui.toast(t) });
 wmap.onPin = (p) => { const s = G.state; if (s) s.waypoint = p ? { x: p.x, z: p.z } : null; };
@@ -1223,13 +1229,17 @@ renderer.setAnimationLoop(() => {
   world.clouds.forEach((c, i) => { c.position.x += dt * (1.2 + i % 3 * .4); if (c.position.x > 320) c.position.x = -320; });
   // sun shadows follow the action
   const focus = mode === 'battle' && stage.active ? stage.allySpot : (mode === 'title' ? V(0, 0, 120) : P.pos);
-  sun.position.copy(focus).addScaledVector(LIGHT_DIR, 120); sun.target.position.copy(focus);
+  // snap the shadow area to whole shadow-map texels, so shadow edges stay still instead of crawling as you move
+  { const ts = (2 * SC) / sun.shadow.mapSize.x; shZ.copy(LIGHT_DIR).normalize(); shX.set(0, 1, 0).cross(shZ); if (shX.lengthSq() < 1e-6) shX.set(1, 0, 0); shX.normalize(); shY.copy(shZ).cross(shX);
+    const a = focus.dot(shX), b = focus.dot(shY); shF.copy(focus).addScaledVector(shX, Math.round(a / ts) * ts - a).addScaledVector(shY, Math.round(b / ts) * ts - b);
+    sun.position.copy(shF).addScaledVector(LIGHT_DIR, 120); sun.target.position.copy(shF); }
   camera.getWorldPosition(tmpV); world.sky.position.copy(tmpV);
   // far-off grass and flowers are smaller than a pixel and mostly hidden by haze: skip drawing them
   smallT -= dt; if (smallT < 0 && world.small) { smallT = .3; const lim = quality ? 170 : 130; for (const m of world.small) { const bs = m.boundingSphere; const vis = Math.hypot(bs.center.x - tmpV.x, bs.center.z - tmpV.z) - bs.radius < lim; if (m.visible !== vis) m.visible = vis; } }
   world.horizon.position.set(tmpV.x, 0, tmpV.z);
   world.sunSprite.position.copy(tmpV).addScaledVector(SUN_DIR, 360); starGroup.position.copy(tmpV);
-  renderer.render(scene, camera);
+  fx.setNight(nightK);
+  fx.render(tmpV);
 });
 
 // ---------- boot ----------------------------------------------------------------------------------------------------
