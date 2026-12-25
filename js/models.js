@@ -390,7 +390,7 @@ B.bunny = (c, R) => {
 // slight downward curl, coloured base to tip with a darker shaft and vane edge
 const _fq = new THREE.Quaternion(), _fs = new THREE.Vector3(1, 1, 1), _fm = new THREE.Matrix4();
 function featherGeo(len, wid, cBase, cTip, side = 1, flat = false, curl = .12) {
-  const NU = 8, NV = 4, pos = [], col = [], idx = [], tips = [];
+  const NU = 8, NV = 4, pos = [], col = [], idx = [], tips = [], fuv = [];
   const A = new THREE.Color(cBase), Bc = new THREE.Color(cTip), tmp = new THREE.Color();
   for (let i = 0; i <= NU; i++) {
     const u = i / NU, w = wid * Math.pow(Math.sin(Math.PI * Math.min(1, u * .92 + .08)), .7) * (u < .15 ? .55 + u * 3 : 1);
@@ -401,18 +401,18 @@ function featherGeo(len, wid, cBase, cTip, side = 1, flat = false, curl = .12) {
       else pos.push(ridge * side, across + down, -u * len);
       tmp.copy(A).lerp(Bc, Math.pow(u, 1.4));
       const sh = (Math.abs(v) < .3 ? .78 : 1) * (Math.abs(v) > .85 ? .86 : 1) * (.92 + .08 * Math.sin(u * 23 + v * 3));
-      col.push(tmp.r * sh, tmp.g * sh, tmp.b * sh); tips.push(u * u * .6);
+      col.push(tmp.r * sh, tmp.g * sh, tmp.b * sh); tips.push(u * u * .6); fuv.push(u, v);
     }
   }
   for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + NV + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aFurTip', new THREE.Float32BufferAttribute(tips, 1));
-  g.setIndex(idx); g.computeVertexNormals(); return g;
+  g.setAttribute('aFU', new THREE.Float32BufferAttribute(fuv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 function placeFeather(g, x, y, z, rx, ry = 0, rz = 0) {
   _fq.setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')); _fm.compose(new THREE.Vector3(x, y, z), _fq, _fs); return g.applyMatrix4(_fm);
 }
-const featherMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide });
+const featherMat = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide }); m.userData.feather = true; return m; };
 function featherMesh(geos, parent) {
   const m = new THREE.Mesh(mergeGeometries(geos), featherMat()); m.castShadow = true; parent.add(m); return m;
 }
@@ -992,6 +992,22 @@ export function buildCreature(spId) {
   // give each creature its own materials so flashes and fades affect only it
   const furAmt = { jelly: .03, wisp: .03, turtle: .1, snail: .07, frog: .06, bird: .09, moth: .08 }[sp.shape] ?? .12;
   root.traverse(o => { if (o.isMesh) { own(o); const m = o.material; if (!m.transparent) addRim(m, .32, '1.0, 0.94, 0.82', (m.roughness < .3 || m.emissiveIntensity > .9 && m.emissive.getHex()) ? 0 : furAmt); } });
+  // feathers: a pale glossy shaft down the middle of each feather, fine barbs angling off it toward the tip
+  // with tiny gaps where they part, and a soft sheen along the vane
+  root.traverse(o => { if (!o.isMesh || !o.material.userData.feather || o.material.userData.feather1 || !o.geometry.attributes.aFU) return; const m = o.material; m.userData.feather1 = true;
+    const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+    m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r);
+      shd.vertexShader = 'attribute vec2 aFU;\nvarying vec2 vFU;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFU = aFU;');
+      shd.fragmentShader = 'varying vec2 vFU;\n' + shd.fragmentShader.replace('#include <lights_physical_fragment>', `
+        { float av = abs(vFU.y), shaft = 1.0 - smoothstep(0.03, 0.1, av);
+          float bq = av * 26.0 - vFU.x * 34.0, vis = 1.0 - smoothstep(0.4, 1.0, length(fwidth(vec2(bq))));
+          float barb = pow(0.5 + 0.5 * sin(bq * 6.2832), 3.0) * vis * (1.0 - shaft);
+          float split = step(0.93, fract(sin(floor(bq * 0.5) * 12.9898) * 43758.5)) * smoothstep(0.5, 0.9, av) * vis;
+          diffuseColor.rgb *= (0.9 + 0.16 * barb) * (1.0 - 0.35 * split);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + vec3(0.06), shaft * 0.7);
+          roughnessFactor = mix(roughnessFactor, 0.35, shaft) - 0.12 * barb; }
+        #include <lights_physical_fragment>`); };
+    m.customProgramCacheKey = () => key + '_feather1'; });
   // pebbled, glossy nose leather (the nose material is tagged in leatherNose and shaded here, after the clone)
   root.traverse(o => { if (!o.isMesh || !o.material.userData.nose || o.material.userData.nose1) return; const m = o.material; m.userData.nose1 = true;
     const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
