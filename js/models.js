@@ -1757,7 +1757,20 @@ function skinMat(src, freckles) {
         ${hand ? `{ float palm = smoothstep(-0.1, 0.75, normalize(vKN).z);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.74, 0.66), palm * 0.38); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.97, 0.97), palm);
           float cr = smoothstep(0.82, 0.9, kn(vec3(vKP.x * 260.0, vKP.y * 40.0, vKP.z * 40.0))) * palm * (1.0 - smoothstep(0.6, 1.4, length(fwidth(vKP * 260.0))));
-          diffuseColor.rgb *= 1.0 - 0.12 * cr; }` : ''} }
+          diffuseColor.rgb *= 1.0 - 0.12 * cr;
+          // back of the hand and fingers: faint branching veins showing bluish through the skin, soft lengthwise
+          // tendon ridges, and fine criss-cross skin lines over the knuckles
+          float back = smoothstep(0.1, -0.6, normalize(vKN).z);
+          float vfw = 1.0 - smoothstep(0.5, 1.4, length(fwidth(vKP * 90.0)));
+          float vn = kn(vec3(vKP.x * 70.0, vKP.y * 26.0, vKP.z * 70.0)) * 0.7 + kn(vKP * 150.0) * 0.3;
+          float vein = smoothstep(0.86, 0.97, 1.0 - abs(vn * 2.0 - 1.0)) * back * vfw;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.86, 1.02), vein * 0.5);
+          float ten = pow(0.5 + 0.5 * sin(vKP.x * 230.0 + kn(vKP * 40.0) * 2.0), 6.0) * back * vfw;
+          diffuseColor.rgb *= 1.0 + 0.04 * ten;
+          float wf = 1.0 - smoothstep(0.5, 1.4, length(fwidth(vKP * 520.0)));
+          float wl = max(smoothstep(0.92, 0.99, sin(vKP.y * 520.0 + vKP.x * 300.0)), smoothstep(0.92, 0.99, sin(vKP.y * 520.0 - vKP.x * 300.0)));
+          diffuseColor.rgb *= 1.0 - 0.07 * wl * back * wf * kn(vKP * 60.0);
+          roughnessFactor += 0.06 * vein; }` : ''} }
       #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
       #if NUM_DIR_LIGHTS > 0
       { float nl = dot(normal, directionalLights[0].direction);
@@ -1772,7 +1785,7 @@ function skinMat(src, freckles) {
       #include <lights_fragment_begin>`);
   };
   addRim(m, .14, '1.0, 0.82, 0.72');
-  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h' : ''); m.userData.noRimSwap = true;
+  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h2' : ''); m.userData.noRimSwap = true;
   _skinCache.set(key, m); return m;
 }
 // shirt buttons: real sewn-on buttons sitting on the shirt front, each a rounded disc with a raised rim and a
