@@ -2150,7 +2150,16 @@ export function buildPerson(look) {
   }
   const hem = new THREE.Mesh(new THREE.TorusGeometry(.225, .024, 8, 30), M(new THREE.Color(L.shirt).multiplyScalar(.9).getStyle())); hem.rotation.x = Math.PI / 2; hem.scale.set(1, .74, 1); hem.position.y = .1; if (!L.coat) hips.add(hem);
   if (L.spiky) for (let i = 0; i < 7; i++) { const s = cone(L.hair, .06, .18, (i - 3) * .05, .3, -.02 - Math.abs(i - 3) * .02, head, { rough: .8 }); s.rotation.x = -.5; s.rotation.z = (i - 3) * .2; }
-  if (L.bun) { const bn = new THREE.Group(); bn.position.set(0, .22, -.1); head.add(bn); P.bunG = bn; blob(L.hair, .09, .09, .09, 0, .04, -.03, bn, { rough: .8 }); }
+  if (L.bun) { const bn = new THREE.Group(); bn.position.set(0, .22, -.1); head.add(bn); P.bunG = bn;
+    // a coiled bun: a thick twist of hair wound round and round on itself, tighter and higher toward the
+    // middle, over a soft core, with a hair tie at its base and a bobby pin tucked in at the side
+    blob(L.hair, .066, .062, .066, 0, .04, -.03, bn, { rough: .8 });
+    const cg = new THREE.Group(); cg.position.set(0, .042, -.031); cg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, .89, -.45)); bn.add(cg);
+    const pts = []; const N = 40, turns = 2.4; for (let i = 0; i <= N; i++) { const u = i / N, th = u * turns * Math.PI * 2, r = .074 - .05 * u; pts.push(new THREE.Vector3(Math.cos(th) * r, .012 + .05 * u, Math.sin(th) * r)); }
+    const coil = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, .025, 7), M(L.hair, { rough: .8 })); coil.castShadow = true; cg.add(coil);
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(.074, .0085, 6, 28), M(new THREE.Color(L.hair).multiplyScalar(.35).lerp(new THREE.Color(L.shirt2 || '#3a2a2a'), .35).getStyle(), { rough: .55 })); tie.rotation.x = Math.PI / 2; tie.position.y = -.004; cg.add(tie);
+    const pinM = M('#3c3c42', { metal: .7, rough: .35 });
+    for (const dz of [-.0045, .0045]) { const pn = new THREE.Mesh(new THREE.CylinderGeometry(.0018, .0018, .07, 5), pinM); pn.rotation.z = 1.25; pn.position.set(.075, .03, dz); pn.castShadow = false; cg.add(pn); } }
   if (L.beard) {
     // a full beard following the jaw and chin, a moustache and sideburns, all with hair strands
     const bm = M(L.hair, { rough: .8, side: THREE.DoubleSide });
