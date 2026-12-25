@@ -868,6 +868,32 @@ B.ferret = (c, R) => {
   R.frost = [c.a, c.b];
   R.height = 1.25;
 };
+// Granitusk's ears: no longer flat discs but real pointed, cupped ears: a furred outer shell that hollows
+// toward the front, a paler pinkish lining set inside the hollow, the tip folding forward a little under
+// its own weight, and a fringe of coarse dark bristles along the rim
+const _boarEarG = {};
+function boarEarGeo(kw = 1, ky = 1, y0 = 0, dz = 0) {
+  const key = kw + '_' + ky; if (_boarEarG[key]) return _boarEarG[key];
+  const NU = 12, NV = 10, pos = [], idx = [];
+  for (let i = 0; i <= NU; i++) { const u = i / NU, uu = (y0 + u * .29 * ky) / .29, w = Math.sin(Math.PI * Math.pow(Math.min(1, uu), .62)) * (1 - .25 * uu) + .02 * (1 - uu);
+    for (let j = 0; j <= NV; j++) { const v = (j / NV * 2 - 1) * kw;
+      pos.push(v * w * .085, uu * .29, -.05 * w * (1 - v * v) + .06 * uu * uu * uu - .012 * uu + dz); } }
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + NV + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return (_boarEarG[key] = g);
+}
+let _brG = null;
+function boarEar(e, c) {
+  const g = boarEarGeo(); if (!_brG) _brG = new THREE.ConeGeometry(1, 1, 5, 1);
+  const shell = new THREE.Mesh(g, M(c.a, { rough: .88, side: THREE.DoubleSide })); shell.castShadow = true; e.add(shell);
+  // the lining follows the inside of the hollow a few millimetres in front of the shell, stopping short of the rim
+  const lin = new THREE.Mesh(boarEarGeo(.8, .84, .02, .004), M(new THREE.Color(c.a).lerp(new THREE.Color('#d9a3a0'), .5).getStyle(), { rough: .7 })); lin.castShadow = false; lin.userData.earLining = true; e.add(lin);
+  const bm = M(new THREE.Color(c.c).multiplyScalar(.5).getStyle(), { rough: .95 }), p = g.attributes.position;
+  const br = (x, y, z, rz, rx, r, h) => { const b = new THREE.Mesh(_brG, bm); b.scale.set(r, h, r); b.position.set(x, y, z); b.rotation.set(rx, 0, rz); b.castShadow = false; e.add(b); return b; };
+  for (let k = 0; k < 8; k++) { const i = 3 + Math.floor(k / 2) * 2, sideJ = k % 2 ? 0 : 10, vi = i * 11 + sideJ;
+    br(p.getX(vi) * 1.02, p.getY(vi), p.getZ(vi), (sideJ ? -1 : 1) * (.95 - i * .05), 0, .006, .05); }
+  br(0, .29, p.getZ(12 * 11 + 5), 0, .5, .007, .06);
+}
 B.boar = (c, R) => {
   const body = R.body;
   blob(c.a, .52, .48, .72, 0, .75, 0, body, { rough: .85 });
@@ -906,7 +932,7 @@ B.boar = (c, R) => {
     for (let k = 0; k < 3; k++) { const rg = new THREE.Mesh(new THREE.TorusGeometry(.068 - k * .008, .006, 4, 16), M('#c9b894', { rough: .5 })); rg.position.set(s * (.19 + k * .03), -.1 + k * .03, .34 + k * .04); rg.rotation.set(.9, s * .5, 0); head.add(rg); }
   }
   R.ears = [];
-  for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * .26, .26, -.05); e.rotation.z = -s * .6; head.add(e); blob(c.a, .08, .14, .04, 0, .1, 0, e); R.ears.push(e); }
+  for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * .26, .26, -.05); e.rotation.z = -s * .6; head.add(e); boarEar(e, c); R.ears.push(e); }
   R.legs = legs4(body, c.a, c.c, .32, .44, .5, .12, .3);
   // split hooves: a dark cleft down the front of each foot
   for (const l of R.legs) { const cl = blob('#1c1612', .012, .07, .05, 0, -.42, .19, l, { noShadow: true, lo: true }); cl.rotation.x = .25; }
