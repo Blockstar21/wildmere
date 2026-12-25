@@ -1008,6 +1008,33 @@ export function buildCreature(spId) {
           roughnessFactor = mix(roughnessFactor, 0.35, shaft) - 0.12 * barb; }
         #include <lights_physical_fragment>`); };
     m.customProgramCacheKey = () => key + '_feather1'; });
+  // frog skin: wet and glossy, darker blotches with darker rims scattered over the back, a fine grain of
+  // tiny granules, and a paler, softer belly; only the main skin colour gets it (not the throat or eardrums)
+  if (sp.shape === 'frog') { const skinC = new THREE.Color(sp.col.a);
+    root.traverse(o => { if (!o.isMesh || o.material.userData.frog1 || o.material.transparent) return; const m = o.material; if (!m.color || Math.abs(m.color.r - skinC.r) + Math.abs(m.color.g - skinC.g) + Math.abs(m.color.b - skinC.b) > .03 || (m.emissiveIntensity > .2 && m.emissive.getHex())) return;
+      m.userData.frog1 = true; const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+      m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r);
+        shd.vertexShader = 'varying vec3 vFP;\nvarying vec3 vFN;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vFN = normal;');
+        shd.fragmentShader = `varying vec3 vFP;
+          varying vec3 vFN;
+          float frogH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+          float frogN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(mix(frogH(i), frogH(i + vec3(1, 0, 0)), f.x), mix(frogH(i + vec3(0, 1, 0)), frogH(i + vec3(1, 1, 0)), f.x), f.y),
+                       mix(mix(frogH(i + vec3(0, 0, 1)), frogH(i + vec3(1, 0, 1)), f.x), mix(frogH(i + vec3(0, 1, 1)), frogH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+          ` + shd.fragmentShader.replace('#include <lights_physical_fragment>', `
+          { float up = vFN.y, dors = smoothstep(-0.15, 0.45, up), belly = smoothstep(-0.2, -0.65, up);
+            float n = frogN(vFP * 9.0) * 0.7 + frogN(vFP * 21.0) * 0.3;
+            float spot = smoothstep(0.6, 0.66, n) * dors, ring = (smoothstep(0.55, 0.6, n) - smoothstep(0.62, 0.66, n)) * dors;
+            float vis = 1.0 - smoothstep(0.35, 0.9, length(fwidth(vFP * 160.0)));
+            float gran = frogN(vFP * 160.0) * vis;
+            vec3 c = diffuseColor.rgb;
+            c = mix(c, c * 0.62, spot); c *= 1.0 - 0.28 * ring;
+            c = mix(c, mix(c, vec3(0.93, 0.92, 0.8), 0.55), belly);
+            c *= 0.95 + 0.1 * gran;
+            diffuseColor.rgb = c;
+            roughnessFactor = mix(0.16, 0.4, belly) + 0.12 * gran * (1.0 - belly) + 0.08 * spot; }
+          #include <lights_physical_fragment>`); };
+      m.customProgramCacheKey = () => key + '_frog1'; }); }
   // pebbled, glossy nose leather (the nose material is tagged in leatherNose and shaded here, after the clone)
   root.traverse(o => { if (!o.isMesh || !o.material.userData.nose || o.material.userData.nose1) return; const m = o.material; m.userData.nose1 = true;
     const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
