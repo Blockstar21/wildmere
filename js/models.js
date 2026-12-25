@@ -986,10 +986,13 @@ export function buildCreature(spId) {
     if (sp.shape !== 'fawn' && sp.shape !== 'boar') {
       const wc = new THREE.Color(sp.col.a).getHSL({}).l < .45 ? '#f2ece0' : '#3a2a24', wm = M(wc, { rough: .5 });
       const tip = new THREE.Vector3(0, hy - hs * .2, hmax.z - hs * .12);
-      for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
-        const a = V3w(sx * hs * .14, tip.y - k * hs * .05, tip.z), b = V3w(sx * hs * .7, tip.y - k * hs * .09 + hs * .02, tip.z - hs * .12), e = V3w(sx * hs * 1.05, tip.y - k * hs * .2 - hs * .04, tip.z - hs * .2);
-        const wh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, b, e), 8, .0045, 4), wm); wh.castShadow = false; R.head.add(wh);
-      }
+      // each side's whiskers hang from a pivot at the muzzle so they can sweep forward, flick and droop
+      R.whisk = [];
+      for (const sx of [-1, 1]) { const pv = V3w(sx * hs * .14, tip.y - hs * .05, tip.z), wg = new THREE.Group(); wg.position.copy(pv); R.head.add(wg); R.whisk.push({ g: wg, sx });
+        for (let k = 0; k < 3; k++) {
+          const a = V3w(sx * hs * .14, tip.y - k * hs * .05, tip.z).sub(pv), b = V3w(sx * hs * .7, tip.y - k * hs * .09 + hs * .02, tip.z - hs * .12).sub(pv), e = V3w(sx * hs * 1.05, tip.y - k * hs * .2 - hs * .04, tip.z - hs * .2).sub(pv);
+          const wh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, b, e), 8, .0045, 4), wm); wh.castShadow = false; wg.add(wh);
+        } }
     }
   }
   // little brows that only show for battle expressions (fierce when attacking, worried when hit)
@@ -1602,6 +1605,13 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
       R.root.traverse(o => { if (!o.isMesh || skip.has(o) || o.userData.isShadow || o.userData.snow) return; const m = o.material; if (!m || seen.has(m) || m.transparent || !m.color || m.roughness === undefined) return;
         if (m.emissive && m.emissiveIntensity > .5 && m.emissive.getHex()) return; seen.add(m); R._wetMats.push({ m, c: m.color.clone(), r: m.roughness }); }); }
     for (const w of R._wetMats) { w.m.color.copy(w.c).multiplyScalar(1 - .3 * wet); w.m.roughness = w.r * (1 - .55 * wet); } }
+  // whiskers: swept forward and quivering while it sniffs, a quick flick now and then, laid back a little at a run,
+  // and drooping when it naps
+  if (R.whisk) { const sn = R.act === 'sniff' ? 1 : 0; R.whSn = (R.whSn || 0) + (sn - (R.whSn || 0)) * Math.min(1, dt * 6);
+    R.whT = (R.whT ?? 1 + Math.random() * 4) - dt; if (R.whT < 0) { R.whF = 1; R.whT = 2 + Math.random() * 5; } R.whF = Math.max(0, (R.whF || 0) - dt * 5);
+    const fl = Math.sin((1 - R.whF) * Math.PI) * (R.whF > 0 ? 1 : 0), nap = R.napK || 0, run = moving ? Math.min(1, speed) : 0;
+    for (const w of R.whisk) { const fwd = .38 * R.whSn + Math.sin(t * 31 + w.sx) * .08 * R.whSn + .22 * fl - .14 * run;
+      w.g.rotation.y = -w.sx * fwd * (1 - nap); w.g.rotation.z = -w.sx * (.28 * nap + Math.sin(t * 1.3 + w.sx) * .02); } }
   // turning: as it swings round, the body banks in toward the turn, the head leads with a look the way it's
   // going, and the tail trails behind the turn, then swings back past the middle and settles
   { const yaw = R.root.rotation.y; if (R._yaw0 === undefined) R._yaw0 = yaw; let dy = yaw - R._yaw0; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); R._yaw0 = yaw;
