@@ -986,6 +986,20 @@ export function buildCreature(spId) {
     if (sp.shape !== 'fawn' && sp.shape !== 'boar') {
       const wc = new THREE.Color(sp.col.a).getHSL({}).l < .45 ? '#f2ece0' : '#3a2a24', wm = M(wc, { rough: .5 });
       const tip = new THREE.Vector3(0, hy - hs * .2, hmax.z - hs * .12);
+      // whisker pads: a soft puffed cushion either side of the muzzle, a touch paler than the face, dotted with
+      // rows of tiny dark follicles where the whiskers grow; each pad finds the muzzle surface with a ray
+      { R.head.updateWorldMatrix(true, true); const tg = [], ws = new THREE.Vector3(), inv = new THREE.Matrix4().copy(R.head.matrixWorld).invert();
+        const anyM = []; root.updateWorldMatrix(true, true); root.traverse(o => { if (o.isMesh && !o.material.transparent && !o.userData.isShadow) anyM.push(o); });
+        R.head.traverse(o => { if (!o.isMesh || o.material.transparent) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); o.getWorldScale(ws); if (o.geometry.boundingSphere.radius * Math.max(ws.x, ws.y, ws.z) > hs * .25) tg.push(o); });
+        const padC = new THREE.Color(furB).lerp(new THREE.Color('#ffffff'), .14).getStyle(), dotC = new THREE.Color(sp.col.a).multiplyScalar(.3).getStyle();
+        const rc = new THREE.Raycaster();
+        for (const sx of [-1, 1]) { const o = V3w(sx * hs * .2, tip.y - hs * .07, hmax.z + 1).applyMatrix4(R.head.matrixWorld), d = V3w(sx * hs * .2, tip.y - hs * .07, hmax.z - 1).applyMatrix4(R.head.matrixWorld).sub(o).normalize();
+          rc.set(o, d); const h = rc.intersectObjects(tg, false)[0]; if (!h) continue; const p = h.point.clone().applyMatrix4(inv);
+          const rx = hs * .17, ry = hs * .13, rz = hs * .12, c = V3w(p.x + sx * hs * .02, p.y, p.z - rz * .45);
+          const h2 = rc.intersectObjects(anyM, false)[0]; if (h2 && h2.point.clone().applyMatrix4(inv).z > c.z + rz * .7) continue; // cheek fluff already covers this spot
+          const pad = blob(padC, rx, ry, rz, c.x, c.y, c.z, R.head, { noShadow: true, lo: true }); pad.rotation.y = sx * .35; pad.userData.whiskerPad = true;
+          for (let r = 0; r < 2; r++) for (let q = 0; q < 3; q++) { const u = (q - 1) * .42 + sx * .15, v = (.5 - r) * .42, w = Math.sqrt(Math.max(0, 1 - u * u - v * v));
+            const lp = V3w(u * rx, v * ry, w * rz).applyAxisAngle(V3w(0, 1, 0), sx * .35).add(c); blob(dotC, hs * .012, hs * .012, hs * .006, lp.x, lp.y, lp.z, R.head, { noShadow: true, tiny: true, rough: .8 }); } } }
       // each side's whiskers hang from a pivot at the muzzle so they can sweep forward, flick and droop
       R.whisk = [];
       for (const sx of [-1, 1]) { const pv = V3w(sx * hs * .14, tip.y - hs * .05, tip.z), wg = new THREE.Group(); wg.position.copy(pv); R.head.add(wg); R.whisk.push({ g: wg, sx });
