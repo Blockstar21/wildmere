@@ -1830,6 +1830,30 @@ function skinMat(src, freckles) {
   m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h2' : ''); m.userData.noRimSwap = true;
   _skinCache.set(key, m); return m;
 }
+// cap fabric: six panels with sunken seams running from the brim up to the button, a line of stitching
+// either side of every seam, and a fine diagonal twill weave
+const _capMatCache = new Map();
+function capMat(col) {
+  if (_capMatCache.has(col)) return _capMatCache.get(col);
+  const m = new THREE.MeshStandardMaterial({ color: col, roughness: .75 });
+  const thr = new THREE.Color(col).getHSL({}).l > .6 ? new THREE.Color('#8a8a88') : new THREE.Color('#efe9dc');
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vCAP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCAP = position;');
+    sh.fragmentShader = 'varying vec3 vCAP;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { vec3 q = normalize(vCAP); float ph = atan(q.z, q.x), el = asin(clamp(q.y, -1.0, 1.0));
+        float fs = fract(ph * 6.0 / 6.2832 + 0.5), sd = min(fs, 1.0 - fs) * max(0.15, cos(el));
+        float sv = 1.0 - smoothstep(0.4, 1.0, fwidth(fs) * 60.0);
+        float seam = (1.0 - smoothstep(0.0, 0.012, sd)) * sv;
+        float stitch = smoothstep(0.016, 0.02, sd) * (1.0 - smoothstep(0.026, 0.03, sd)) * step(0.0, sin(el * 140.0)) * sv * step(el, 1.35);
+        float tw = (0.5 + 0.5 * sin((vCAP.x + vCAP.y * 1.3 + vCAP.z) * 900.0)) * (1.0 - smoothstep(0.4, 1.0, length(fwidth(vCAP * 900.0))));
+        vec3 c = diffuseColor.rgb * (0.93 + 0.09 * tw) * (1.0 - 0.3 * seam);
+        c = mix(c, vec3(${thr.r.toFixed(3)}, ${thr.g.toFixed(3)}, ${thr.b.toFixed(3)}), stitch * 0.7);
+        diffuseColor.rgb = c; roughnessFactor = clamp(roughnessFactor + 0.1 * seam - 0.05 * tw, 0.3, 1.0); }
+      #include <lights_physical_fragment>`);
+  };
+  addRim(m, .2);
+  m.customProgramCacheKey = () => 'cap1' + thr.getHexString(); m.userData.noRimSwap = true; _capMatCache.set(col, m); return m;
+}
 // shoe leather: fine pebbled grain, creases across the top where the foot bends, the toe scuffed lighter and
 // matte from wear, and a soft polished sheen elsewhere (the upper's local z runs heel -1 to toe +1, y up)
 const _shoeCache = new Map();
@@ -2233,8 +2257,20 @@ export function buildPerson(look) {
     blob('#f6c94a', .012, .012, .01, 0, 0, .004, fl, { tiny: true, noShadow: true });
   }
   if (L.hat) {
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(.22, 28, 16, 0, Math.PI * 2, 0, Math.PI * .5), M(L.hat)); crown.position.set(0, .17, 0); crown.castShadow = true; head.add(crown);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(.16, .17, .02, 24), M(L.hat)); brim.scale.set(1, 1, 1.1); brim.position.set(0, .18, .16); head.add(brim);
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(.22, 28, 16, 0, Math.PI * 2, 0, Math.PI * .5), capMat(L.hat)); crown.position.set(0, .17, 0); crown.castShadow = true; head.add(crown);
+    // a proper cap: six stitched panels meeting at a covered button on top, a small stitched air hole in each
+    // panel, and a brim that curves down at the sides with a rolled edge and rows of stitching along the front
+    blob(L.hat, .024, .011, .024, 0, .388, 0, head, { rough: .7, noShadow: true });
+    const holeM = M(new THREE.Color(L.hat).multiplyScalar(.6).getStyle(), { rough: .6 });
+    for (let k = 0; k < 6; k++) { const ph = (k + .5) / 6 * Math.PI * 2, el = .95, r = .2205; const ring = new THREE.Mesh(new THREE.TorusGeometry(.0065, .0022, 3, 8), holeM);
+      ring.position.set(Math.cos(el) * Math.cos(ph) * r, .17 + Math.sin(el) * r, Math.cos(el) * Math.sin(ph) * r); ring.lookAt(ring.position.clone().multiplyScalar(2).sub(new THREE.Vector3(0, .17, 0))); ring.castShadow = false; head.add(ring); }
+    const bend = (x) => -1.3 * x * x;
+    const bg = new THREE.RingGeometry(.0001, .165, 40, 5); bg.rotateX(-Math.PI / 2); { const bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) { const x = bp.getX(i); bp.setY(i, bend(x)); bp.setZ(i, bp.getZ(i) * 1.1); } bg.computeVertexNormals(); }
+    const brim = new THREE.Mesh(bg, M(L.hat, { side: THREE.DoubleSide })); brim.position.set(0, .18, .16); brim.castShadow = true; head.add(brim);
+    const edge = []; for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2, x = Math.cos(a) * .165; edge.push(V3w(x, .18 + bend(x), .16 + Math.sin(a) * .165 * 1.1)); }
+    const em = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 48, .006, 4, true), M(new THREE.Color(L.hat).multiplyScalar(.9).getStyle())); em.castShadow = false; head.add(em);
+    const thr = new THREE.Color(L.hat).getHSL({}).l > .6 ? '#8a8a88' : '#efe9dc';
+    for (const rr of [.148, .13]) stitchLine(Array.from({ length: 16 }, (_, k) => { const a = .25 + k / 15 * (Math.PI - .5), x = Math.cos(a) * rr; return V3w(x, .18 + bend(x) + .0012, .16 + Math.sin(a) * rr * 1.1); }), thr, head);
     const band = new THREE.Mesh(new THREE.TorusGeometry(.215, .018, 8, 32), M(L.hatBand || L.shirt)); band.rotation.x = Math.PI / 2; band.position.y = .19; head.add(band);
   }
   // finer details: collar, buttons, belt, straps, cheeks, bangs
