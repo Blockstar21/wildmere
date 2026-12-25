@@ -1836,8 +1836,8 @@ function irisMat(color) {
 // skin: a warm glow where light turns to shadow (light passing through skin), a soft warm rim,
 // gentle colour variation and fine pores that fade when too small to see; optional freckles
 const _skinCache = new Map();
-function skinMat(src, freckles) {
-  const key = src.uuid + (freckles ? 'f' : ''); if (_skinCache.has(key)) return _skinCache.get(key);
+function skinMat(src, freckles, face = false) {
+  const key = src.uuid + (freckles ? 'f' : '') + (face ? 'F' : ''); if (_skinCache.has(key)) return _skinCache.get(key);
   const m = src.clone();
   const ear = !!src.userData.ear; const hand = !!src.userData.hand;
   m.onBeforeCompile = (sh) => {
@@ -1856,6 +1856,21 @@ function skinMat(src, freckles) {
         ${freckles ? `float fr = smoothstep(0.78, 0.84, kn(vKP * 140.0)) * (1.0 - smoothstep(0.6, 1.6, length(fwidth(vKP * 140.0))));
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.56, 0.44), fr * 0.7);` : ''}
         roughnessFactor = 0.55 + 0.1 * kn(vKP * 60.0);
+        ${face ? `// face zones (head space; the head sphere is centred 0.1 up): a natural sheen over the forehead,
+          // down the bridge of the nose and on the chin, rosier cheeks, a faintly cooler shadow under each eye
+          // and a touch darker along the jaw
+          { vec3 q = vKP - vec3(0.0, 0.1, 0.0); float fr2 = smoothstep(0.08, 0.17, q.z), ax = abs(q.x);
+            float fh = smoothstep(0.06, 0.1, q.y) * (1.0 - smoothstep(0.16, 0.2, q.y)) * (1.0 - smoothstep(0.05, 0.09, ax));
+            float br = (1.0 - smoothstep(0.012, 0.03, ax)) * smoothstep(-0.07, -0.03, q.y) * (1.0 - smoothstep(0.03, 0.06, q.y));
+            float ch = (1.0 - smoothstep(0.03, 0.06, ax)) * (1.0 - smoothstep(-0.16, -0.12, q.y));
+            float tz = max(fh, max(br, ch)) * fr2 * (0.75 + 0.5 * kn(vKP * 80.0));
+            roughnessFactor -= 0.22 * tz;
+            float rose = exp(-(pow((ax - 0.1) / 0.045, 2.0) + pow((q.y + 0.045) / 0.04, 2.0))) * fr2;
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.9, 0.89), rose * 0.55);
+            float ue = exp(-(pow((ax - 0.068) / 0.03, 2.0) + pow((q.y - 0.012) / 0.011, 2.0))) * fr2;
+            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.92, 0.9, 0.95), ue * 0.7);
+            float jaw = smoothstep(-0.07, -0.13, q.y) * smoothstep(0.07, 0.13, ax);
+            diffuseColor.rgb *= 1.0 - 0.06 * jaw; }` : ''}
         ${hand ? `{ float palm = smoothstep(-0.1, 0.75, normalize(vKN).z);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.74, 0.66), palm * 0.38); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.97, 0.97), palm);
           float cr = smoothstep(0.82, 0.9, kn(vec3(vKP.x * 260.0, vKP.y * 40.0, vKP.z * 40.0))) * palm * (1.0 - smoothstep(0.6, 1.4, length(fwidth(vKP * 260.0))));
@@ -1887,7 +1902,7 @@ function skinMat(src, freckles) {
       #include <lights_fragment_begin>`);
   };
   addRim(m, .14, '1.0, 0.82, 0.72');
-  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h2' : ''); m.userData.noRimSwap = true;
+  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h2' : '') + (face ? 'F1' : ''); m.userData.noRimSwap = true; m.userData.skinSrc = src;
   _skinCache.set(key, m); return m;
 }
 // cap fabric: six panels with sunken seams running from the brim up to the button, a line of stitching
@@ -2604,6 +2619,9 @@ export function buildPerson(look) {
   if (!L.coat && !L.jacket && !L.hood) shirtCollar(hips, L);
   const keep = new Set(); for (const v of Object.values(P)) for (const o of [].concat(v)) if (o && o.isObject3D) keep.add(o);
   mergeStatic(root, keep);
+  // the face gets its own skin variant (forehead and chin sheen, rosy cheeks, under-eye shade) on the merged head skin
+  for (const o of P.head.children) { const m = o.material; if (!o.isMesh || !m || !m.userData.skinSrc || m.userData.ear || m.userData.hand || o.geometry.type !== 'BufferGeometry') continue;
+    const src = m.userData.skinSrc; if (src.userData.ear || src.userData.hand) continue; o.material = skinMat(src, !!L.freckles, true); }
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair && !o.material.userData.cloth && !o.material.userData.noRimSwap) o.material = rimShared(o.material); } });
   root.add(contactShadow(.5 * sc, .34));
   MID = false;
