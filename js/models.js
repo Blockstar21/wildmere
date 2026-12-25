@@ -1247,6 +1247,7 @@ export function buildCreature(spId) {
     cornea.scale.set(ir.scale.x * 1.06, ir.scale.y * 1.06, ir.scale.z * 1.25); cornea.position.copy(ir.position).add(new THREE.Vector3(0, 0, r * .05)); cornea.castShadow = false; cornea.renderOrder = 2; e.add(cornea);
     const crease = new THREE.Mesh(new THREE.TorusGeometry(r * .96, r * .085, 5, 18, Math.PI * .9), new THREE.MeshStandardMaterial({ color: creaseC, roughness: .8 }));
     crease.rotation.z = Math.PI * .05; crease.position.set(0, r * .04, r * .3); crease.scale.z = .5; crease.castShadow = false; e.add(crease);
+    if (sp.shape !== 'snail') eyeLids(e, sc, r, sp);
   });
   // shade body: slow swirling dark bands inside and a pale glow at the edges
   if (R.shadeT) { root.traverse(o => { if (!o.isMesh || !o.userData.shade) return; const m = o.material, cb = new THREE.Color(sp.col.b);
@@ -2917,4 +2918,32 @@ export function buildPod() {
   const stem = blob('#6a4a2a', .015, .04, .015, 0, .2, 0, top);
   g.userData = { top, gem, band };
   return g;
+}
+
+// Wildkin eye surroundings: a furred lower lid hugging the bottom of the eye, a wet pink waterline along its
+// inner edge, a small pink fleshy bump in the inner corner by the nose, and eye whites that are no longer flat
+// paper white: warm in the middle, shadowed and cooler toward the lids, pinker toward the inner corner with a
+// few fine capillaries, and glossy. Added after the iris, pupil and catchlights so their child order stays.
+function eyeLids(e, sc, r, sp) {
+  const inner = -(Math.sign(e.position.x) || 1);
+  const lidC = new THREE.Color(sp.col.a).multiplyScalar(.78), arc = Math.PI * .78, a0 = Math.PI + Math.PI * .11;
+  const lid = new THREE.Mesh(new THREE.TorusGeometry(r * .97, r * .075, 6, 20, arc), new THREE.MeshStandardMaterial({ color: lidC, roughness: .85 }));
+  lid.rotation.z = a0; lid.position.set(0, -r * .03, r * .28); lid.scale.z = .55; lid.castShadow = false; e.add(lid);
+  const wl = new THREE.Mesh(new THREE.TorusGeometry(r * .9, r * .03, 4, 20, arc * .92), new THREE.MeshStandardMaterial({ color: '#c98884', roughness: .07 }));
+  wl.rotation.z = a0 + arc * .04; wl.position.set(0, -r * .02, r * .33); wl.scale.z = .6; wl.castShadow = false; e.add(wl);
+  const car = blob('#d48f8b', r * .15, r * .12, r * .1, inner * r * .84, -r * .1, r * .3, e, { noShadow: true, tiny: true, rough: .22 }); car.userData.caruncle = true;
+  const m = sc.material; if (m.userData.wkSclera) return; m.userData.wkSclera = true;
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+  m.onBeforeCompile = (shd, rr) => { if (prev) prev(shd, rr); shd.uniforms.uWkIn = { value: inner };
+    shd.vertexShader = 'varying vec3 vWkS;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWkS = position;');
+    shd.fragmentShader = 'varying vec3 vWkS;\nuniform float uWkIn;\n' + shd.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { vec3 q = normalize(vWkS); float edge = 1.0 - smoothstep(0.15, 0.85, q.z), inK = smoothstep(0.2, 0.95, q.x * uWkIn);
+        float ang = atan(q.y, q.x * uWkIn), vein = pow(max(0.0, sin(ang * 23.0 + 3.0 * sin(q.z * 9.0 + ang * 4.0))), 26.0);
+        vein *= smoothstep(0.35, 0.9, abs(q.x)) * (1.0 - smoothstep(0.55, 0.8, q.z)) * (1.0 - 0.5 * step(0.0, q.y));
+        diffuseColor.rgb *= mix(vec3(1.0, 0.975, 0.93), vec3(0.8, 0.82, 0.86), edge * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.74, 0.72), inK * 0.45);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.26, 0.24), vein * 0.55);
+        roughnessFactor = min(roughnessFactor, 0.12); }
+      #include <lights_physical_fragment>`); };
+  m.customProgramCacheKey = () => key + '_wksc1';
 }
