@@ -2139,13 +2139,26 @@ function clothMat(src, kind) {
         float mot = cn(vCP * 18.0) * 0.6 + cn(vCP * 55.0) * 0.4;
         diffuseColor.rgb *= mix(1.0, ${kind === 1 ? '0.8 + 0.32 * w' : '0.86 + 0.2 * w'}, vis) * (0.93 + 0.12 * mot);
         ${kind === 1 ? 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.08, 1.14), vis * w * 0.25);' : ''} }
+      // folds: soft drape folds hanging down the cloth, and here and there a cluster of finer wavy creases
+      // where it bunches; both bend the lighting (a bump worked out on screen) and shade the valleys
+      { vec3 q = vCP;
+        float drape = cn(vec3(q.x * 13.0, q.y * 2.6, q.z * 13.0)) * 0.7 + cn(vec3(q.x * 27.0 + 3.1, q.y * 5.0, q.z * 27.0)) * 0.3;
+        float wav = q.y * ${kind === 2 ? '48.0' : '70.0'} + 2.2 * cn(q * 9.0) + 1.3 * sin((q.x + q.z) * 31.0);
+        float cluster = smoothstep(0.55, 0.85, cn(q * 6.5 + 7.7));
+        float crease = pow(0.5 + 0.5 * sin(wav), 3.0) * cluster;
+        float fh = drape * ${kind === 2 ? '0.010' : '0.007'} + crease * 0.0035;
+        float fvis = 1.0 - smoothstep(0.004, 0.02, length(fwidth(q)));
+        vec3 sp = -vViewPosition, dpx = dFdx(sp), dpy = dFdy(sp), r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+        float det = dot(dpx, r1); vec3 grad = sign(det) * (dFdx(fh) * r1 + dFdy(fh) * r2);
+        if (abs(det) > 1e-12) normal = normalize(mix(normal, normalize(abs(det) * normal - grad), fvis));
+        diffuseColor.rgb *= 1.0 - fvis * (0.16 * (1.0 - smoothstep(0.25, 0.6, drape)) + 0.1 * crease); }
       #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
       { float cf = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         totalEmissiveRadiance += diffuseColor.rgb * cf * ${kind === 2 ? '0.35' : '0.18'}; }
       #include <lights_fragment_begin>`);
   };
   addRim(m, .22);
-  m.customProgramCacheKey = () => 'cloth1_' + kind; m.userData.cloth = true;
+  m.customProgramCacheKey = () => 'cloth2_' + kind; m.userData.cloth = true;
   _clothCache.set(key, m); return m;
 }
 const WATCH = { player: '#3a2a20', hazel: '#2a3a4a', trader: '#6a4a2a', rival: '#222228' };
