@@ -1811,6 +1811,38 @@ function skinMat(src, freckles) {
   m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h2' : ''); m.userData.noRimSwap = true;
   _skinCache.set(key, m); return m;
 }
+// shoe leather: fine pebbled grain, creases across the top where the foot bends, the toe scuffed lighter and
+// matte from wear, and a soft polished sheen elsewhere (the upper's local z runs heel -1 to toe +1, y up)
+const _shoeCache = new Map();
+function shoeMat(col) {
+  if (_shoeCache.has(col)) return _shoeCache.get(col);
+  const m = new THREE.MeshStandardMaterial({ color: col, roughness: .5 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vSHP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSHP = position;');
+    sh.fragmentShader = `varying vec3 vSHP;
+      float shh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float shn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(shh(i), shh(i + vec3(1,0,0)), f.x), mix(shh(i + vec3(0,1,0)), shh(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(shh(i + vec3(0,0,1)), shh(i + vec3(1,0,1)), f.x), mix(shh(i + vec3(0,1,1)), shh(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { vec3 q = vSHP; float top = smoothstep(-0.1, 0.5, q.y);
+        float gv = 1.0 - smoothstep(0.4, 1.0, length(fwidth(q * 40.0)));
+        float grain = shn(q * 40.0) * gv;
+        float flex = smoothstep(0.1, 0.3, q.z) * (1.0 - smoothstep(0.55, 0.75, q.z)) * top;
+        float cv = 1.0 - smoothstep(0.4, 1.0, fwidth(q.z * 9.0));
+        float crease = smoothstep(0.8, 1.0, sin(q.z * 55.0 + shn(q * 6.0) * 4.0 + q.x * q.x * 6.0)) * flex * cv;
+        float toe = smoothstep(0.72, 0.95, q.z) * (0.5 + 0.5 * shn(q * 9.0));
+        vec3 c = diffuseColor.rgb;
+        c *= 0.95 + 0.08 * grain;
+        c *= 1.0 - 0.22 * crease;
+        c = mix(c, c * 1.18 + vec3(0.05), toe * 0.55);
+        diffuseColor.rgb = c;
+        roughnessFactor = clamp(roughnessFactor * (0.76 + 0.24 * grain + 0.5 * crease + 0.6 * toe), 0.05, 1.0); }
+      #include <lights_physical_fragment>`);
+  };
+  addRim(m, .18);
+  m.customProgramCacheKey = () => 'shoe1'; m.userData.noRimSwap = true; _shoeCache.set(col, m); return m;
+}
 // shirt buttons: real sewn-on buttons sitting on the shirt front, each a rounded disc with a raised rim and a
 // dished middle, four thread holes and a cross of thread through them; each button finds the shirt surface
 // with a ray so it sits right on the fabric and faces out along it
@@ -2265,7 +2297,7 @@ export function buildPerson(look) {
     // shoe: shaped upper, toe cap, heel counter, padded collar, tongue, crossed laces and a real footprint sole
     const shoeStart = kn.children.length;
     const shoeDk = new THREE.Color(L.shoes).multiplyScalar(.72).getStyle(), shoeLt = new THREE.Color(L.shoes).lerp(new THREE.Color('#ffffff'), .18).getStyle();
-    blob(L.shoes, .078, .068, .13, 0, -.395, .05, kn);
+    blob(L.shoes, .078, .068, .13, 0, -.395, .05, kn).material = shoeMat(L.shoes);
     blob(shoeLt, .07, .05, .065, 0, -.41, .14, kn, { lo: true });
     blob(shoeDk, .074, .066, .06, 0, -.39, -.045, kn, { lo: true });
     const collarS = new THREE.Mesh(new THREE.TorusGeometry(.062, .016, 8, 20), M(shoeDk)); collarS.rotation.x = Math.PI / 2 + .15; collarS.position.set(0, -.345, -.005); kn.add(collarS);
