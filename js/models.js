@@ -494,7 +494,7 @@ B.bird = (c, R) => {
 // coiled snail shell: a tube swept along a growing spiral so each whorl wraps the last, with growth
 // ridges and a spiral colour band painted per vertex, ending in a flared lip
 function spiralShellGeo(cBase, cBand) {
-  const NU = 140, NV = 18, a = .155, b = .154, th0 = -3 * Math.PI, th1 = Math.PI, pos = [], col = [], idx = [];
+  const NU = 140, NV = 18, a = .155, b = .154, th0 = -3 * Math.PI, th1 = Math.PI, pos = [], col = [], idx = [], su = [];
   const A = new THREE.Color(cBase), Bd = new THREE.Color(cBand), t = new THREE.Color(), X = new THREE.Vector3(1, 0, 0);
   const C = (th) => { const R = a * Math.exp(b * th), ps = th - 1.25 * Math.PI; return new THREE.Vector3(Math.sin(th * .5 + 1.5) * .0, R * Math.sin(ps), R * Math.cos(ps)); };
   for (let i = 0; i <= NU; i++) {
@@ -507,11 +507,11 @@ function spiralShellGeo(cBase, cBand) {
       pos.push(q.x, q.y, q.z);
       const band = Math.exp(-Math.pow((Math.cos(ph) + .2) / .25, 2)) * .8;
       t.copy(A).lerp(Bd, band); const sh = (.82 + .18 * Math.pow(Math.abs(Math.sin(th * 7)), 3)) * (.75 + .25 * u);
-      col.push(t.r * sh, t.g * sh, t.b * sh);
+      col.push(t.r * sh, t.g * sh, t.b * sh); su.push(th, j / NV, u);
     }
   }
   for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const p0 = i * (NV + 1) + j, p1 = p0 + NV + 1; idx.push(p0, p1, p0 + 1, p1, p1 + 1, p0 + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aSU', new THREE.Float32BufferAttribute(su, 3)); g.setIndex(idx); g.computeVertexNormals();
   return { g, end: C(th1), endR: a * Math.exp(b * th1) * .47 * 1.16, endT: C(th1 + .01).sub(C(th1)).normalize() };
 }
 B.snail = (c, R) => {
@@ -536,7 +536,8 @@ B.snail = (c, R) => {
   blob('#5a3a2a', .08, .03, .03, 0, -.08, .25, head);
   const shell = new THREE.Group(); shell.position.set(0, .66, -.16); body.add(shell); R.shell = shell;
   const sg = spiralShellGeo(c.c, new THREE.Color(c.c).lerp(new THREE.Color('#fff4d8'), .45).getStyle());
-  const sh = new THREE.Mesh(sg.g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42 })); sh.scale.setScalar(1.12); sh.castShadow = true; shell.add(sh);
+  const shM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42 }); shM.userData.snailShell = true;
+  const sh = new THREE.Mesh(sg.g, shM); sh.scale.setScalar(1.12); sh.castShadow = true; shell.add(sh);
   const lip = new THREE.Mesh(new THREE.TorusGeometry(sg.endR * 1.12, .018, 8, 26), M(new THREE.Color(c.c).lerp(new THREE.Color('#ffffff'), .5).getStyle(), { rough: .35 }));
   lip.position.copy(sg.end).multiplyScalar(1.12); lip.lookAt(lip.position.clone().add(sg.endT)); shell.add(lip);
   // moss tufts and tiny flowers growing on top of the shell
@@ -1045,6 +1046,28 @@ export function buildCreature(spId) {
             roughnessFactor = mix(0.16, 0.4, belly) + 0.12 * gran * (1.0 - belly) + 0.08 * spot; }
           #include <lights_physical_fragment>`); };
       m.customProgramCacheKey = () => key + '_frog1'; }); }
+  // snail shell: fine growth lines laid down whorl by whorl, brown zigzag flame markings across the outer face,
+  // a glossy coat, and a pearly sheen that shifts colour inside the lip
+  root.traverse(o => { if (!o.isMesh || !o.material.userData.snailShell || o.material.userData.shell1 || !o.geometry.attributes.aSU) return; const m = o.material; m.userData.shell1 = true;
+    const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+    m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r);
+      shd.vertexShader = 'attribute vec3 aSU;\nvarying vec3 vSU;\n' + shd.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSU = aSU;');
+      shd.fragmentShader = 'varying vec3 vSU;\nfloat sgh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n' + shd.fragmentShader.replace('#include <lights_physical_fragment>', `
+        { float th = vSU.x, ph = vSU.y, u = vSU.z;
+          float gv = 1.0 - smoothstep(0.35, 0.9, fwidth(th * 14.3));
+          float growth = smoothstep(0.75, 1.0, sin(th * 90.0 + sin(ph * 6.2832) * 0.6)) * gv;
+          float outer = smoothstep(0.15, 0.4, abs(ph - 0.5));
+          float zig = fract(th * 1.6 + abs(fract(ph * 4.0) - 0.5) * 0.9 + sgh(floor(vec2(th * 1.6, ph * 4.0))) * 0.3);
+          float flame = smoothstep(0.12, 0.05, zig) * outer * (1.0 - smoothstep(0.93, 0.99, u));
+          diffuseColor.rgb *= (1.0 - 0.09 * growth) * mix(1.0, 0.58, flame * 0.8);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.78, 0.6, 0.45), flame * 0.5);
+          float lip = smoothstep(0.955, 0.99, u);
+          float vd = dot(normal, normalize(vViewPosition));
+          vec3 pearl = 0.82 + 0.18 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + vd * 1.6 + ph * 2.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.9, 0.88) * pearl, lip * 0.6);
+          roughnessFactor = mix(0.22, 0.5, growth * 0.5) - 0.1 * lip; }
+        #include <lights_physical_fragment>`); };
+    m.customProgramCacheKey = () => key + '_shell1'; });
   // pebbled, glossy nose leather (the nose material is tagged in leatherNose and shaded here, after the clone)
   root.traverse(o => { if (!o.isMesh || !o.material.userData.nose || o.material.userData.nose1) return; const m = o.material; m.userData.nose1 = true;
     const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
