@@ -1764,6 +1764,31 @@ function skinMat(src, freckles) {
   m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h' : ''); m.userData.noRimSwap = true;
   _skinCache.set(key, m); return m;
 }
+// shirt buttons: real sewn-on buttons sitting on the shirt front, each a rounded disc with a raised rim and a
+// dished middle, four thread holes and a cross of thread through them; each button finds the shirt surface
+// with a ray so it sits right on the fabric and faces out along it
+let _btnGeo = null;
+function shirtButtons(hips, L) {
+  if (!_btnGeo) { const pr = [[0, -.0025], [.0135, -.0025], [.0158, -.0015], [.0164, .0008], [.0154, .0028], [.0128, .0032], [.0098, .0022], [.006, .0016], [0, .0015]].map(q => new THREE.Vector2(q[0], q[1]));
+    _btnGeo = new THREE.LatheGeometry(pr, 20); _btnGeo.rotateX(Math.PI / 2); }
+  hips.updateWorldMatrix(true, true);
+  const targets = [], ws = new THREE.Vector3(); hips.traverseVisible(o => { if (!o.isMesh || o.material.transparent) return; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); o.getWorldScale(ws);
+    if (g.boundingSphere.radius * Math.max(ws.x, ws.y, ws.z) > .05) targets.push(o); }); // the shirt and anything big lying on it, not beads or stitches
+  const btnC = new THREE.Color(L.shirt2).lerp(new THREE.Color('#f2ece0'), .15).getStyle(), thrC = new THREE.Color(L.shirt).lerp(new THREE.Color('#f4efe6'), .55).getStyle();
+  const rc = new THREE.Raycaster(), o = new THREE.Vector3(), d = new THREE.Vector3(), inv = new THREE.Matrix4().copy(hips.matrixWorld).invert();
+  const hitZ = (y) => { o.set(0, y, .6).applyMatrix4(hips.matrixWorld); d.set(0, y, -1).applyMatrix4(hips.matrixWorld).sub(o).normalize(); rc.set(o, d);
+    const h = rc.intersectObjects(targets, false)[0]; return h ? h.point.clone().applyMatrix4(inv).z : null; };
+  let z0 = null;
+  for (let i = 0; i < 3; i++) { const y = .2 + i * .12;
+    const z = hitZ(y); if (z === null) continue; if (z0 === null) z0 = z; else if (z > z0 + .03 || z < z0 - .04) continue; // something else in front (a strap or scarf)
+    const za = hitZ(y + .012), zb = hitZ(y - .012); const slope = (za !== null && zb !== null && Math.abs(za - zb) < .01) ? (za - zb) / .024 : 0;
+    const n = new THREE.Vector3(0, -slope, 1).normalize();
+    const g = new THREE.Group(); g.position.set(0, y, z).addScaledVector(n, .0018); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); hips.add(g);
+    const b = new THREE.Mesh(_btnGeo, M(btnC, { rough: .3 })); b.castShadow = false; g.add(b);
+    for (const hx of [-1, 1]) for (const hy of [-1, 1]) blob('#1d1a17', .0011, .0011, .0005, hx * .0029, hy * .0029, .0018, g, { tiny: true, noShadow: true, rough: .9 });
+    for (const sd of [-1, 1]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(.00065, .00065, .0092, 5), M(thrC, { rough: .9 })); t.rotation.z = sd * Math.PI / 4; t.position.z = .0023; t.castShadow = false; g.add(t); }
+  }
+}
 // eyebrows: fine individual hairs instead of a solid patch, angled upward at the inner end and sweeping out
 // flat toward the tail, fuller at the head and thinning toward the tail, with a soft, broken edge where the
 // hairs give way to skin
@@ -2107,8 +2132,7 @@ export function buildPerson(look) {
   }
   // finer details: collar, buttons, belt, straps, cheeks, bangs
   const collar = new THREE.Mesh(new THREE.TorusGeometry(.12, .035, 10, 24), M((L.coat || L.jacket) ? coatC : L.shirt2)); collar.rotation.x = Math.PI / 2; collar.position.y = .655; collar.scale.set(1, .8, 1); hips.add(collar);
-  if (!L.coat && !L.jacket) for (let i = 0; i < 3; i++) blob(L.shirt2, .018, .018, .012, 0, .2 + i * .12, .17 + (i === 2 ? -.005 : 0), hips, { noShadow: true });
-  else if (L.coat) { for (const sx of [-1, 1]) { const lp = blob('#e8e4da', .05, .16, .02, sx * .07, .5, .19, hips, { noShadow: true }); lp.rotation.z = sx * .35; } }
+  if (L.coat) { for (const sx of [-1, 1]) { const lp = blob('#e8e4da', .05, .16, .02, sx * .07, .5, .19, hips, { noShadow: true }); lp.rotation.z = sx * .35; } }
   if (!L.skirt) {
     // a flat leather belt with rounded edges and a stitched line along each edge, threaded through belt loops,
     // fastened with an open metal buckle frame and prong, the strap end tucked under the first loop
@@ -2317,6 +2341,8 @@ export function buildPerson(look) {
           vec2 rad = normalize(position.xz + vec2(1e-4));
           transformed.xz += rad * (w * 0.5 + 0.6) * uCA * hem; transformed.y += w * uCA * 0.3 * hem; }`); };
     m.customProgramCacheKey = () => pkey + '_hem1'; cm.material = m; }
+  // buttons go on last, once everything that lies on the shirt front is in place
+  if (!L.coat && !L.jacket) shirtButtons(hips, L);
   const keep = new Set(); for (const v of Object.values(P)) for (const o of [].concat(v)) if (o && o.isObject3D) keep.add(o);
   mergeStatic(root, keep);
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair && !o.material.userData.cloth && !o.material.userData.noRimSwap) o.material = rimShared(o.material); } });
