@@ -2896,9 +2896,18 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   // things that swing a beat behind the body: hair locks, a bun, the backpack, coat and skirt hems
   const hTurn = (P.head.rotation.y - (P.prevHeadY ?? P.head.rotation.y)) / Math.max(dt, 1e-3); P.prevHeadY = P.head.rotation.y;
   P.hairSwing = (P.hairSwing || 0) + ((-hTurn * .04) - (P.hairSwing || 0)) * Math.min(1, dt * 6);
-  if (P.locks) P.locks.forEach(lk => { const b0 = lk.userData.base, i = lk.userData.i;
-    lk.rotation.x = b0.x - a * .22 + Math.sin(w * 2 + i * .4) * .07 * a + Math.sin(t * 1.4 + i) * .02;
-    lk.rotation.z = b0.z + Math.max(-.3, Math.min(.3, P.hairSwing)) + Math.sin(w + i) * .04 * a; });
+  // loose hair has weight: each lock springs toward where the walk and turns push it, so it overshoots and
+  // settles when someone stops or turns, bounces a little on each footfall, and stirs in passing gusts of breeze
+  if (P.locks) { const h = Math.min(dt, .05), gust = Math.max(0, Math.sin(t * .37 + (P.phase || 0)) * Math.sin(t * .91 + 1.3)) * (.6 + .4 * Math.sin(t * 5.3));
+    const step = a > .05 ? Math.max(0, -Math.cos(w * 2)) : 0;
+    P.locks.forEach(lk => { const b0 = lk.userData.base, i = lk.userData.i, u = lk.userData;
+      const tx = b0.x - a * .22 + Math.sin(w * 2 + i * .4) * .05 * a + Math.sin(t * 1.4 + i) * .02 - step * .06 * a - gust * .05;
+      const tz = b0.z + Math.max(-.3, Math.min(.3, P.hairSwing)) + Math.sin(w + i) * .03 * a + gust * .07 * Math.sin(i * 1.7 + t * 2.1);
+      if (u.rx === undefined) { u.rx = tx; u.rz = tz; u.vx = 0; u.vz = 0; }
+      const k = 70 - (i % 3) * 12, d = 7;
+      u.vx += ((tx - u.rx) * k - u.vx * d) * h; u.rx += u.vx * h; u.vz += ((tz - u.rz) * k - u.vz * d) * h; u.rz += u.vz * h;
+      u.rx = Math.max(b0.x - .9, Math.min(b0.x + .6, u.rx)); u.rz = Math.max(b0.z - .6, Math.min(b0.z + .6, u.rz));
+      lk.rotation.x = u.rx; lk.rotation.z = u.rz; }); }
   if (P.bunG) { P.bunG.position.y = .22 + Math.abs(Math.sin(w)) * .008 * a; P.bunG.rotation.z = Math.max(-.2, Math.min(.2, P.hairSwing)) * .6; }
   if (P.bagG) { P.bagG.rotation.z = 0; P.bagG.rotation.x = -Math.abs(Math.sin(w)) * .14 * a - a * .05; P.bagG.position.y = .6 + Math.abs(Math.cos(w)) * .012 * a; }
   if (P.coatM) { P.coatM.scale.set(1 + a * .03, 1, .78 * (1 + a * .07)); P.coatM.rotation.z = Math.sin(w) * .035 * a; }
