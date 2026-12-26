@@ -612,6 +612,29 @@ function turtleTailLegs(R, tail, c) {
     const nc = row === 2 ? 1 : 2, x = (col - (nc - 1) / 2) * .072 + (row === 1 ? .018 : 0), y = -.02 - row * .062;
     const sc = new THREE.Mesh(_tScaleG, M(shieldC, { rough: .65 })); sc.scale.set(.041, .036, .013); sc.rotation.order = 'YXZ'; sc.rotation.set(-.32, Math.asin(x / .1), 0); sc.position.set(x, y, Math.sqrt(.01 - x * x) + .001 + row * .002); sc.castShadow = false; sc.userData.legShield = true; l.add(sc); }
 }
+// a turtle's head is armoured with a mosaic of thin horny plates: a big frontal plate on the crown, pairs over
+// the snout, the eyes, the back of the skull and the temples, each slightly domed with a darker rim, and the
+// softer skin of the head showing in the narrow seams between them
+let _scuteDirs = null;
+function headScutes(head, c, rx, ry, rz) {
+  if (!_scuteDirs) { const raw = [[0, 1, .35, 1], [0, 1, -.45, .8], [0, .75, -.85, .7], [0, .3, 1.1, .6]];
+    for (const s of [-1, 1]) raw.push([s * .35, 1, -.12, .9], [s * .22, .82, .75, .75], [s * .62, .85, .32, .8], [s * .66, .7, -.38, .8], [s * .5, .45, -.8, .65], [s * .88, .42, -.08, .75], [s * .48, .55, .95, .55]);
+    _scuteDirs = raw.map(r => ({ n: new THREE.Vector3(r[0], r[1], r[2]).normalize(), k: r[3] })); }
+  const dirs = _scuteDirs, pos = [], col = [], idx = [];
+  const lo = new THREE.Color(c.c).multiplyScalar(.62), hi = new THREE.Color(c.c).lerp(new THREE.Color('#ffffff'), .08), tmp = new THREE.Color();
+  const surf = (n, out) => { const p = new THREE.Vector3(rx * n.x, ry * n.y, rz * n.z), g = new THREE.Vector3(n.x / rx, n.y / ry, n.z / rz).normalize(); return p.addScaledVector(g, out); };
+  dirs.forEach((d, i) => { let near = 9; dirs.forEach((e, j) => { if (j !== i) near = Math.min(near, d.n.angleTo(e.n)); });
+    const rho = Math.min(.42, near * .6), t1 = new THREE.Vector3().crossVectors(d.n, Math.abs(d.n.y) > .9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize(), t2 = new THREE.Vector3().crossVectors(d.n, t1);
+    const base = pos.length / 3, N = 7, ring = (frac, out, cc) => { for (let k = 0; k < N; k++) { const a = k / N * Math.PI * 2 + i, w = 1 + .12 * Math.sin(a * 2 + i * 1.7);
+        const n = d.n.clone().addScaledVector(t1, Math.cos(a) * rho * frac * w).addScaledVector(t2, Math.sin(a) * rho * frac * w).normalize(); const p = surf(n, out); pos.push(p.x, p.y, p.z); col.push(cc.r, cc.g, cc.b); } };
+    const cp = surf(d.n, .013); pos.push(cp.x, cp.y, cp.z); tmp.copy(hi).multiplyScalar(.96 + .08 * Math.sin(i * 3.1)); col.push(tmp.r, tmp.g, tmp.b);
+    ring(.6, .01, tmp.clone().lerp(lo, .25)); ring(1, .005, lo); ring(1.04, -.003, lo);
+    for (let k = 0; k < N; k++) { const k2 = (k + 1) % N; idx.push(base, base + 1 + k, base + 1 + k2);
+      for (let r = 0; r < 2; r++) { const a0 = base + 1 + r * N + k, a1 = base + 1 + r * N + k2, b0 = a0 + N, b1 = a1 + N; idx.push(a0, b0, a1, a1, b0, b1); } } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 })); m.castShadow = false; m.userData.headScutes = true; head.add(m); return m;
+}
+
 B.turtle = (c, R) => {
   const body = R.body;
   blob(c.b, .5, .22, .58, 0, .38, 0, body);
@@ -622,11 +645,14 @@ B.turtle = (c, R) => {
   rim.scale.set(.58, .9, .66); rim.position.y = -.02; rim.castShadow = true; shell.add(rim);
   const head = new THREE.Group(); head.position.set(0, .55, .65); body.add(head); R.head = head;
   blob(c.b, .26, .23, .27, 0, 0, 0, head);
-  blob(c.c, .2, .08, .2, 0, .17, -.02, head, { rough: .9 });
+  headScutes(head, c, .26, .23, .27);
   R.eyes = [eye(head, -.13, .05, .19, .07, '#20303a', -.4), eye(head, .13, .05, .19, .07, '#20303a', .4)];
   blob('#3a2a20', .06, .02, .03, 0, -.08, .25, head);
   // beak-like upper lip and a wrinkled neck
   const lip = blob(c.c, .13, .05, .07, 0, -.04, .22, head, { rough: .7 }); lip.rotation.x = .3;
+  // the horny beak ends in a small downward hook at the front, with a darker cutting edge along its lower rim
+  { const bc = new THREE.Color(c.c).multiplyScalar(.7).getStyle(); const hk = cone(bc, .022, .05, 0, -.085, .262, head, { rough: .35 }); hk.rotation.x = Math.PI + .35; hk.castShadow = false; hk.userData.beakHook = true;
+    const edge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([-1, -.5, 0, .5, 1].map(u => new THREE.Vector3(u * .12, -.07 - (1 - u * u) * .012, .2 + (1 - u * u) * .055))), 16, .006, 5), M('#2a2018', { rough: .4 })); edge.castShadow = false; head.add(edge); }
   for (let k = 0; k < 3; k++) { const w = new THREE.Mesh(new THREE.TorusGeometry(.19 - k * .02, .018, 6, 20), M(new THREE.Color(c.b).multiplyScalar(.88).getStyle())); w.rotation.x = Math.PI / 2 - .5; w.position.set(0, .5 + k * .025, .5 + k * .05); body.add(w); }
   R.legs = legs4(body, c.b, c.c, .38, .38, .34, .1, .16);
   // little claws on each foot
