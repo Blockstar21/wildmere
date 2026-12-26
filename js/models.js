@@ -1784,6 +1784,41 @@ function flyaways(cap, L, P) {
   m.customProgramCacheKey = () => 'fly1';
   const mesh = new THREE.Mesh(mergeGeometries(geos), m); mesh.castShadow = false; cap.add(mesh); return mesh;
 }
+// beards and moustaches: coarse, slightly wiry strands growing downward and curling a little, with relief
+// that catches the light, a scatter of lighter wiry hairs, and a soft sheen; replaces the flat beard colour
+const _beardCache = new Map();
+function beardMat(color) {
+  if (_beardCache.has(color)) return _beardCache.get(color);
+  const m = new THREE.MeshStandardMaterial({ color, roughness: .78, metalness: 0, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vBP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vBP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`);
+    sh.fragmentShader = `varying vec3 vBP;
+      float bh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }
+      ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { float ba = atan(vBP.x, vBP.z), curl = bn(vBP.xy * 38.0) * 1.6 + sin(vBP.y * 70.0 + ba * 9.0) * 0.35;
+        vec2 sc = vec2(ba * 150.0 + curl, vBP.y * 22.0);
+        float str = bn(sc) * 0.65 + bn(sc * vec2(2.3, 1.7) + 4.1) * 0.35;
+        float bv = 1.0 - smoothstep(0.6, 1.6, length(fwidth(sc)));
+        diffuseColor.rgb *= mix(1.0, 0.7 + 0.5 * str, bv);
+        float wiry = step(0.955, bh(floor(sc * vec2(0.8, 0.5)))) * bv;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.55 + vec3(0.07, 0.065, 0.06), wiry * 0.6);
+        float bhgt = str * 0.0016 + wiry * 0.0008;
+        vec3 bsp = -vViewPosition, bdx = dFdx(bsp), bdy = dFdy(bsp), bb1 = cross(bdy, normal), bb2 = cross(normal, bdx);
+        float bdet = dot(bdx, bb1); vec3 bgr = sign(bdet) * (dFdx(bhgt) * bb1 + dFdy(bhgt) * bb2);
+        if (abs(bdet) > 1e-12) normal = normalize(mix(normal, normalize(abs(bdet) * normal - bgr), bv));
+        roughnessFactor = clamp(roughnessFactor - 0.12 * str * bv, 0.4, 1.0); }
+      #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
+      { float bUp = inverseTransformDirection(normal, viewMatrix).y;
+        totalEmissiveRadiance += diffuseColor.rgb * exp(-pow((bUp - 0.35) / 0.2, 2.0)) * 0.18; }
+      #include <lights_fragment_begin>`);
+  };
+  addRim(m, .2);
+  const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_beard1';
+  m.userData.noRimSwap = true; m.userData.beard = true;
+  _beardCache.set(color, m); return m;
+}
 function hairMat(color) {
   if (_hairCache.has(color)) return _hairCache.get(color);
   const m = new THREE.MeshStandardMaterial({ color, roughness: .62, metalness: 0 });
@@ -2331,14 +2366,14 @@ export function buildPerson(look) {
     for (const dz of [-.0045, .0045]) { const pn = new THREE.Mesh(new THREE.CylinderGeometry(.0018, .0018, .07, 5), pinM); pn.rotation.z = 1.25; pn.position.set(.075, .03, dz); pn.castShadow = false; cg.add(pn); } }
   if (L.beard) {
     // a full beard following the jaw and chin, a moustache and sideburns, all with hair strands
-    const bm = M(L.hair, { rough: .8, side: THREE.DoubleSide });
+    const bm = beardMat(L.hair);
     const shape = (g) => { const pp = g.attributes.position; for (let i = 0; i < pp.count; i++) { let x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i); if (y < -.45) { const k = (-.45 - y); y -= k * .45; z += k * .25 * Math.max(0, z); } pp.setXYZ(i, x, y, z); } g.computeVertexNormals(); return g; };
     const parts = [shape(new THREE.SphereGeometry(1, 14, 8, Math.PI / 2 - .42, .84, 1.95, .75))];
     for (const [ps, pl] of [[Math.PI / 2 + .3, 1.25], [Math.PI / 2 - 1.55, 1.25]]) parts.push(shape(new THREE.SphereGeometry(1, 12, 8, ps, pl, 1.5, 1.15)));
     for (const g of parts) { const bd = new THREE.Mesh(g, bm); bd.scale.set(.218, .245, .222); bd.position.set(0, .1, .002); bd.castShadow = true; head.add(bd); }
     for (const sx of [-1, 1]) {
       const mo = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(sx * .006, .043, .205), V3w(sx * .04, .045, .2), V3w(sx * .068, .006, .178)), 8, .013, 6), bm); head.add(mo);
-      const sb = blob(L.hair, .03, .07, .035, sx * .188, .12, .03, head, { rough: .8, noShadow: true }); sb.rotation.z = sx * .1;
+      const sb = blob(L.hair, .03, .07, .035, sx * .188, .12, .03, head, { rough: .8, noShadow: true }); sb.rotation.z = sx * .1; sb.material = bm;
     }
   }
   if (L.age) {
