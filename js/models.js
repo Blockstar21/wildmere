@@ -710,7 +710,14 @@ B.frog = (c, R) => {
     const rim = new THREE.Mesh(new THREE.TorusGeometry(.058, .01, 6, 20), M(new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .2).getStyle())); ear.add(rim);
     blob('#10201a', .018, .012, .01, s * .07, .07, .3, head, { noShadow: true, lo: true }); // nostril
   }
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(.18, .015, 8, 30, Math.PI), M('#1e4a40')); smile.rotation.z = Math.PI; smile.position.set(0, -.02, .3); head.add(smile);
+  // a frog's wide mouth: the upper jaw's rounded lip overhangs the lower one in a long seam that follows the
+  // curve of the head from under one eye to the other, turning up slightly at the corners, with a dark shadowed
+  // groove beneath the overhang and a paler lower lip
+  { const hp = (a, y, out) => { const f = Math.sqrt(Math.max(0, 1 - (y / .24) ** 2)); return V3w((.38 * f + out) * Math.sin(a), y, (.32 * f + out) * Math.cos(a)); };
+    const seam = (y0, lift, out) => new THREE.CatmullRomCurve3(Array.from({ length: 15 }, (_, k) => { const a = -1.3 + 2.6 * k / 14, e = Math.abs(a) / 1.3; return hp(a, y0 + lift * e * e * e, out); }));
+    const lipU = new THREE.Mesh(new THREE.TubeGeometry(seam(-.045, .03, .002), 40, .013, 6), M(new THREE.Color(c.a).multiplyScalar(.9).getStyle(), { rough: .4 })); lipU.castShadow = false; lipU.userData.frogLip = true; head.add(lipU);
+    const groove = new THREE.Mesh(new THREE.TubeGeometry(seam(-.06, .03, -.002), 40, .007, 5), M('#14302a', { rough: .7 })); groove.castShadow = false; head.add(groove);
+    const lipL = new THREE.Mesh(new THREE.TubeGeometry(seam(-.074, .028, -.001), 40, .009, 5), M(new THREE.Color(c.b).lerp(new THREE.Color('#ffffff'), .15).getStyle(), { rough: .45 })); lipL.castShadow = false; head.add(lipL); }
   // two soft ridges running down the back, and a few small warts
   const ridgeCol = new THREE.Color(c.a).lerp(new THREE.Color(c.c), .5).getStyle();
   for (const s of [-1, 1]) { const rg = cap(ridgeCol, .025, .42, s * .2, .78, -.06, body); rg.rotation.set(Math.PI / 2 - .5, 0, s * .1); rg.castShadow = false; }
