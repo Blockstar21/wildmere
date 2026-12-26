@@ -171,6 +171,21 @@ function roundEar(head, col, sx, x, y, z, w, h, d, yaw = .5) {
 }
 // ---------- creature builders -------------------------------------------------
 const B = {};
+// fox ears: tall pointed ears that cup forward into a deep hollow, a paler lining inside, a darker back that
+// shades toward the tip, the glowing ember tip kept, and soft pale tufts of fur fanning up out of the hollow
+let _foxTuftG = null;
+function foxEar(e, c) {
+  const g = boarEarGeo(1.05, 1), sc = [1.5, 1.15, 1.3];
+  if (!g.attributes.color) { const p = g.attributes.position, cl = []; for (let i = 0; i < p.count; i++) { const u = p.getY(i) / .29; cl.push(1 - .45 * u * u, 1 - .45 * u * u, 1 - .45 * u * u); } g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); }
+  const shell = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: c.a, vertexColors: true, roughness: .88, side: THREE.DoubleSide })); shell.scale.set(...sc); shell.castShadow = true; shell.userData.foxEar = true; e.add(shell);
+  const lin = new THREE.Mesh(boarEarGeo(.8, .84, .02, .004), M(new THREE.Color(c.b).lerp(new THREE.Color('#e0b0a8'), .25).getStyle(), { rough: .72 })); lin.scale.set(...sc); lin.castShadow = false; lin.userData.earLining = true; e.add(lin);
+  cone(c.c, .03, .075, 0, .305, .055, e, { emissive: c.c, ei: .8 });
+  if (!_foxTuftG) { const parts = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler();
+    for (let k = 0; k < 11; k++) { const f = k / 10 - .5, cg = new THREE.ConeGeometry(.007 - Math.abs(f) * .004, .1 + (1 - Math.abs(f) * 2) * .04, 4, 1); cg.translate(0, .05, 0);
+      eu.set(.55 + (k % 3) * .12, 0, -f * 1.1); q.setFromEuler(eu); m4.compose(new THREE.Vector3(f * .085, .03 + (k % 3) * .022, -.035 + Math.abs(f) * .02), q, new THREE.Vector3(1, 1, 1)); cg.applyMatrix4(m4); cg.deleteAttribute('uv'); parts.push(cg); }
+    _foxTuftG = mergeGeometries(parts); }
+  const tufts = new THREE.Mesh(_foxTuftG, M(new THREE.Color(c.b).lerp(new THREE.Color('#ffffff'), .55).getStyle(), { rough: .95 })); tufts.castShadow = false; tufts.userData.earTufts = true; e.add(tufts);
+}
 B.fox = (c, R) => {
   const body = R.body;
   blob(c.a, .42, .36, .58, 0, .62, 0, body);
@@ -184,8 +199,7 @@ B.fox = (c, R) => {
   R.ears = [];
   for (const s of [-1, 1]) {
     const e = new THREE.Group(); e.position.set(s * .2, .28, -.02); e.rotation.z = -s * .35; head.add(e);
-    cone(c.a, .13, .34, 0, .14, 0, e); cone(c.b, .08, .22, 0, .12, .05, e);
-    cone(c.c, .045, .1, 0, .3, 0, e, { emissive: c.c, ei: .8 });
+    foxEar(e, c);
     R.ears.push(e);
   }
   R.legs = legs4(body, c.a, '#5a3523', .2, .32, .42, .07, .26); pawPads(R.legs, '#5a3523', .07, .26);
