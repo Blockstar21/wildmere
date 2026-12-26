@@ -1981,8 +1981,9 @@ function hairMat(color) {
   if (_hairCache.has(color)) return _hairCache.get(color);
   const m = new THREE.MeshStandardMaterial({ color, roughness: .62, metalness: 0 });
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'varying vec3 vHP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHP = position;');
+    sh.vertexShader = 'varying vec3 vHP;\nvarying vec3 vSWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vHP = position; vSWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = `varying vec3 vHP;
+      varying vec3 vSWP;
       float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float hn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
       ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
@@ -1995,6 +1996,10 @@ function hairMat(color) {
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.28, 1.16, 1.0) + vec3(.035, .028, .015), hStreak * .55);
       float sheen = exp(-pow((hUp - .5) / .16, 2.0)) * (.55 + strand * .6);
       float sheen2 = exp(-pow((hUp - .22) / .11, 2.0)) * (.4 + strand * .5);
+      { float sd = length(vSWP.xz - vec2(100.0, -150.0)); float sz = 1.0 - smoothstep(42.0, 66.0, sd);
+        if (sz > 0.001) { float sn = hn(vSWP.xz * 9.0 + vSWP.y * 3.0) * .6 + hn(vSWP.xz * 30.0) * .4;
+          float cov = smoothstep(.3, .85, hUp) * smoothstep(.62 - .4 * sz, .75 - .3 * sz, sn) * sz;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .96, 1.0), cov * .8); sheen *= 1.0 - cov; sheen2 *= 1.0 - cov; roughnessFactor = mix(roughnessFactor, .9, cov); } }
       #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
       totalEmissiveRadiance += diffuseColor.rgb * sheen * .32 + vec3(1.0, .96, .9) * sheen * .05;
       totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * sheen2 * .55;
@@ -2007,7 +2012,7 @@ function hairMat(color) {
       #endif
       #include <lights_fragment_begin>`);
   };
-  m.customProgramCacheKey = () => 'hair2'; m.userData.hair = true; m.userData.rim = true;
+  m.customProgramCacheKey = () => 'hair3'; m.userData.hair = true; m.userData.rim = true;
   _hairCache.set(color, m); return m;
 }
 // iris: radial streaks, a darker limbal ring at the edge and a lighter collarette near the pupil
@@ -2404,9 +2409,10 @@ function clothMat(src, kind) {
   const key = src.uuid + '_' + kind; if (_clothCache.has(key)) return _clothCache.get(key);
   const m = src.clone();
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = 'varying vec3 vCP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vCP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));`);
+    sh.vertexShader = 'varying vec3 vCP;\nvarying vec3 vSWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vCP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vSWP = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     sh.fragmentShader = `varying vec3 vCP;
+      varying vec3 vSWP;
       float ch(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float cn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(ch(i), ch(i + vec3(1,0,0)), f.x), mix(ch(i + vec3(0,1,0)), ch(i + vec3(1,1,0)), f.x), f.y),
@@ -2435,6 +2441,15 @@ function clothMat(src, kind) {
         float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(lum), diffuseColor.rgb, 0.55) * 1.22 + 0.02, wear * 0.4);
         roughnessFactor = min(1.0, roughnessFactor + wear * 0.15); }
+      // snow: out in the snowfield, flakes settle on whatever faces up (shoulders, the top of a hat or bag, the
+      // crown of the head) in a patchy white dusting that thickens the further in you go and sparkles a little
+      { float sd = length(vSWP.xz - vec2(100.0, -150.0)); float sz = 1.0 - smoothstep(42.0, 66.0, sd);
+        if (sz > 0.001) { float sup = inverseTransformDirection(normal, viewMatrix).y;
+          float sn = cn(vSWP * 9.0) * 0.6 + cn(vSWP * 31.0) * 0.4;
+          float cov = smoothstep(0.3, 0.85, sup) * smoothstep(0.62 - 0.4 * sz, 0.75 - 0.3 * sz, sn) * sz;
+          float spk = step(0.93, cn(vSWP * 160.0)) * cov * (1.0 - smoothstep(0.004, 0.02, length(fwidth(vSWP))));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 1.0), cov * 0.85) + spk * 0.25;
+          roughnessFactor = mix(roughnessFactor, 0.9, cov); } }
       // folds: soft drape folds hanging down the cloth, and here and there a cluster of finer wavy creases
       // where it bunches; both bend the lighting (a bump worked out on screen) and shade the valleys
       { vec3 q = vCP;
@@ -2454,7 +2469,7 @@ function clothMat(src, kind) {
       #include <lights_fragment_begin>`);
   };
   addRim(m, .22);
-  m.customProgramCacheKey = () => 'cloth3_' + kind; m.userData.cloth = true;
+  m.customProgramCacheKey = () => 'cloth4_' + kind; m.userData.cloth = true;
   _clothCache.set(key, m); return m;
 }
 const WATCH = { player: '#3a2a20', hazel: '#2a3a4a', trader: '#6a4a2a', rival: '#222228' };
