@@ -2351,6 +2351,18 @@ function clothMat(src, kind) {
         float mot = cn(vCP * 18.0) * 0.6 + cn(vCP * 55.0) * 0.4;
         diffuseColor.rgb *= mix(1.0, ${kind === 1 ? '0.8 + 0.32 * w' : '0.86 + 0.2 * w'}, vis) * (0.93 + 0.12 * mot);
         ${kind === 1 ? 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.08, 1.14), vis * w * 0.25);' : ''} }
+      // wear: worn cloth fades and pills where it rounds over tight edges and corners (cuffs, collars, hems,
+      // seams, the bend of a shoulder), going a little paler, greyer and fuzzier there, broken up so it looks rubbed
+      // rather than painted; measured from how fast the surface curves on screen, so it needs no extra maps
+      { vec3 wp = -vViewPosition, ex = dFdx(wp), ey = dFdy(wp);
+        float den = dot(ex, ex) + dot(ey, ey);
+        float kv = den > 1e-14 ? (dot(dFdx(normal), ex) + dot(dFdy(normal), ey)) / den : 0.0;
+        float wvis = 1.0 - smoothstep(0.004, 0.02, sqrt(den));
+        float rub = cn(vCP * 40.0) * 0.65 + cn(vCP * 140.0) * 0.35;
+        float wear = smoothstep(16.0, 55.0, kv) * smoothstep(0.3, 0.7, rub) * wvis;
+        float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(lum), diffuseColor.rgb, 0.55) * 1.22 + 0.02, wear * 0.4);
+        roughnessFactor = min(1.0, roughnessFactor + wear * 0.15); }
       // folds: soft drape folds hanging down the cloth, and here and there a cluster of finer wavy creases
       // where it bunches; both bend the lighting (a bump worked out on screen) and shade the valleys
       { vec3 q = vCP;
@@ -2370,7 +2382,7 @@ function clothMat(src, kind) {
       #include <lights_fragment_begin>`);
   };
   addRim(m, .22);
-  m.customProgramCacheKey = () => 'cloth2_' + kind; m.userData.cloth = true;
+  m.customProgramCacheKey = () => 'cloth3_' + kind; m.userData.cloth = true;
   _clothCache.set(key, m); return m;
 }
 const WATCH = { player: '#3a2a20', hazel: '#2a3a4a', trader: '#6a4a2a', rival: '#222228' };
