@@ -1036,6 +1036,21 @@ function boarEar(e, c) {
     br(p.getX(vi) * 1.02, p.getY(vi), p.getZ(vi), (sideJ ? -1 : 1) * (.95 - i * .05), 0, .006, .05); }
   br(0, .29, p.getZ(12 * 11 + 5), 0, .5, .007, .06);
 }
+// Granitusk's tusks: one smooth curved shaft each instead of a string of balls, thick and rounded at the root,
+// sweeping out and up to a sharp point; old yellowed ivory at the base turning cleaner and whiter toward the
+// tip, with raised growth rings near the root and fine lengthwise grain, and a glossy, worn-smooth tip
+function tuskGeo(pts, r0, seed) {
+  const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), NS = 22, NR = 12, fr = cv.computeFrenetFrames(NS, false);
+  const pos = [], col = [], idx = [], base = new THREE.Color('#c9b48a'), mid = new THREE.Color('#ece1c4'), tip = new THREE.Color('#fffaf0'), tc = new THREE.Color();
+  for (let i = 0; i <= NS; i++) { const u = i / NS, c0 = cv.getPointAt(u), ring = u < .4 ? Math.pow(.5 + .5 * Math.cos(u * 70 + seed), 6) * (1 - u / .4) : 0;
+    const r = r0 * Math.pow(1 - u, .75) * (1 + .06 * ring) + .0015;
+    for (let j = 0; j <= NR; j++) { const a = j / NR * Math.PI * 2, grain = .5 + .5 * Math.sin(a * 9 + u * 3 + seed), q = c0.clone().addScaledVector(fr.normals[i], Math.cos(a) * r).addScaledVector(fr.binormals[i], Math.sin(a) * r);
+      pos.push(q.x, q.y, q.z); if (u < .5) tc.copy(base).lerp(mid, u / .5); else tc.copy(mid).lerp(tip, (u - .5) / .5); tc.multiplyScalar((1 - .12 * ring) * (.96 + .05 * grain)); col.push(tc.r, tc.g, tc.b); } }
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NR; j++) { const a = i * (NR + 1) + j, b = a + NR + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  // a rounded cap closing the root end inside the head
+  const ci = pos.length / 3, c0 = cv.getPointAt(0); pos.push(c0.x, c0.y, c0.z); col.push(base.r, base.g, base.b); for (let j = 0; j < NR; j++) idx.push(ci, j + 1, j);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 B.boar = (c, R) => {
   const body = R.body;
   blob(c.a, .52, .48, .72, 0, .75, 0, body, { rough: .85 });
@@ -1070,8 +1085,8 @@ B.boar = (c, R) => {
   R.eyes = [eye(head, -.17, .1, .26, .07, '#7a2a1a', -.4), eye(head, .17, .1, .26, .07, '#7a2a1a', .4)];
   // curved ivory tusks, thick at the root with growth rings, sharp at the tip
   for (const s of [-1, 1]) {
-    chain('#efe4c8', [[s * .17, -.13, .3], [s * .28, -.03, .45], [s * .29, .14, .52], [s * .24, .25, .5]], .07, .012, head, { rough: .3, lo: true, grad: [.75, '#fff8e6', { rough: .25, lo: true }] }, 12);
-    for (let k = 0; k < 3; k++) { const rg = new THREE.Mesh(new THREE.TorusGeometry(.068 - k * .008, .006, 4, 16), M('#c9b894', { rough: .5 })); rg.position.set(s * (.19 + k * .03), -.1 + k * .03, .34 + k * .04); rg.rotation.set(.9, s * .5, 0); head.add(rg); }
+    const tk = new THREE.Mesh(tuskGeo([[s * .17, -.13, .3], [s * .28, -.03, .45], [s * .29, .14, .52], [s * .24, .25, .5]], .07, s), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .32 }));
+    tk.castShadow = true; tk.userData.tusk = true; head.add(tk);
   }
   R.ears = [];
   for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * .26, .26, -.05); e.rotation.z = -s * .6; head.add(e); boarEar(e, c); R.ears.push(e); }
@@ -1079,7 +1094,7 @@ B.boar = (c, R) => {
   // split hooves: a dark cleft down the front of each foot
   for (const l of R.legs) { const cl = blob('#1c1612', .012, .07, .05, 0, -.42, .19, l, { noShadow: true, lo: true }); cl.rotation.x = .25; }
   const tail = new THREE.Group(); tail.position.set(0, .9, -.72); body.add(tail); R.tail = tail;
-  chain(c.a, [[0, 0, 0], [0, .1, -.1], [.05, .02, -.2]], .04, .025, tail, {}, 6);
+  { const tl = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0, 0], [0, .1, -.1], [.05, .02, -.2]].map(p => new THREE.Vector3(...p))), 12, .032, 8), M(c.a, { rough: .85 })); tl.castShadow = true; tl.userData.smoothTail = true; tail.add(tl); }
   const tuftC = new THREE.Color(c.c).multiplyScalar(.55).getStyle();
   for (let k = 0; k < 5; k++) { const tf = cone(tuftC, .02, .09, .05 + Math.sin(k * 1.3) * .02, .02, -.22, tail, { rough: .95 }); tf.rotation.set(-1.6 + k * .15, 0, (k - 2) * .35); tf.castShadow = false; }
   R.height = 1.6;
