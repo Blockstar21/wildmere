@@ -13,7 +13,7 @@ import { WorldMap } from './map.js';
 import { patchFog, setupFX } from './fx.js';
 patchFog();
 
-export const UPDATE = 194;
+export const UPDATE = 195;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);

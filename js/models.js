@@ -3014,6 +3014,15 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.hips.rotation.z = -shift * .025 * idle;
   P.hips.rotation.x = .14 * run;
   P.hips.rotation.y = sw * (.08 + .06 * run) * a;
+  // turning on the spot: standing still and turning, people step round with small alternating steps (each foot
+  // lifting a little in turn), the hips lag a touch behind the turn and the head leads into it
+  { const ry = P.root.rotation.y; let dy = ry - (P._ry ?? ry); dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P._ry = ry;
+    const rate = dt > 1e-4 ? dy / dt : 0, want = a < .15 ? Math.min(1, Math.max(0, (Math.abs(rate) - .7) / 2.3)) : 0;
+    P.turnK = (P.turnK || 0) + (want - (P.turnK || 0)) * Math.min(1, dt * (want > (P.turnK || 0) ? 14 : 6));
+    if (Math.abs(rate) > .7) P.turnSg = Math.sign(rate);
+    if (P.turnK > .01) { P.turnPh = (P.turnPh || 0) + dt * 10.5; const sp = Math.sin(P.turnPh), k = P.turnK, sg = P.turnSg || 1;
+      for (let i = 0; i < 2; i++) { const lift = Math.max(0, i ? -sp : sp); P.legs[i].userData.knee.rotation.x += lift * .6 * k; P.legs[i].rotation.x -= lift * .3 * k; }
+      P.hips.rotation.y -= sg * .14 * k; P.hips.position.y -= Math.abs(sp) * .006 * k; P.turnLead = sg * .2 * k; } else { P.turnPh = 0; P.turnLead = 0; } }
   // children skip instead of walking: a bouncy step-hop with the knees lifting high and the arms swinging wide,
   // and standing about they bounce up onto their toes now and then
   if (P.kid) { const sk = a * (1 - run * .5);
@@ -3072,6 +3081,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.tilt = (P.tilt || 0) + (((extra.lookAt != null ? 0 : P.tiltTo) || 0) * idle - (P.tilt || 0)) * Math.min(1, dt * 3);
   P.head.rotation.y = -sw * .06 * a * (1 - run) - P.hips.rotation.y * run + (extra.look || 0) + P.lookY;
   P.head.rotation.z = P.tilt - (P.bank || 0) * .5;
+  P.head.rotation.y += P.turnLead || 0;
   P.head.rotation.x = extra.lookAt != null ? -.05 : Math.sin(t * .6 + ph) * .03 * idle;
   // a small greeting nod
   // wiping the brow: having stopped after a hard run in the warm daytime, the back of the hand sweeps across the
