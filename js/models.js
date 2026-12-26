@@ -848,8 +848,27 @@ B.moth = (c, R) => {
     blob('#ffffff', .03, .02, .03, ex + s * .02, ey + .004, ez + .02, w, { emissive: '#ffffff', ei: .6, noShadow: true, lo: true });
     R.wings.push(w);
   }
+  mothLegs(R, c);
   R.height = 1.6;
 };
+// Glimfly's legs: six slender jointed legs under the thorax, the front pair reaching forward, the middle pair
+// out to the sides and the hind pair back, each with a fuzzy upper leg, a thin shin bent at the knee and a
+// tiny clawed foot; in the air they hang and sway a little behind each wingbeat
+function mothLegs(R, c) {
+  const legC = new THREE.Color(c.c).lerp(new THREE.Color('#2a2238'), .45).getStyle(), fuzzC = new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .25).getStyle();
+  R.mothLegs = [];
+  for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const g = new THREE.Group(); g.position.set(sx * .06, .93, .3 - i * .12); R.body.add(g);
+    const dz = [.1, 0, -.12][i], knee = V3w(sx * .17, .03, dz), foot = V3w(sx * .23, -.24, dz * 1.6);
+    const femur = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(0, 0, 0), V3w(sx * .09, .04, dz * .5), knee), 6, .016, 6);
+    const tibia = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(knee, knee.clone().lerp(foot, .5).add(V3w(sx * .03, 0, 0)), foot), 6, .009, 5);
+    const kj = new THREE.SphereGeometry(.014, 8, 6); kj.translate(knee.x, knee.y, knee.z);
+    const tar = new THREE.ConeGeometry(.007, .06, 5); tar.rotateX(Math.PI); tar.rotateZ(sx * .5); tar.translate(foot.x + sx * .012, foot.y - .022, foot.z);
+    const lm = new THREE.Mesh(mergeGeometries([tibia, kj, tar].map(q => q.index ? q.toNonIndexed() : q)), M(legC, { rough: .55 })); lm.castShadow = false; g.add(lm);
+    const fm = new THREE.Mesh(femur, M(fuzzC, { rough: .95 })); fm.castShadow = false; g.add(fm);
+    g.userData.mothLeg = true; g.userData.i = i; g.userData.sx = sx; R.mothLegs.push(g);
+  }
+}
 // Frostling's ice: no longer plain glassy prisms. Each crystal is clear toward the tip and frosted milky white
 // at its foot, with fine fracture planes running through it that catch the light, cold blue depth where it is
 // thickest, and tiny glints that flash from the facets as the view changes
@@ -1739,6 +1758,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
     if (R.head) R.head.rotation.y += Math.max(-.35, Math.min(.35, tv * .14));
     if (R.tail) { const h = Math.min(dt, .05), want = -tv * .22; R.tailSwV = (R.tailSwV || 0) + ((want - (R.tailSw || 0)) * 40 - (R.tailSwV || 0) * 4) * h; R.tailSw = (R.tailSw || 0) + R.tailSwV * h;
       R.tail.rotation.y += Math.max(-.7, Math.min(.7, R.tailSw)); } }
+  if (R.mothLegs) R.mothLegs.forEach(g => { const ph = t * 6.5 + g.userData.i * .9 + (g.userData.sx > 0 ? .4 : 0); g.rotation.x = Math.sin(ph) * .12 - .05 * g.userData.i; g.rotation.z = g.userData.sx * Math.sin(ph * .5) * .06; });
   // upper lids: however the eye was narrowed this frame (blink, nap, sneeze, squint), bring the lid down over
   // it by that much and keep only a little of the squash
   for (const e of R.eyes) { const ul = e.userData.ulid; if (!ul) continue; const sy = e.scale.y;
