@@ -808,6 +808,16 @@ B.frog = (c, R) => {
   }
   R.wet = c.a; R.hop = true; R.height = 1.15;
 };
+// a smoky wisp: a smooth tube along a curve that tapers from base to tip, with a soft rounded base and its
+// opacity fading toward the tip (vertex alpha); a little uneven along its length like drifting smoke
+function wispGeo(pts, r0, r1) {
+  const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), NS = 20, NR = 10, fr = cv.computeFrenetFrames(NS, false), pos = [], col = [], idx = [];
+  for (let i = 0; i <= NS; i++) { const u = i / NS, c0 = cv.getPointAt(u), r = (r0 + (r1 - r0) * Math.pow(u, .7)) * (1 + .08 * Math.sin(u * 17)) * (i === 0 ? .55 : i === 1 ? .9 : 1), al = 1 - Math.pow(u, 2.2) * .85;
+    for (let j = 0; j <= NR; j++) { const a = j / NR * Math.PI * 2, q = c0.clone().addScaledVector(fr.normals[i], Math.cos(a) * r).addScaledVector(fr.binormals[i], Math.sin(a) * r); pos.push(q.x, q.y, q.z); col.push(1, 1, 1, al); } }
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NR; j++) { const a = i * (NR + 1) + j, b = a + NR + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const e = cv.getPointAt(1), ei = pos.length / 3; pos.push(e.x, e.y, e.z); col.push(1, 1, 1, .1); for (let j = 0; j < NR; j++) idx.push(NS * (NR + 1) + j, ei, NS * (NR + 1) + j + 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 B.wisp = (c, R) => {
   const body = R.body; R.fly = true;
   const core = blob(c.a, .4, .48, .4, 0, 1.1, 0, body, { emissive: c.a, ei: .45, rough: .3 }); R.core = core; core.userData.shade = true;
@@ -844,11 +854,16 @@ B.wisp = (c, R) => {
     fragmentShader: `uniform vec3 uC; uniform float uT; varying vec3 vN; varying vec3 vVw; void main() { float d = abs(dot(normalize(vN), normalize(vVw))); float g = pow(d, 3.0) * (0.85 + 0.15 * sin(uT * 3.0)); gl_FragColor = vec4(uC * g * 0.55, g * 0.55); }` }));
   halo.scale.set(1.02, 1.18, 1.02); halo.position.set(0, 1.12, 0); halo.renderOrder = 4; halo.castShadow = false; body.add(halo); R.smoke.push(halo);
   // a wispy curl rising off the crown
-  const curl = chain(c.a, [[0, 1.52, -.02], [.03, 1.68, -.1], [-.02, 1.78, -.24], [-.1, 1.76, -.34], [-.13, 1.68, -.36]], .13, .02, body, { emissive: c.a, ei: .55, opacity: .8 }, 9); R.curl = curl;
+  // the curl off the crown and the two arms are smooth tapering wisps of smoke (no longer strings of overlapping
+  // balls): solid near the body and thinning to a fading tip
+  const wispM = (ei, op) => new THREE.MeshStandardMaterial({ color: c.a, emissive: c.a, emissiveIntensity: ei, roughness: .6, vertexColors: true, transparent: true, opacity: op, depthWrite: false });
+  const curl = new THREE.Group(); body.add(curl);
+  { const cm = new THREE.Mesh(wispGeo([[0, 1.5, -.02], [.03, 1.68, -.1], [-.02, 1.78, -.24], [-.1, 1.76, -.34], [-.13, 1.68, -.36]], .13, .012), wispM(.55, .85)); cm.castShadow = false; cm.renderOrder = 3; cm.userData.wisp = true; curl.add(cm); }
+  R.curl = curl;
   // two smoky arms; the right one carries a little caged lantern
   R.arms = [];
   for (const sx of [-1, 1]) { const g = new THREE.Group(); g.position.set(sx * .32, 1.02, .08); body.add(g);
-    chain(c.a, sx < 0 ? [[0, 0, 0], [-.14, -.1, .1], [-.22, -.24, .14], [-.2, -.34, .2]] : [[0, 0, 0], [.12, -.06, .12], [.18, -.14, .2], [.2, -.16, .26]], .1, .025, g, { emissive: c.a, ei: .5, opacity: .85 }, 8);
+    { const am = new THREE.Mesh(wispGeo(sx < 0 ? [[0, 0, 0], [-.14, -.1, .1], [-.22, -.24, .14], [-.2, -.34, .2]] : [[0, 0, 0], [.12, -.06, .12], [.18, -.14, .2], [.2, -.16, .26]], .1, sx < 0 ? .012 : .03), wispM(.5, .9)); am.castShadow = false; am.renderOrder = 3; am.userData.wisp = true; g.add(am); }
     g.userData.sx = sx; R.arms.push(g); }
   const lamp = new THREE.Group(); lamp.position.set(.52, .86, .34); body.add(lamp); R.lamp = lamp; lamp.userData.y0 = .86;
   const iron = new THREE.MeshStandardMaterial({ color: '#2b2633', roughness: .45, metalness: .7 });
