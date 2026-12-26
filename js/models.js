@@ -2031,8 +2031,9 @@ function irisMat(color) {
 // skin: a warm glow where light turns to shadow (light passing through skin), a soft warm rim,
 // gentle colour variation and fine pores that fade when too small to see; optional freckles
 const _skinCache = new Map();
-function skinMat(src, freckles, face = false) {
-  const key = src.uuid + (freckles ? 'f' : '') + (face ? 'F' : ''); if (_skinCache.has(key)) return _skinCache.get(key);
+function skinMat(src, freckles, face = false, age = false) {
+  age = !!(face && age);
+  const key = src.uuid + (freckles ? 'f' : '') + (face ? 'F' : '') + (age ? 'A' : ''); if (_skinCache.has(key)) return _skinCache.get(key);
   const m = src.clone();
   const ear = !!src.userData.ear; const hand = !!src.userData.hand;
   m.onBeforeCompile = (sh) => {
@@ -2076,6 +2077,19 @@ function skinMat(src, freckles, face = false) {
             diffuseColor.rgb *= 1.0 - 0.09 * fold;
             float phil = exp(-pow(ax / 0.006, 2.0)) * smoothstep(-0.055, -0.06, q.y) * (1.0 - smoothstep(-0.078, -0.082, q.y)) * fr2;
             diffuseColor.rgb *= 1.0 - 0.05 * phil;
+            ${age ? `// age: the older faces get fine horizontal lines across the forehead, crow's feet fanning out from the
+            // outer corner of each eye, deeper creases from nose to mouth, soft bags under the eyes and a few faint
+            // age spots on the forehead and temples
+            { float av = 1.0 - smoothstep(0.5, 1.4, length(fwidth(vKP * 260.0)));
+              float fz2 = smoothstep(0.065, 0.095, q.y) * (1.0 - smoothstep(0.16, 0.19, q.y)) * (1.0 - smoothstep(0.06, 0.1, ax));
+              float fl = pow(0.5 + 0.5 * sin(q.y * 270.0 + kn(vKP * 25.0) * 2.0 + ax * 8.0), 10.0) * fz2 * fr2;
+              vec2 cd = vec2(ax - 0.1, q.y - 0.014); float cr = length(cd);
+              float crow = pow(0.5 + 0.5 * sin(atan(cd.y, cd.x) * 13.0 + kn(vKP * 60.0) * 1.5), 8.0) * exp(-cr * cr / 0.00045) * smoothstep(0.004, 0.012, cr) * step(0.0, cd.x) * fr2;
+              float bag = exp(-(pow((ax - 0.07) / 0.028, 2.0) + pow((q.y + 0.006) / 0.008, 2.0))) * fr2;
+              float spot = smoothstep(0.86, 0.9, kn(vKP * 38.0)) * max(fz2, exp(-pow((ax - 0.12) / 0.03, 2.0)) * smoothstep(0.02, 0.06, q.y)) * fr2;
+              diffuseColor.rgb *= 1.0 - (0.11 * fl + 0.12 * crow) * av - 0.07 * fold - 0.05 * bag;
+              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 0.76, 0.66), spot * 0.45);
+              roughnessFactor += 0.06 * (fl + crow) * av; }` : ''}
             // sweat: after a long run on a warm day the forehead, temples, nose and upper lip take on a wet sheen,
             // and tiny beads of sweat stand out on the brow, each a glossy, slightly darker dot that catches the light
             if (uSweat > 0.001) { float fz = smoothstep(0.04, 0.09, q.y) * (1.0 - smoothstep(0.18, 0.22, q.y)) * (1.0 - smoothstep(0.08, 0.13, ax));
@@ -2116,7 +2130,7 @@ function skinMat(src, freckles, face = false) {
       #include <lights_fragment_begin>`);
   };
   addRim(m, .14, '1.0, 0.82, 0.72');
-  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h2' : '') + (face ? 'F2' : ''); m.userData.noRimSwap = true; m.userData.skinSrc = src;
+  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h2' : '') + (age ? 'A' : '') + (face ? 'F2' : ''); m.userData.noRimSwap = true; m.userData.skinSrc = src;
   _skinCache.set(key, m); return m;
 }
 // cap fabric: six panels with sunken seams running from the brim up to the button, a line of stitching
@@ -2847,7 +2861,7 @@ export function buildPerson(look) {
   mergeStatic(root, keep);
   // the face gets its own skin variant (forehead and chin sheen, rosy cheeks, under-eye shade) on the merged head skin
   for (const o of P.head.children) { const m = o.material; if (!o.isMesh || !m || !m.userData.skinSrc || m.userData.ear || m.userData.hand || o.geometry.type !== 'BufferGeometry') continue;
-    const src = m.userData.skinSrc; if (src.userData.ear || src.userData.hand) continue; const base = skinMat(src, !!L.freckles, true);
+    const src = m.userData.skinSrc; if (src.userData.ear || src.userData.hand) continue; const base = skinMat(src, !!L.freckles, true, !!L.age);
     // each person gets their own copy of the face material (same shader program) so sweat can build up on one face only
     const fm = base.clone(); P.sweatU = { value: 0 }; fm.onBeforeCompile = (sh, r) => { base.onBeforeCompile(sh, r); sh.uniforms.uSweat = P.sweatU; };
     fm.customProgramCacheKey = base.customProgramCacheKey; fm.userData = { noRimSwap: true, skinSrc: src, rim: true, sweat: true }; o.material = fm; }
