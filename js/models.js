@@ -2982,8 +2982,20 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       else if (P.act === 'cross') { L0.rotation.x -= .45 * k; L0.rotation.z += .32 * k; e0.rotation.x -= 1.75 * k; R1.rotation.x -= .55 * k; R1.rotation.z -= .32 * k; e1.rotation.x -= 1.75 * k; }
     } }
   if (P.mouth) {
-    const talk = extra.talk ? Math.max(0, Math.sin(t * 13) * .6 + Math.sin(t * 7.3) * .5) : 0;
-    P.mouth.scale.set(1 - talk * .15, 1 + talk * 1.4, 1); P.mouthIn.visible = talk > .2; P.mouthIn.scale.set(.03, .012 + talk * .02, .01);
+    // speech: instead of a steady flapping, talking runs in syllables grouped into words and phrases with short
+    // gaps and longer pauses between phrases, each syllable shaping the mouth: open "ah", wide "ee", rounded
+    // "oh" and "oo", and lips pressed shut for m, b and p; the jaw, lower lip and chin follow the open sounds
+    if (extra.talk) { const S = P.speech || (P.speech = { t: 0, syl: 0, word: 0, v: 5, mx: 1, my: 1, op: 0 });
+      S.t -= dt;
+      if (S.t <= 0) {
+        if (S.syl > 0) { S.syl--; const r = Math.random(); S.v = r < .28 ? 0 : r < .48 ? 1 : r < .62 ? 2 : r < .74 ? 3 : r < .9 ? 4 : 0; S.t = .09 + Math.random() * .08; S.stress = Math.random() < .25; }
+        else if (S.word > 0) { S.word--; S.syl = 1 + Math.floor(Math.random() * 3); S.v = 5; S.t = .06 + Math.random() * .07; }
+        else { S.word = 2 + Math.floor(Math.random() * 5); S.syl = 0; S.v = 5; S.t = .28 + Math.random() * .4; } }
+      const VIS = [[.95, 2.1, 1], [1.28, 1.0, .35], [.72, 1.7, .75], [.58, 1.15, .3], [1.0, .35, 0], [1, 1, 0]][S.v];
+      const k = Math.min(1, dt * 24); S.mx += (VIS[0] - S.mx) * k; S.my += (VIS[1] - S.my) * k; S.op += (VIS[2] * (S.stress ? 1.15 : 1) - S.op) * k;
+      P.mouth.scale.set(S.mx, S.my, 1); P.mouthIn.visible = S.op > .12; P.mouthIn.scale.set(.03 * Math.min(1.25, S.mx), .012 + S.op * .02, .01);
+      if (S.stress && S.v === 0) P.head.rotation.x += .03 * S.op;
+    } else { if (P.speech) { P.speech.op = 0; P.speech.syl = 0; P.speech.word = 0; } P.mouth.scale.set(1, 1, 1); P.mouthIn.visible = false; P.mouthIn.scale.set(.03, .012, .01); }
     if (P.act === 'yawn' && P.yawnK > .05 && !extra.talk) { const yk = P.yawnK; P.mouth.scale.set(1 - yk * .3, 1 + yk * 3.2, 1); P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + yk * .03, .01); }
     // talking hands: people move between a few gestures as they speak: explaining with one hand, both hands open,
     // a hand to the chest, offering a hand forward, and a quick shrug with raised brows and a head tilt
