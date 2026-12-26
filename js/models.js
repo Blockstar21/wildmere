@@ -158,6 +158,17 @@ function leatherNose(head, col, x, y, z, w) {
   return g;
 }
 
+// small rounded ears for the otters and Frostling: a furred outer ear turned a little outward, a soft hollow
+// sunk into its front in a darker, pinker skin tone, and a raised fur lip curling round the hollow's rim
+function roundEar(head, col, sx, x, y, z, w, h, d, yaw = .5) {
+  const g = new THREE.Group(); g.position.set(sx * x, y, z); g.rotation.y = sx * yaw; head.add(g);
+  blob(col, w, h, d, 0, 0, 0, g);
+  const cc = new THREE.Color(col), inner = cc.clone().multiplyScalar(.5).lerp(new THREE.Color('#b0706e'), .35).getStyle();
+  const hol = blob(inner, w * .6, h * .58, d * .3, 0, -h * .06, d * .8, g, { noShadow: true, lo: true, rough: .75 }); hol.userData.earHollow = true;
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(1, .16, 5, 20, Math.PI * 1.35), M(cc.clone().lerp(new THREE.Color('#ffffff'), .12).getStyle(), { rough: .9 }));
+  lip.scale.set(w * .66, h * .64, d * .35); lip.rotation.z = -Math.PI * .175; lip.position.set(0, -h * .04, d * .82); lip.castShadow = false; lip.userData.earLip = true; g.add(lip);
+  return g;
+}
 // ---------- creature builders -------------------------------------------------
 const B = {};
 B.fox = (c, R) => {
@@ -228,7 +239,7 @@ B.otter = (c, R) => {
     w.position.set(s * .16, -.1 + i * .04, .33); w.rotation.z = Math.PI / 2 + s * (i ? .12 : -.08); head.add(w);
   }
   R.eyes = [eye(head, -.15, .07, .27, .08, '#123a5c', -.3), eye(head, .15, .07, .27, .08, '#123a5c', .3)];
-  R.ears = [blob(c.c, .08, .07, .05, -.29, .18, 0, head), blob(c.c, .08, .07, .05, .29, .18, 0, head)];
+  R.ears = [-1, 1].map(sx => roundEar(head, c.c, sx, .29, .18, 0, .08, .07, .05, 1.25));
   for (const s of [-1, 1]) blob('#0c1218', .014, .01, .008, s * .03, -.02, .455, head, { tiny: true, noShadow: true }); // nostrils
   R.arms = [];
   for (const s of [-1, 1]) { const a = new THREE.Group(); a.position.set(s * .36, .72, .2); body.add(a); blob(c.a, .1, .2, .1, 0, -.12, .05, a);
@@ -882,7 +893,7 @@ B.ferret = (c, R) => {
   blob(c.a, .12, .1, .16, 0, -.05, .22, head);
   leatherNose(head, '#3a5068', 0, -.02, .38, .05);
   R.eyes = [eye(head, -.12, .06, .19, .07, '#1e3d66', -.4), eye(head, .12, .06, .19, .07, '#1e3d66', .4)];
-  R.ears = [blob(c.c, .08, .08, .04, -.18, .2, -.02, head), blob(c.c, .08, .08, .04, .18, .2, -.02, head)];
+  R.ears = [-1, 1].map(sx => roundEar(head, c.c, sx, .18, .2, -.02, .08, .08, .04));
   // clear ice crystals: a crown on the head, a few along the spine and a cluster at the tail tip
   const iceM = iceMat(false), iceBaseM = iceMat(true);
   if (!_rimeG) { const parts = []; for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2, cg = new THREE.ConeGeometry(.28, 1.3, 4, 1);
