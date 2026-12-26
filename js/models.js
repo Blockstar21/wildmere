@@ -694,6 +694,17 @@ B.turtle = (c, R) => {
   turtleTailLegs(R, tail, c);
   R.scaly = c.b; R.height = 1.15;
 };
+// a jelly tentacle: one smooth tube along a curve, tapering to a fine tip; keeps its rest shape and how far along
+// the strand each vertex lies so the animation can ripple it (more toward the tip)
+function tendrilGeo(pts, r0, r1) {
+  const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), NS = 16, NR = 6, fr = cv.computeFrenetFrames(NS, false), pos = [], vv = [], idx = [];
+  for (let i = 0; i <= NS; i++) { const u = i / NS, c0 = cv.getPointAt(u), r = r0 + (r1 - r0) * Math.pow(u, .8);
+    for (let j = 0; j <= NR; j++) { const a = j / NR * Math.PI * 2, q = c0.clone().addScaledVector(fr.normals[i], Math.cos(a) * r).addScaledVector(fr.binormals[i], Math.sin(a) * r); pos.push(q.x, q.y, q.z); vv.push(u); } }
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NR; j++) { const a = i * (NR + 1) + j, b = a + NR + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const e = cv.getPointAt(1), ei = pos.length / 3; pos.push(e.x, e.y, e.z); vv.push(1); for (let j = 0; j < NR; j++) idx.push(NS * (NR + 1) + j, ei, NS * (NR + 1) + j + 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  g.userData.base = Float32Array.from(pos); g.userData.v = vv; return g;
+}
 B.jelly = (c, R) => {
   const body = R.body; R.fly = true;
   // a real bell: domed, flaring to a scalloped rim, see-through with a glowing edge
@@ -718,8 +729,11 @@ B.jelly = (c, R) => {
   R.tendrils = [];
   for (let i = 0; i < 8; i++) {
     const a = i / 8 * Math.PI * 2 + .2, r = .5, len = .55 + (i % 3) * .1;
-    const t = chain(i % 2 ? c.c : c.a, [[Math.sin(a) * r, .86, Math.cos(a) * r], [Math.sin(a) * r * 1.05, .86 - len * .45, Math.cos(a) * r * 1.05], [Math.sin(a) * r * .9, .86 - len, Math.cos(a) * r * .9]], .022, .007, body, { emissive: i % 2 ? c.c : c.a, ei: .7, tiny: true }, 8);
-    t.userData.phase = a; R.tendrils.push(t);
+    // each tentacle is one smooth, tapering, glowing strand (no longer a string of beads) that ripples along its length
+    const col = i % 2 ? c.c : c.a, t = new THREE.Group(); body.add(t);
+    const tg = tendrilGeo([[Math.sin(a) * r, .86, Math.cos(a) * r], [Math.sin(a) * r * 1.05, .86 - len * .45, Math.cos(a) * r * 1.05], [Math.sin(a) * r * .9, .86 - len, Math.cos(a) * r * .9]], .02, .004);
+    const tm = new THREE.Mesh(tg, M(col, { emissive: col, ei: .7, rough: .35 })); tm.castShadow = false; tm.userData.tendril = true; t.add(tm);
+    t.userData.phase = a; t.userData.tube = tm; R.tendrils.push(t);
   }
   R.tails = [];
   const armM = M(c.b, { emissive: c.b, ei: .5, opacity: .8, side: THREE.DoubleSide });
@@ -1555,7 +1569,12 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.breath) { const ph = (t * .35) % 1; const on = ph < .3; R.breath.visible = on; if (on) { const k = ph / .3; R.breath.position.set(0, -.04 - k * .03, .44 + k * .25); R.breath.scale.setScalar(.04 + k * .12); R.breath.material.opacity = .35 * (1 - k); } }
   if (R.flameU) R.flameU.forEach(fl => { const u = fl.material.uniforms; if (u && u.uT) u.uT.value = t + fl.rotation.y; });
   if (R.embers) R.embers.forEach((em, k) => { const ph = (t * .45 + em.userData.ph) % 1; em.position.set(Math.sin(t * 2 + k * 2.1) * .07 * ph, .95 + ph * .55, -.2 + Math.cos(t * 1.7 + k) * .05 * ph); em.scale.setScalar(.018 * (1 - ph) + .002); });
-  if (R.tendrils) R.tendrils.forEach(g => { g.userData.segs.forEach((s, j) => { s.position.x += Math.sin(t * 3 + g.userData.phase + j * .5) * .0015; }); g.rotation.y = Math.sin(t * .9) * .2; });
+  if (R.tendrils) R.tendrils.forEach(g => { const tm = g.userData.tube;
+    if (tm) { const pa = tm.geometry.attributes.position, b0 = tm.geometry.userData.base, vv = tm.geometry.userData.v, ph = g.userData.phase;
+      for (let k = 0; k < pa.count; k++) { const v = vv[k], w = v * v;
+        pa.setXYZ(k, b0[k * 3] + Math.sin(t * 2.6 + ph - v * 5) * .045 * w, b0[k * 3 + 1] + Math.sin(t * 1.9 + ph * 2 - v * 4) * .012 * w, b0[k * 3 + 2] + Math.cos(t * 2.2 + ph - v * 4.5) * .04 * w); }
+      pa.needsUpdate = true; }
+    g.rotation.y = Math.sin(t * .9) * .2; });
   if (R.bell) { const s = 1 + Math.sin(t * 3) * .05; R.bell.scale.set(.5 * s, .42 / s, .5 * s); if (R.bellT) R.bellT.value = t; }
   if (R.sparks) R.sparks.forEach((sp, i) => { sp.visible = Math.sin(t * 19 + i * 7.1) * Math.sin(t * 7.3 + i * 2.3) > .55; });
   if (R.throat) { const s = 1 + Math.max(0, Math.sin(t * 2.5)) * .5; R.throat.scale.set(.2 * s, .15 * s, .15 * s); }
