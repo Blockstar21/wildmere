@@ -906,10 +906,14 @@ B.moth = (c, R) => {
   for (const s of [-1, 1]) {
     const a = new THREE.Group(); a.position.set(s * .07, .16, .05); head.add(a);
     const pts = [[0, 0, 0], [s * .08, .15, .05], [s * .2, .25, .02]];
-    chain('#6d5a9e', pts, .015, .02, a, {}, 6);
-    // feathery side barbs along each antenna
-    const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
-    for (let k = 1; k < 9; k++) { const t = k / 9, p = cv.getPoint(t), tg = cv.getTangent(t); for (const side of [-1, 1]) { const b = cone('#8a76c0', .006, .07 * (1 - t * .5), p.x, p.y, p.z + side * .02, a); b.rotation.set(side * 1.2, 0, Math.atan2(-tg.x, tg.y) + side * .2); b.castShadow = false; } }
+    // a smooth, slender antenna shaft (no longer a string of beads) with feathery side barbs combed along it,
+    // longest in the middle and finer toward the tip, merged into one light mesh
+    const shaft = new THREE.Mesh(tendrilGeo(pts, .014, .009), M('#6d5a9e', { rough: .6 })); shaft.castShadow = false; shaft.userData.antennaShaft = true; a.add(shaft);
+    const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), bparts = [], m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler();
+    for (let k = 1; k < 14; k++) { const t = k / 14, p = cv.getPoint(t), tg = cv.getTangent(t), len = .075 * Math.sin(Math.PI * Math.min(1, t * 1.15 + .08)) + .012;
+      for (const side of [-1, 1]) { const g = new THREE.ConeGeometry(.0045, len, 4, 1); g.translate(0, len / 2, 0); e4.set(side * 1.25, 0, Math.atan2(-tg.x, tg.y) + side * .25 - .35 * s);
+        q4.setFromEuler(e4); m4.compose(new THREE.Vector3(p.x, p.y, p.z), q4, new THREE.Vector3(1, 1, 1)); g.applyMatrix4(m4); g.deleteAttribute('uv'); bparts.push(g); } }
+    const barbs = new THREE.Mesh(mergeGeometries(bparts), M('#8a76c0', { rough: .85, side: THREE.DoubleSide })); barbs.castShadow = false; barbs.userData.antennaBarbs = true; a.add(barbs);
     blob(c.b, .05, .05, .05, s * .2, .25, .02, a, { emissive: c.b, ei: 1 }); R.ears.push(a);
   }
   R.wings = [];
