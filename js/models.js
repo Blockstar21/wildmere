@@ -2019,8 +2019,9 @@ function skinMat(src, freckles, face = false) {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = 'varying vec3 vKP;\nvarying vec3 vKN;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vKP = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vKN = normal;`);
+    if (face) sh.uniforms.uSweat = { value: 0 };
     sh.fragmentShader = `varying vec3 vKP;
-      varying vec3 vKN;
+      varying vec3 vKN;${face ? '\n      uniform float uSweat;' : ''}
       float kh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float kn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(kh(i), kh(i + vec3(1,0,0)), f.x), mix(kh(i + vec3(0,1,0)), kh(i + vec3(1,1,0)), f.x), f.y),
@@ -2055,7 +2056,16 @@ function skinMat(src, freckles, face = false) {
             float fold = exp(-pow((ax - fx) / 0.0045, 2.0)) * smoothstep(-0.03, -0.05, q.y) * (1.0 - smoothstep(-0.095, -0.11, q.y)) * fr2;
             diffuseColor.rgb *= 1.0 - 0.09 * fold;
             float phil = exp(-pow(ax / 0.006, 2.0)) * smoothstep(-0.055, -0.06, q.y) * (1.0 - smoothstep(-0.078, -0.082, q.y)) * fr2;
-            diffuseColor.rgb *= 1.0 - 0.05 * phil; }` : ''}
+            diffuseColor.rgb *= 1.0 - 0.05 * phil;
+            // sweat: after a long run on a warm day the forehead, temples, nose and upper lip take on a wet sheen,
+            // and tiny beads of sweat stand out on the brow, each a glossy, slightly darker dot that catches the light
+            if (uSweat > 0.001) { float fz = smoothstep(0.04, 0.09, q.y) * (1.0 - smoothstep(0.18, 0.22, q.y)) * (1.0 - smoothstep(0.08, 0.13, ax));
+              float tmp = exp(-(pow((ax - 0.115) / 0.03, 2.0) + pow((q.y - 0.06) / 0.04, 2.0)));
+              float lip = (1.0 - smoothstep(0.02, 0.035, ax)) * smoothstep(-0.085, -0.06, q.y) * (1.0 - smoothstep(-0.05, -0.04, q.y));
+              float zone = clamp(max(max(fz, tmp), max(nt * 1.2, lip)) * fr2, 0.0, 1.0) * uSweat;
+              float bv = 1.0 - smoothstep(0.5, 1.4, length(fwidth(vKP * 600.0)));
+              float bead = smoothstep(0.84, 0.9, kn(vKP * 600.0)) * fz * fr2 * bv * smoothstep(0.35, 0.8, uSweat);
+              roughnessFactor -= 0.3 * zone + 0.35 * bead; diffuseColor.rgb *= 1.0 - 0.06 * zone - 0.1 * bead; } }` : ''}
         ${hand ? `{ float palm = smoothstep(-0.1, 0.75, normalize(vKN).z);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.74, 0.66), palm * 0.38); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.97, 0.97), palm);
           float cr = smoothstep(0.82, 0.9, kn(vec3(vKP.x * 260.0, vKP.y * 40.0, vKP.z * 40.0))) * palm * (1.0 - smoothstep(0.6, 1.4, length(fwidth(vKP * 260.0))));
@@ -2818,7 +2828,10 @@ export function buildPerson(look) {
   mergeStatic(root, keep);
   // the face gets its own skin variant (forehead and chin sheen, rosy cheeks, under-eye shade) on the merged head skin
   for (const o of P.head.children) { const m = o.material; if (!o.isMesh || !m || !m.userData.skinSrc || m.userData.ear || m.userData.hand || o.geometry.type !== 'BufferGeometry') continue;
-    const src = m.userData.skinSrc; if (src.userData.ear || src.userData.hand) continue; o.material = skinMat(src, !!L.freckles, true); }
+    const src = m.userData.skinSrc; if (src.userData.ear || src.userData.hand) continue; const base = skinMat(src, !!L.freckles, true);
+    // each person gets their own copy of the face material (same shader program) so sweat can build up on one face only
+    const fm = base.clone(); P.sweatU = { value: 0 }; fm.onBeforeCompile = (sh, r) => { base.onBeforeCompile(sh, r); sh.uniforms.uSweat = P.sweatU; };
+    fm.customProgramCacheKey = base.customProgramCacheKey; fm.userData = { noRimSwap: true, skinSrc: src, rim: true, sweat: true }; o.material = fm; }
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; if (!o.material.transparent && o.material.isMeshStandardMaterial && !o.material.userData.hair && !o.material.userData.cloth && !o.material.userData.noRimSwap) o.material = rimShared(o.material); } });
   root.add(contactShadow(.5 * sc, .34));
   MID = false;
@@ -3183,6 +3196,8 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   // out of breath after a run: the mouth hangs open and pants until it settles
   const exert = P.puff || 0, wp = P.root.position, cold = THREE.MathUtils.smoothstep(80 - Math.hypot(wp.x - 100, wp.z + 150), 0, 30);
   if (exert > .25 && !extra.talk && !P.expr && P.mouthIn) { const pk = (exert - .25) / .75; P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + .016 * pk * (.6 + .4 * Math.sin(t * 10)), .01); }
+  if (P.sweatU) { const want = _night < .5 ? Math.max(0, Math.min(1, (exert - .3) * 1.6)) * (1 - cold) : 0;
+    P.sweatU.value += (want - P.sweatU.value) * Math.min(1, dt * (want > P.sweatU.value ? .25 : .04)); }
   if (P.blush) P.blush.forEach(b => { b.material.opacity = Math.min(.42, exert * .34 + cold * .12); b.visible = b.material.opacity > .01; });
   if (P.breathM) { const per = exert > .3 || (P.warmK || 0) > .3 ? 1.3 : 2.4, ph = ((t + (P.phase || 0)) % per) / per, on = cold > .05 && ph < .45;
     P.breathM.visible = on; if (on) { const k = ph / .45; P.breathM.position.set(0, .005 + k * .02, .2 + k * .2); P.breathM.scale.setScalar(.02 + k * .09); P.breathM.material.opacity = cold * .4 * Math.sin(Math.PI * k); } }
