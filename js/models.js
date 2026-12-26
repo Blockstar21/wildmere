@@ -839,6 +839,40 @@ B.moth = (c, R) => {
   }
   R.height = 1.6;
 };
+// Frostling's ice: no longer plain glassy prisms. Each crystal is clear toward the tip and frosted milky white
+// at its foot, with fine fracture planes running through it that catch the light, cold blue depth where it is
+// thickest, and tiny glints that flash from the facets as the view changes
+let _rimeG = null; const _iceM = {};
+function iceMat(base) {
+  if (_iceM[base]) return _iceM[base];
+  const m = new THREE.MeshStandardMaterial({ color: '#e4f8ff', roughness: .06, metalness: .15, emissive: '#9fdcff', emissiveIntensity: .35, transparent: true, opacity: .82 });
+  m.userData.ice = true; m.userData.iceBase = base;
+  return (_iceM[base] = m);
+}
+// applied after each Wildkin gets its own copies of its materials (copies don't keep shader hooks)
+function applyIce(m) {
+  if (m.userData.ice1) return; m.userData.ice1 = true; const base = !!m.userData.iceBase;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vIP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vIP = position;');
+    sh.fragmentShader = `varying vec3 vIP;
+      float ih(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
+      { float fr = 0.0;
+        fr += smoothstep(0.92, 1.0, 1.0 - abs(fract(dot(vIP, vec3(0.6, 0.8, 0.2)) * 38.0) - 0.5) * 2.0) * step(0.55, ih(floor(vIP * 30.0)));
+        fr += smoothstep(0.94, 1.0, 1.0 - abs(fract(dot(vIP, vec3(-0.7, 0.3, 0.65)) * 46.0) - 0.5) * 2.0) * step(0.6, ih(floor(vIP * 24.0) + 3.0));
+        fr = min(fr, 1.0);
+        ${base ? 'float frost = 1.0 - smoothstep(0.004, 0.04, vIP.y);' : 'float frost = 0.0;'}
+        float depth = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.6);
+        diffuseColor.rgb = mix(diffuseColor.rgb * mix(vec3(1.0), vec3(0.72, 0.88, 1.0), depth * 0.6), vec3(0.97, 0.99, 1.0), max(fr * 0.6, frost * 0.85));
+        diffuseColor.a = mix(diffuseColor.a, 0.97, max(frost, fr * 0.5));
+        roughnessFactor = mix(roughnessFactor, 0.6, frost) + 0.15 * fr; }
+      #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
+      { vec3 rv = reflect(normalize(vViewPosition), normal); float gl = step(0.985, ih(floor(rv * 26.0)));
+        totalEmissiveRadiance += vec3(0.85, 0.95, 1.0) * gl * 1.4; }
+      #include <lights_fragment_begin>`);
+  };
+  m.customProgramCacheKey = () => 'ice1' + (base ? 'b' : '');
+}
 B.ferret = (c, R) => {
   const body = R.body;
   const b1 = blob(c.a, .3, .28, .66, 0, .5, 0, body);
@@ -850,10 +884,17 @@ B.ferret = (c, R) => {
   R.eyes = [eye(head, -.12, .06, .19, .07, '#1e3d66', -.4), eye(head, .12, .06, .19, .07, '#1e3d66', .4)];
   R.ears = [blob(c.c, .08, .08, .04, -.18, .2, -.02, head), blob(c.c, .08, .08, .04, .18, .2, -.02, head)];
   // clear ice crystals: a crown on the head, a few along the spine and a cluster at the tail tip
-  const iceM = M('#e4f8ff', { rough: .06, metal: .15, emissive: '#9fdcff', ei: .35, opacity: .82 });
+  const iceM = iceMat(false), iceBaseM = iceMat(true);
+  if (!_rimeG) { const parts = []; for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2, cg = new THREE.ConeGeometry(.28, 1.3, 4, 1);
+      cg.applyMatrix4(new THREE.Matrix4().compose(V3w(Math.cos(a) * 1.15, .35, Math.sin(a) * 1.15), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(a) * .9, 0, -Math.cos(a) * .9)), V3w(1, 1, 1))); parts.push(cg); }
+    _rimeG = mergeGeometries(parts); }
   const crystal = (parent, x, y, z, rx, rz, h, r) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, 0, rz); parent.add(g);
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.1, h * .7, 6), iceM); shaft.position.y = h * .35; g.add(shaft);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(r, h * .4, 6), iceM); tip.position.y = h * .9; g.add(tip); return g; };
+    const sg = new THREE.CylinderGeometry(r, r * 1.1, h * .7, 6); sg.translate(0, h * .35, 0);
+    const shaft = new THREE.Mesh(sg, iceBaseM); g.add(shaft);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(r, h * .4, 6), iceM); tip.position.y = h * .9; g.add(tip);
+    // a little collar of rime: needle-like frost spikes growing out around the foot of the crystal
+    const rm = new THREE.Mesh(_rimeG, iceBaseM); rm.scale.setScalar(r); rm.rotation.y = h * 9; rm.castShadow = false; rm.userData.rime = true; g.add(rm);
+    return g; };
   [[-.1, .24, -.1, -.5, .35, .16], [-.035, .27, -.12, -.6, .1, .22], [.035, .27, -.12, -.6, -.1, .2], [.1, .24, -.1, -.5, -.35, .15]].forEach(([x, y, z, rx, rz, h]) => crystal(head, x, y, z, rx, rz, h, .028));
   for (let k = 0; k < 3; k++) crystal(body, (k - 1) * .03, .74 - k * .02, .25 - k * .22, -.4, (k - 1) * .3, .14 - k * .02, .022);
   R.legs = legs4(body, c.a, c.c, .17, .4, .34, .07, .16); pawPads(R.legs, c.c, .07, .16);
@@ -1070,6 +1111,7 @@ export function buildCreature(spId) {
   // give each creature its own materials so flashes and fades affect only it
   const furAmt = { jelly: .03, wisp: .03, turtle: .1, snail: .07, frog: .06, bird: .09, moth: .08 }[sp.shape] ?? .12;
   root.traverse(o => { if (o.isMesh) { own(o); const m = o.material; if (!m.transparent) addRim(m, .32, '1.0, 0.94, 0.82', (m.roughness < .3 || m.emissiveIntensity > .9 && m.emissive.getHex()) ? 0 : furAmt); } });
+  root.traverse(o => { if (o.isMesh && o.material.userData.ice) applyIce(o.material); });
   // feathers: a pale glossy shaft down the middle of each feather, fine barbs angling off it toward the tip
   // with tiny gaps where they part, and a soft sheen along the vane
   root.traverse(o => { if (!o.isMesh || !o.material.userData.feather || o.material.userData.feather1 || !o.geometry.attributes.aFU) return; const m = o.material; m.userData.feather1 = true;
