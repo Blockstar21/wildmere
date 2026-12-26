@@ -1739,6 +1739,10 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
     if (R.head) R.head.rotation.y += Math.max(-.35, Math.min(.35, tv * .14));
     if (R.tail) { const h = Math.min(dt, .05), want = -tv * .22; R.tailSwV = (R.tailSwV || 0) + ((want - (R.tailSw || 0)) * 40 - (R.tailSwV || 0) * 4) * h; R.tailSw = (R.tailSw || 0) + R.tailSwV * h;
       R.tail.rotation.y += Math.max(-.7, Math.min(.7, R.tailSw)); } }
+  // upper lids: however the eye was narrowed this frame (blink, nap, sneeze, squint), bring the lid down over
+  // it by that much and keep only a little of the squash
+  for (const e of R.eyes) { const ul = e.userData.ulid; if (!ul) continue; const sy = e.scale.y;
+    const shut = Math.max(0, Math.min(1, (1 - sy) / .9)); ul.rotation.x = UL_OPEN + (UL_SHUT - UL_OPEN) * shut; if (sy < 1) e.scale.y = 1 - (1 - sy) * .35; }
 }
 
 export function setFlash(R, amount, color = '#ffffff') {
@@ -3136,6 +3140,7 @@ export function buildPod() {
 // inner edge, a small pink fleshy bump in the inner corner by the nose, and eye whites that are no longer flat
 // paper white: warm in the middle, shadowed and cooler toward the lids, pinker toward the inner corner with a
 // few fine capillaries, and glossy. Added after the iris, pupil and catchlights so their child order stays.
+let _ulG = null; const UL_OPEN = -.95, UL_SHUT = .38;
 function eyeLids(e, sc, r, sp) {
   const inner = -(Math.sign(e.position.x) || 1);
   const lidC = new THREE.Color(sp.col.a).multiplyScalar(.78), arc = Math.PI * .78, a0 = Math.PI + Math.PI * .11;
@@ -3144,6 +3149,12 @@ function eyeLids(e, sc, r, sp) {
   const wl = new THREE.Mesh(new THREE.TorusGeometry(r * .9, r * .03, 4, 20, arc * .92), new THREE.MeshStandardMaterial({ color: '#c98884', roughness: .07 }));
   wl.rotation.z = a0 + arc * .04; wl.position.set(0, -r * .02, r * .33); wl.scale.z = .6; wl.castShadow = false; e.add(wl);
   const car = blob('#d48f8b', r * .15, r * .12, r * .1, inner * r * .84, -r * .1, r * .3, e, { noShadow: true, tiny: true, rough: .22 }); car.userData.caruncle = true;
+  // a real upper eyelid: a furred shell over the top of the eye that slides down over it to blink, instead of
+  // the whole eye squashing flat; it sits in a pivot scaled to the eye so it stays fitted as it turns
+  if (!_ulG) _ulG = new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI * .5);
+  const pg = new THREE.Group(); pg.scale.set(r * 1.05, r * 1.05, r * .95); e.add(pg);
+  const ul = new THREE.Mesh(_ulG, new THREE.MeshStandardMaterial({ color: new THREE.Color(sp.col.a).multiplyScalar(.86), roughness: .85 })); ul.castShadow = false; ul.rotation.x = UL_OPEN; pg.add(ul);
+  e.userData.ulid = ul; ul.userData.upperLid = true;
   const m = sc.material; if (m.userData.wkSclera) return; m.userData.wkSclera = true;
   const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
   m.onBeforeCompile = (shd, rr) => { if (prev) prev(shd, rr); shd.uniforms.uWkIn = { value: inner };
