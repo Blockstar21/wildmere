@@ -2973,6 +2973,7 @@ function haloTex() {
   _haloTex = c ? new THREE.CanvasTexture(c) : new THREE.Texture(); return _haloTex;
 }
 // speed: 0 stand, ~0.5 walk, 1 run
+const AK = [.5, .7, -1.2, -.75];
 export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.t += dt;
   if (P.lantern) { const on = !!P.lanternOn && extra.throw == null && !extra.wave; P.lanternK = (P.lanternK || 0) + ((on ? 1 : 0) - (P.lanternK || 0)) * Math.min(1, dt * 4); P.lantern.visible = P.lanternK > .02;
@@ -3134,11 +3135,11 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets'); if (P.paperMap) opts.push('map'); if (P.bagG) opts.push('bag'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'bag' ? 2.6 : P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets', 'akimbo'); if (P.paperMap) opts.push('map'); if (P.bagG) opts.push('bag'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'bag' ? 2.6 : P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'akimbo' ? 4.5 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
   P.yawnK = 0; P.thinkK = 0;
   if (P.paperMap && P.act !== 'map') P.paperMap.visible = false;
   if (P.act) {
-    P.actP += dt / P.actLen; if (P.actP >= 1 || busyHands) { P.act = null; }
+    P.actP += dt / P.actLen; if (P.actP >= 1 || busyHands) { P.act = null; P.akSide = undefined; }
     else { const k = Math.min(1, Math.sin(Math.PI * P.actP) * 1.7) * idle, L0 = P.arms[0], R1 = P.arms[1], e0 = L0.userData.elbow, e1 = R1.userData.elbow;
       if (P.act === 'stretch') { L0.rotation.z -= 2.5 * k; R1.rotation.z += 2.5 * k; e0.rotation.x -= .35 * k; e1.rotation.x -= .35 * k; P.head.rotation.x -= .22 * k; P.hips.rotation.x -= .05 * k; if (P.torso) P.torso.scale.y *= 1 + .03 * k; }
       else if (P.act === 'neck') { R1.rotation.x -= 2.3 * k; R1.rotation.z += .55 * k; e1.rotation.x -= 1.75 * k; P.head.rotation.x += .14 * k; P.head.rotation.z += .14 * k; }
@@ -3155,6 +3156,12 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
         P.locks.forEach(lk => { if (lk.position.x > .02) { lk.rotation.x -= .35 * sw * k; lk.rotation.z += .45 * sw * k; } }); }
       // hands in the pockets: both hands slide into the front pockets, elbows bent back a little and shoulders easy,
       // with a relaxed lean onto one foot (only the free hand for someone holding a cane)
+      // hands on hips: both hands come to rest on the hips with the elbows out to the sides, a slight lean back,
+      // the weight settling onto one leg and a small tilt of the head, held for a few seconds
+      else if (P.act === 'akimbo') { const sd = P.akSide ?? (P.akSide = Math.random() < .5 ? -1 : 1);
+        [[L0, e0, -1], [R1, e1, 1]].forEach(([A, E, sg], j) => { if (j === 0 && P.cane) return; A.rotation.z += sg * AK[0] * k; A.rotation.x += AK[1] * k; A.rotation.y += sg * AK[2] * k; E.rotation.x += (AK[3] - E.rotation.x) * k;
+          const fs = E.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x += (.55 - f.rotation.x) * k; }); });
+        P.hips.rotation.x -= .04 * k; P.hips.rotation.z += sd * .035 * k; P.hips.position.x += sd * .015 * k; P.head.rotation.z -= sd * .06 * k; }
       else if (P.act === 'pockets') { [[R1, e1, 1], [L0, e0, -1]].forEach(([A, E, sg], j) => { if (j === 1 && P.cane) return;
           A.rotation.x += .25 * k; A.rotation.z -= sg * .1 * k; E.rotation.x -= .5 * k;
           const fs = E.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x += (1.1 - f.rotation.x) * k; }); });
