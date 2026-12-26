@@ -1909,10 +1909,22 @@ function irisMat(color) {
         float streak = 0.5 + 0.25 * sin(ang * 17.0 + 1.7 * sin(ang * 6.0)) + 0.25 * sin(ang * 31.0 + 2.3 * sin(ang * 4.0));
         float limbal = smoothstep(0.72, 0.98, rr), collar = exp(-pow((rr - 0.5) / 0.1, 2.0));
         diffuseColor.rgb *= (0.78 + 0.4 * streak) * (1.0 - 0.6 * limbal);
-        diffuseColor.rgb += diffuseColor.rgb * collar * 0.45 + vec3(0.04, 0.035, 0.02) * collar; }
+        diffuseColor.rgb += diffuseColor.rgb * collar * 0.45 + vec3(0.04, 0.035, 0.02) * collar;
+        // a warmer golden-brown ring round the pupil fading out into the iris's own colour, small dark crypts
+        // (pits in the iris fibres) scattered through the middle, faint contraction furrows circling the outer
+        // part, and a darker frill at the pupil's edge
+        float inner = 1.0 - smoothstep(0.56, 0.76, rr);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.1, 0.72) + vec3(0.05, 0.03, 0.0), inner * 0.38);
+        vec2 cc = vec2(ang * 6.0, rr * 14.0); vec2 ci = floor(cc), cf = fract(cc) - 0.5;
+        float crypt = (1.0 - smoothstep(0.12, 0.32, length(cf * vec2(1.0, 1.6)))) * step(0.58, ih(ci.x * 13.1 + ci.y * 7.7)) * smoothstep(0.6, 0.66, rr) * (1.0 - smoothstep(0.8, 0.88, rr));
+        diffuseColor.rgb *= 1.0 - 0.42 * crypt;
+        float furrow = smoothstep(0.82, 0.98, sin(rr * 70.0 + in1(ang * 3.0) * 2.5)) * smoothstep(0.8, 0.86, rr) * (1.0 - smoothstep(0.94, 0.99, rr));
+        diffuseColor.rgb *= 1.0 - 0.22 * furrow;
+        float frill = exp(-pow((rr - 0.6) / 0.035, 2.0)) * (0.6 + 0.4 * sin(ang * 26.0));
+        diffuseColor.rgb *= 1.0 - 0.3 * frill; }
       #include <lights_physical_fragment>`);
   };
-  m.customProgramCacheKey = () => 'iris1'; m.userData.noRimSwap = true;
+  m.customProgramCacheKey = () => 'iris2'; m.userData.noRimSwap = true;
   _irisCache.set(color, m); return m;
 }
 // skin: a warm glow where light turns to shadow (light passing through skin), a soft warm rim,
