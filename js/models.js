@@ -293,6 +293,21 @@ function leafGeo(len, wid, cBase, cTip, curl = .2) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 const leafMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .55 });
+// a twig antler beam: a smooth tube along a curve that tapers from base to tip, with lengthwise bark ridges
+// and furrows (darker in the furrows, paler on the ridges), small knots, and the tip either rounded or pointed
+function antlerGeo(pts, r0, r1, seed, point = false) {
+  const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), NS = 14, NR = 9, fr = cv.computeFrenetFrames(NS, false);
+  const pos = [], col = [], idx = [], dk = new THREE.Color('#3e2a18'), lt = new THREE.Color('#8a6a48'), tc = new THREE.Color();
+  for (let i = 0; i <= NS; i++) { const u = i / NS, c0 = cv.getPointAt(u), tip = point ? Math.pow(1 - u, .8) : 1 - .55 * Math.pow(u, 6);
+    const r = (r0 + (r1 - r0) * u) * tip, knot = Math.exp(-Math.pow((u - .45 - .1 * Math.sin(seed)) / .05, 2)) * .25;
+    for (let j = 0; j <= NR; j++) { const a = j / NR * Math.PI * 2, rid = .5 + .5 * Math.sin(a * 5 + seed + u * 2.5 + Math.sin(u * 9 + seed) * .8);
+      const rr = r * (1 + .1 * (rid - .5) + knot * Math.max(0, Math.cos(a - seed))), q = c0.clone().addScaledVector(fr.normals[i], Math.cos(a) * rr).addScaledVector(fr.binormals[i], Math.sin(a) * rr);
+      pos.push(q.x, q.y, q.z); tc.copy(dk).lerp(lt, rid * .8 + .1 * Math.sin(u * 17 + j)).multiplyScalar(1 - .2 * knot); col.push(tc.r, tc.g, tc.b); } }
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NR; j++) { const a = i * (NR + 1) + j, b = a + NR + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const end = cv.getPointAt(1), ei = pos.length / 3; pos.push(end.x, end.y, end.z); col.push(lt.r, lt.g, lt.b);
+  for (let j = 0; j < NR; j++) idx.push(NS * (NR + 1) + j, ei, NS * (NR + 1) + j + 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 B.fawn = (c, R) => {
   const body = R.body;
   blob(c.a, .36, .34, .56, 0, .82, 0, body);
@@ -326,8 +341,12 @@ B.fawn = (c, R) => {
   const lm = leafMat();
   for (const s of [-1, 1]) {
     const st = new THREE.Group(); st.position.set(s * .1, .22, -.02); head.add(st);
-    chain('#6a4a2a', [[0, 0, 0], [s * .06, .16, 0], [s * .14, .3, -.02]], .025, .014, st, { lo: true }, 6);
-    chain('#6a4a2a', [[s * .05, .13, 0], [s * .0, .24, -.06], [s * -.02, .32, -.1]], .014, .009, st, { lo: true }, 4);
+    // smooth tapering beams with ridged bark, a knobbly burr ring where each antler leaves the head, and a
+    // pointed side tine (replaces the old strings of beads)
+    const am = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88 });
+    const beam = new THREE.Mesh(antlerGeo([[0, -.02, 0], [s * .06, .16, 0], [s * .14, .3, -.02]], .027, .012, 3 + s), am); beam.castShadow = true; beam.userData.antler = true; st.add(beam);
+    const tine = new THREE.Mesh(antlerGeo([[s * .045, .12, 0], [s * .01, .24, -.06], [s * -.02, .33, -.1]], .015, .002, 7 + s, true), am); tine.castShadow = true; tine.userData.antler = true; st.add(tine);
+    const burr = new THREE.Mesh(new THREE.TorusGeometry(.03, .011, 6, 14), M('#4e3622', { rough: .95 })); burr.rotation.x = Math.PI / 2; burr.position.y = .005; burr.castShadow = false; burr.userData.antlerBurr = true; st.add(burr);
     blob('#f6b8d0', .022, .028, .022, s * .14, .315, -.02, st, { lo: true, noShadow: true });
     const spots = [[s * .03, .08, 0, -s * .9, .2], [s * .07, .17, 0, -s * 1.3, .25], [s * .1, .23, -.01, -s * .5, .3], [s * .0, .25, -.07, s * .3, .22], [s * .13, .29, -.02, -s * .2, .18]];
     for (const [x, y, z, rz, L] of spots) { const lf = new THREE.Mesh(leafGeo(L * .55, L * .22, lcD, lcL, .25), lm); lf.position.set(x, y, z); lf.rotation.set(-.3, s * .3, rz); lf.castShadow = true; st.add(lf); R.leaves.push(lf); }
