@@ -3014,8 +3014,16 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     else if (a > .7) curl = .55 + .6 * (P.runK || 0);
     fs.forEach((fg, f) => { const want = curl + f * .05 * (curl > .2 ? 1 : 0); fg.rotation.x += (want - fg.rotation.x) * Math.min(1, dt * 12); fg.rotation.z = (f - 1.5) * spread; fg.userData.tip.rotation.x = Math.max(0, fg.rotation.x) * .9; });
     if (el.userData.thumb) el.userData.thumb.rotation.x = curl > 1 ? .7 : 0; });
+  // blinks: a quick close and a slower reopening rather than a snap, now and then two in a row, and an
+  // extra blink when the head swings round quickly (as people do when they turn to look)
   P.blinkT -= dt; let open = 1;
-  if (P.blinkT < 0) { open = .1; if (P.blinkT < -.12) P.blinkT = 2 + Math.random() * 4; }
+  if (P.blinkPh == null && Math.abs(hTurn) > 2.2 && P.blinkT > .4 && (P.turnBlinkCd ?? 0) <= 0) { P.blinkT = 0; P.turnBlinkCd = 1.5; }
+  P.turnBlinkCd = (P.turnBlinkCd ?? 0) - dt;
+  if (P.blinkT < 0 && P.blinkPh == null) P.blinkPh = 0;
+  if (P.blinkPh != null) { P.blinkPh += dt; const ph = P.blinkPh, c1 = .065, hold = .03, o1 = .16;
+    let shut; if (ph < c1) { const k = ph / c1; shut = k * k; } else if (ph < c1 + hold) shut = 1; else { const k = Math.min(1, (ph - c1 - hold) / o1); shut = 1 - (1 - (1 - k) * (1 - k)); }
+    open = 1 - .92 * shut;
+    if (ph >= c1 + hold + o1) { P.blinkPh = null; if (!P.dblDone && Math.random() < .15) { P.blinkT = .06; P.dblDone = true; } else { P.blinkT = 2 + Math.random() * 4; P.dblDone = false; } } }
   // facial expression: eases in and out so faces never snap
   if (P.exprT > 0) { P.exprT -= dt; if (P.exprT <= 0) P.expr = null; }
   const ex = P.expr || (extra.talk ? 'chat' : null);
@@ -3029,7 +3037,9 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   else if (xe === 'sad') { eyeY = .8; browY = .008; browR = -.38; frown = true; mouthX = .9; }
   else if (xe === 'chat') { browY = .006 + Math.max(0, Math.sin(P.t * 3.1)) * .012; cheek = .4; }
   const lerp = (v) => 1 + (v - 1) * xk;
-  P.eyes.forEach(e => { e.scale.y = open < 1 ? open : lerp(eyeY); e.scale.x = lerp(eyeX); });
+  // the upper lids follow the eyes down: looking down, the eyes narrow a little as the lids come with them
+  const lidDown = 1 - .22 * Math.max(0, Math.min(1, -(P.eyeY || 0) / .12));
+  P.eyes.forEach(e => { e.scale.y = (open < 1 ? Math.min(open, lerp(eyeY)) : lerp(eyeY)) * lidDown; e.scale.x = lerp(eyeX); });
   if (P.yawnK > .05) P.eyes.forEach(e => { e.scale.y *= 1 - .8 * P.yawnK; });
   if (P.rubK > .05) P.eyes.forEach(e => { e.scale.y *= 1 - .9 * P.rubK; });
   // light in the eyes: pupils open wide after dark and close down in daylight (and widen in surprise);
