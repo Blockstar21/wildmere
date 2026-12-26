@@ -1999,7 +1999,16 @@ function skinMat(src, freckles, face = false) {
             float ue = exp(-(pow((ax - 0.068) / 0.03, 2.0) + pow((q.y - 0.012) / 0.011, 2.0))) * fr2;
             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.92, 0.9, 0.95), ue * 0.7);
             float jaw = smoothstep(-0.07, -0.13, q.y) * smoothstep(0.07, 0.13, ax);
-            diffuseColor.rgb *= 1.0 - 0.06 * jaw; }` : ''}
+            diffuseColor.rgb *= 1.0 - 0.06 * jaw;
+            // nose and mouth: a warmer, slightly glossy tip of the nose, a soft crease running from each side of the
+            // nose down past the corners of the mouth, and a faint groove from the nose to the upper lip
+            float nt = exp(-dot(q - vec3(0.0, -0.032, 0.232), q - vec3(0.0, -0.032, 0.232)) / 0.00045);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.07, 0.9, 0.88), nt * 0.5); roughnessFactor -= 0.15 * nt;
+            float fy = clamp((-0.05 - q.y) / 0.05, 0.0, 1.0), fx = 0.036 + 0.022 * fy;
+            float fold = exp(-pow((ax - fx) / 0.0045, 2.0)) * smoothstep(-0.03, -0.05, q.y) * (1.0 - smoothstep(-0.095, -0.11, q.y)) * fr2;
+            diffuseColor.rgb *= 1.0 - 0.09 * fold;
+            float phil = exp(-pow(ax / 0.006, 2.0)) * smoothstep(-0.055, -0.06, q.y) * (1.0 - smoothstep(-0.078, -0.082, q.y)) * fr2;
+            diffuseColor.rgb *= 1.0 - 0.05 * phil; }` : ''}
         ${hand ? `{ float palm = smoothstep(-0.1, 0.75, normalize(vKN).z);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.74, 0.66), palm * 0.38); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.97, 0.97), palm);
           float cr = smoothstep(0.82, 0.9, kn(vec3(vKP.x * 260.0, vKP.y * 40.0, vKP.z * 40.0))) * palm * (1.0 - smoothstep(0.6, 1.4, length(fwidth(vKP * 260.0))));
@@ -2031,7 +2040,7 @@ function skinMat(src, freckles, face = false) {
       #include <lights_fragment_begin>`);
   };
   addRim(m, .14, '1.0, 0.82, 0.72');
-  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h2' : '') + (face ? 'F1' : ''); m.userData.noRimSwap = true; m.userData.skinSrc = src;
+  m.customProgramCacheKey = () => 'skin1' + (freckles ? 'f' : '') + (ear ? 'e' : '') + (hand ? 'h2' : '') + (face ? 'F2' : ''); m.userData.noRimSwap = true; m.userData.skinSrc = src;
   _skinCache.set(key, m); return m;
 }
 // cap fabric: six panels with sunken seams running from the brim up to the button, a line of stitching
