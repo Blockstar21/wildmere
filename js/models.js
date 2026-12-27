@@ -362,6 +362,12 @@ B.fawn = (c, R) => {
       blob('#4a3a2c', .02, .006, .03, sx * .031, -.571, .02, l, { noShadow: true, tiny: true, rough: .7 }); }
     const cor = new THREE.Mesh(new THREE.TorusGeometry(.052, .013, 6, 18), M(new THREE.Color(c.a).multiplyScalar(.7).getStyle(), { rough: .9 })); cor.rotation.x = Math.PI / 2; cor.position.y = -.488; cor.castShadow = false; l.add(cor);
     for (const sx of [-1, 1]) { const dw = blob(hoofC, .012, .018, .014, sx * .026, -.47, -.05, l, { noShadow: true, tiny: true, rough: .3 }); dw.rotation.x = .5; } }
+  // real deer legs: a muscled upper leg (shoulder in front, a deeper haunch behind) tapering into the slim lower
+  // leg, with a knee or hock joint showing part way down, instead of one thin stick all the way
+  R.legs.forEach((l, i) => { const hind = i >= 2;
+    const up = blob(c.a, hind ? .1 : .085, hind ? .2 : .17, hind ? .125 : .1, 0, -.08, hind ? -.02 : .01, l); up.rotation.x = hind ? .18 : -.08;
+    const mid = blob(c.a, .066, .12, .07, 0, -.24, hind ? -.03 : .01, l); mid.rotation.x = hind ? .3 : 0;
+    blob(new THREE.Color(c.a).multiplyScalar(.9).getStyle(), .05, .045, .055, 0, hind ? -.33 : -.3, hind ? -.045 : .02, l, { lo: true }); });
   const tail = new THREE.Group(); tail.position.set(0, .98, -.54); body.add(tail); R.tail = tail;
   blob(c.b, .08, .11, .07, 0, .02, 0, tail);
   const tl = []; for (let k = 0; k < 3; k++) { const g = leafGeo(.16, .05, lcD, lcL, .3); g.rotateX(-2.4); g.rotateZ((k - 1) * .5); g.translate(0, .06, -.02); tl.push(g); }
@@ -371,7 +377,7 @@ B.fawn = (c, R) => {
 // a coat of soft fur clumps over an ellipsoid: each clump is a small cone leaning outward and a little
 // down, pale at the root and lighter at the tip, merged into one mesh so it stays cheap to draw
 function furCoatGeo(cx, cy, cz, rx, ry, rz, n, len, rad, cRoot, cTip, seed, skip) {
-  const pos = [], col = [], idx = [], tips = []; const A = new THREE.Color(cRoot), T = new THREE.Color(cTip);
+  const pos = [], col = [], idx = [], tips = [], nrmA = []; const A = new THREE.Color(cRoot), T = new THREE.Color(cTip);
   const rnd = (k) => { const x = Math.sin(seed * 91.7 + k * 12.9898) * 43758.5453; return x - Math.floor(x); };
   const nrm = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3(), fwd = new THREE.Vector3();
   let k = 0;
@@ -381,17 +387,20 @@ function furCoatGeo(cx, cy, cz, rx, ry, rz, n, len, rad, cRoot, cTip, seed, skip
     if (skip && skip(nrm)) continue;
     const base = new THREE.Vector3(cx + nrm.x * rx * .9, cy + nrm.y * ry * .9, cz + nrm.z * rz * .9);
     const out = new THREE.Vector3(nrm.x / rx, nrm.y / ry, nrm.z / rz).normalize();
-    fwd.copy(out).add(new THREE.Vector3(0, -.35, -.25)).add(new THREE.Vector3(rnd(i * 7) - .5, rnd(i * 7 + 2) - .5, rnd(i * 7 + 4) - .5).multiplyScalar(.4)).normalize();
+    // locks lie back along the body like a coat rather than standing out like quills
+    fwd.copy(out).multiplyScalar(.75).add(new THREE.Vector3(0, -.55, -.45)).add(new THREE.Vector3(rnd(i * 7) - .5, rnd(i * 7 + 2) - .5, rnd(i * 7 + 4) - .5).multiplyScalar(.35)).normalize();
     up.set(0, 1, 0); if (Math.abs(fwd.y) > .9) up.set(1, 0, 0); side.crossVectors(fwd, up).normalize(); up.crossVectors(side, fwd).normalize();
-    const L = len * (.75 + rnd(i * 5) * .5), r = rad * (.8 + rnd(i * 5 + 1) * .4), o = pos.length / 3;
-    const tint = .94 + rnd(i * 11) * .08;
-    for (let s2 = 0; s2 < 5; s2++) { const a = s2 / 5 * Math.PI * 2; const p = base.clone().addScaledVector(side, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r); pos.push(p.x, p.y, p.z); col.push(A.r * tint, A.g * tint, A.b * tint); }
-    const tip = base.clone().addScaledVector(fwd, L); pos.push(tip.x, tip.y, tip.z); col.push(T.r, T.g, T.b);
-    for (let s2 = 0; s2 < 5; s2++) tips.push(0); tips.push(1);
-    for (let s2 = 0; s2 < 5; s2++) idx.push(o + s2, o + (s2 + 1) % 5, o + 5);
+    const L = len * (.75 + rnd(i * 5) * .5), r = rad * (.9 + rnd(i * 5 + 1) * .4), o = pos.length / 3;
+    const tint = .97 + rnd(i * 11) * .04, rc = A.clone().lerp(T, .55), mc = A.clone().lerp(T, .8);
+    // a rounded lock: a base ring, a fuller ring part way up and a soft point, shaded as part of the coat's surface
+    for (const [f, rr, cc, tt] of [[0, 1, rc, 0], [.42, 1.12, mc, .5]]) for (let s2 = 0; s2 < 7; s2++) { const a = s2 / 7 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      const p = base.clone().addScaledVector(fwd, L * f).addScaledVector(side, ca * r * rr).addScaledVector(up, sa * r * rr); pos.push(p.x, p.y, p.z); col.push(cc.r * tint, cc.g * tint, cc.b * tint); tips.push(tt);
+      nrmA.push(out.x, out.y, out.z); }
+    const tip = base.clone().addScaledVector(fwd, L); pos.push(tip.x, tip.y, tip.z); col.push(T.r, T.g, T.b); tips.push(1); nrmA.push(out.x, out.y, out.z);
+    for (let s2 = 0; s2 < 7; s2++) { const a0 = o + s2, a1 = o + (s2 + 1) % 7, b0 = a0 + 7, b1 = a1 + 7; idx.push(a0, a1, b0, a1, b1, b0, b0, b1, o + 14); }
     k++;
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aFurTip', new THREE.Float32BufferAttribute(tips, 1)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aFurTip', new THREE.Float32BufferAttribute(tips, 1)); g.setIndex(idx); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrmA, 3)); return g;
 }
 // a small cumulus puff: an ellipsoid pushed out into rounded billows by a few overlapping bumps, the base
 // flattened, white on top shading to a faint blue-grey underneath
@@ -428,7 +437,7 @@ B.bunny = (c, R) => {
   const coatM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide });
   blob(c.a, .46, .42, .46, 0, .48, 0, body);
   // a thick coat of fur clumps over the body (none underneath)
-  const coat = new THREE.Mesh(furCoatGeo(0, .48, 0, .46, .42, .46, 340, .12, .055, rootC, tipC, 3, n => n.y < -.55), coatM); coat.castShadow = true; body.add(coat);
+  const coat = new THREE.Mesh(furCoatGeo(0, .48, 0, .46, .42, .46, 340, .12, .055, rootC, tipC, 3, n => n.y < -.55), coatM); coat.castShadow = false; coat.receiveShadow = false; body.add(coat);
   // fluffy chest bib, a shade paler
   blob(new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .5).getStyle(), .26, .24, .14, 0, .52, .36, body, { rough: .95 });
   const head = new THREE.Group(); head.position.set(0, .82, .22); body.add(head); R.head = head;
@@ -535,7 +544,7 @@ B.bird = (c, R) => {
   { const bc = new THREE.Color(c.c), dark = bc.clone().multiplyScalar(.55), lite = bc.clone().lerp(new THREE.Color('#fff4dc'), .18), tc = new THREE.Color();
     const bill = (r, h, hook, sy) => { const g = new THREE.ConeGeometry(r, h, 16, 6); g.rotateX(Math.PI / 2); const p = g.attributes.position, cl = [];
       for (let i = 0; i < p.count; i++) { const z = p.getZ(i), u = (z + h / 2) / h; p.setY(i, p.getY(i) * sy - hook * u * u * h); p.setX(i, p.getX(i) * .85);
-        tc.copy(lite).lerp(dark, Math.pow(u, 2.2)); cl.push(tc.r, tc.g, tc.b); }
+        tc.copy(lite).lerp(dark, Math.pow(Math.min(1, Math.max(0, u)), 2.2)); cl.push(tc.r, tc.g, tc.b); }
       g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.computeVertexNormals(); return g; };
     const bm = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: .32 });
     const up = new THREE.Mesh(bill(.07, .2, .22, .78), bm); up.position.set(0, -.01, .31); head.add(up);
@@ -1215,6 +1224,24 @@ B.boar = (c, R) => {
   R.height = 1.6;
 };
 
+// the skull: the head's own shapes at its middle, leaving out ears, horns, crests and fur that reach far out,
+// so fur, crests and whiskers are placed on the face and crown rather than up between tall ears
+// a zero-length normal lights its pixels with NaN, which the bloom smears into a black or glowing box: give any such
+// vertex (the apex of a cone, a collapsed cap) a normal pointing outward from its mesh's middle instead
+function fixZeroNormals(root) {
+  root.traverse(q => { const g = q.geometry, n = g && g.attributes.normal; if (!n) return; let c = null;
+    for (let i = 0; i < n.count; i++) { const x = n.getX(i), y = n.getY(i), z = n.getZ(i); if (x * x + y * y + z * z > 1e-8) continue;
+      if (!c) { if (!g.boundingBox) g.computeBoundingBox(); c = g.boundingBox.getCenter(new THREE.Vector3()); }
+      const p = g.attributes.position, dx = p.getX(i) - c.x, dy = p.getY(i) - c.y, dz = p.getZ(i) - c.z, l = Math.hypot(dx, dy, dz) || 1;
+      if (Math.hypot(dx, dy, dz) < 1e-6) n.setXYZ(i, 0, 1, 0); else n.setXYZ(i, dx / l, dy / l, dz / l); }
+    if (c) n.needsUpdate = true; });
+}
+function headCore(head) {
+  const b = new THREE.Box3(), tb = new THREE.Box3(); head.updateMatrix();
+  for (const ch of head.children) { if (!ch.isMesh || ch.userData.crestTuft || ch.userData.furClump || ch.position.length() > .06) continue; const g = ch.geometry; if (!g.boundingBox) g.computeBoundingBox(); ch.updateMatrix(); tb.copy(g.boundingBox).applyMatrix4(ch.matrix); b.union(tb); }
+  if (b.isEmpty()) { for (const ch of head.children) if (ch.isMesh) { const g = ch.geometry; if (!g.boundingBox) g.computeBoundingBox(); ch.updateMatrix(); tb.copy(g.boundingBox).applyMatrix4(ch.matrix); b.union(tb); } }
+  return b;
+}
 export function buildCreature(spId) {
   const sp = SPECIES[spId];
   const root = new THREE.Group(); root.name = spId;
@@ -1224,8 +1251,9 @@ export function buildCreature(spId) {
   // grown forms: bigger, with a soft crest of tufts on the head
   if (sp.size) {
     const sizer = new THREE.Group(); root.remove(body); sizer.add(body); root.add(sizer); sizer.scale.setScalar(sp.size); R.height *= sp.size; R.sizer = sizer;
-    if (R.head) { root.updateMatrixWorld(true); const hb = new THREE.Box3().setFromObject(R.head); const top = R.head.worldToLocal(new THREE.Vector3((hb.min.x + hb.max.x) / 2, hb.max.y, (hb.min.z + hb.max.z) / 2));
-      for (let i = 0; i < 3; i++) { const t = blob(i === 1 ? sp.col.c : sp.col.a, .07 - i * .012, .16 - i * .03, .07 - i * .012, 0, top.y + .06 - i * .03, top.z - .05 - i * .09, R.head); t.rotation.x = -.5 - i * .25; } }
+    if (R.head) { const hc = headCore(R.head), top = new THREE.Vector3(0, hc.max.y, (hc.min.z + hc.max.z) / 2);
+      // the crest grows from the top of the skull itself (not above the ears or horns)
+      for (let i = 0; i < 3; i++) { const t = blob(i === 1 ? sp.col.c : sp.col.a, .07 - i * .012, .16 - i * .03, .07 - i * .012, 0, top.y + .02 - i * .03, top.z - .05 - i * .09, R.head); t.rotation.x = -.5 - i * .25; t.userData.crestTuft = true; } }
   }
   // grown forms get features of their own, not just a bigger body
   if (sp.grownFrom) {
@@ -1302,7 +1330,7 @@ export function buildCreature(spId) {
   const FURRY = { fox: 1, otter: 1, fawn: 1, bunny: 1, ferret: 1, boar: 1 };
   if (FURRY[sp.shape] && R.head) {
     root.updateMatrixWorld(true);
-    const hb = new THREE.Box3(); for (const ch of R.head.children) if (ch.isMesh) hb.expandByObject(ch); const hmin = R.head.worldToLocal(hb.min.clone()), hmax = R.head.worldToLocal(hb.max.clone());
+    const hcb = headCore(R.head), hmin = hcb.min.clone(), hmax = hcb.max.clone();
     const hs = Math.max(.12, (hmax.x - hmin.x) / 2), hy = (hmin.y + hmax.y) / 2, hz = (hmin.z + hmax.z) / 2;
     const furA = new THREE.Color(sp.col.a).lerp(new THREE.Color('#ffffff'), .08).getStyle(), furB = sp.col.b;
     const tuft = (col, r, h, x, y, z, rx, rz, parent) => { const t = cone(col, r, h, x, y, z, parent, { rough: .9 }); t.geometry = furClumpGeo(r, h, (R.tufts ? R.tufts.length : 0) + 1); t.userData.furClump = true; t.rotation.set(rx, 0, rz); t.castShadow = false; t.userData.r0 = t.rotation.clone(); (R.tufts || (R.tufts = [])).push(t); return t; };
@@ -1463,7 +1491,10 @@ export function buildCreature(spId) {
     m.onBeforeCompile = (shd, r) => { if (prev) prev(shd, r); shd.uniforms.uFT = R.furU.uT; shd.uniforms.uFA = R.furU.uA;
       shd.vertexShader = 'attribute float aFurTip;\nuniform float uFT;\nuniform float uFA;\n' + shd.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec3 p = position * 9.0; float g = 0.65 + 0.35 * sin(uFT * 0.45 + p.x * 0.2);
-          transformed += vec3(sin(uFT * 2.3 + p.x + p.z * 0.8), 0.35 * sin(uFT * 3.4 + p.y * 1.3), cos(uFT * 1.9 + p.z + p.y * 0.6)) * uFA * g * aFurTip; }`); };
+          transformed += vec3(sin(uFT * 2.3 + p.x + p.z * 0.8), 0.35 * sin(uFT * 3.4 + p.y * 1.3), cos(uFT * 1.9 + p.z + p.y * 0.6)) * uFA * g * aFurTip; }`);
+      // fur locks carry the coat's own outward normal: light them by it from both faces, so the back of a lock
+      // never shows as a dark patch
+      if (m.side === THREE.DoubleSide) shd.fragmentShader = shd.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;'); };
     const key = m.customProgramCacheKey ? m.customProgramCacheKey() : ''; m.customProgramCacheKey = () => key + '_fur1'; });
   // see-through jelly bell: brighter at the edges, like light caught in glass
   root.traverse(o => { if (!o.isMesh || !o.userData.jellyGlow) return; const m = o.material, cg = new THREE.Color(sp.col.a);
@@ -1609,6 +1640,7 @@ export function buildCreature(spId) {
     for (let i = 0; i < n; i++) { const m = new THREE.Mesh(SPH_TINY, am); m.castShadow = false; m.userData.off = i / n + Math.sin(i * 12.9898) * .07; m.userData.seed = (Math.sin(i * 78.233) * 43758.5453) % 1; root.add(m); R.aura.parts.push(m); }
   }
   root.userData.rig = R;
+  fixZeroNormals(root);
   return R;
 }
 
@@ -1618,7 +1650,7 @@ let _zzzTex = null; const _aV = new THREE.Vector3();
 let _night = 0; export function setNight(v) { _night = v;
   // skin on the realistic bodies: a soft floor of sky light in shade by day, less after dark, plus a faint cool
   // edge of moonlight at night so faces (darker skin above all) never turn into flat black shapes
-  MH_SKIN.fill.value = .45 - .2 * v; MH_SKIN.rim.value = .35 * v; }
+  MH_SKIN.fill.value = .5 - .15 * v; MH_SKIN.rim.value = .4 * v; }
 const _sunD = new THREE.Vector3(0, 1, 0), _hFwd = new THREE.Vector3(); export function setSun(d) { _sunD.copy(d); }
 const SHINE = { fox: '#c6ff73', ferret: '#c6ff73', boar: '#ffcf6a', fawn: '#a8e8ff' };
 function zzzTex() {
@@ -2739,7 +2771,7 @@ export function buildPerson(look) {
   P.brows = [-1, 1].map(s => { const bg = new THREE.Group(); bg.position.set(s * .075, .19, .185); bg.userData.s = s; head.add(bg); const b = blob(L.hair, .045, .012, .015, 0, 0, 0, bg); b.rotation.z = s * .1; b.material = browMat(L.hair, L.skin, s); return bg; });
   // a flush in the cheeks after running (and a touch in the cold), and a breath cloud on cold slopes
   P.blush = [-1, 1].map(s => { const b = new THREE.Mesh(SPH_LO, new THREE.MeshStandardMaterial({ color: '#df5f66', roughness: .7, transparent: true, opacity: 0, depthWrite: false })); b.scale.set(.04, .024, .012); b.position.set(s * .078, .086, .182); b.castShadow = false; b.renderOrder = 2; head.add(b); return b; });
-  P.breathM = new THREE.Mesh(SPH_LO, new THREE.MeshStandardMaterial({ color: '#f2f7fb', roughness: 1, transparent: true, opacity: 0, depthWrite: false, emissive: '#dfeaf2', emissiveIntensity: .25 })); P.breathM.visible = false; P.breathM.castShadow = false; head.add(P.breathM);
+  P.breathM = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: '#f2f7fb', transparent: true, opacity: 0, depthWrite: false })); P.breathM.visible = false; head.add(P.breathM); // a soft puff, not a ball
   P.cheeks = [-1, 1].map(s => blob(new THREE.Color(L.skin).multiplyScalar(.98).getStyle(), .042, .022, .02, s * .075, .082, .172, head, { noShadow: true, lo: true }));
   // the line where the lips meet: a gentle curve that deepens into a smile
   const mg = new THREE.TorusGeometry(.036, .0045, 6, 18, Math.PI); mg.scale(1, .3, 1);
@@ -3132,7 +3164,7 @@ export function buildPerson(look) {
 }
 // the realistic body: the old figure stays as an invisible rig that every pose still drives, and the props it
 // carries move onto the new body's bones
-const _mhKind = { shirt: 0, pants: 1, shoes: 0 };
+const _mhKind = { shirt: 0, pants: 1, shoes: 0, coat: 2 };
 function attachMH(P, L, lookId) {
   let H = null;
   try { H = buildMH(L, lookId, (hex, kind) => { const m = M(hex, { rough: kind === 'shoes' ? .55 : .85 }).clone(); m.side = THREE.DoubleSide; return kind === 'shoes' ? m : clothMat(m, _mhKind[kind]); }); }
@@ -3149,7 +3181,9 @@ function attachMH(P, L, lookId) {
   if (P.bagG) { const sj = J('spine'), sh = J('L.sh'); put(P.bagG, p.spine, 0, sh.y - sj.y - .06, -.15); P.bagY0 = P.bagG.position.y; P.bagG.scale.setScalar(.8); }
   if (P.paperMap) { const hj = J('hips'), sh = J('L.sh'); put(P.paperMap, p.hips, 0, sh.y - hj.y - .18, .3); P.paperMap.scale.setScalar(.85); }
   if (P.lantern) { const wj = J('R.wr'), ej = J('R.el'); put(P.lantern, p.R.el, 0, wj.y - ej.y - .03, .03); }
-  if (P.breathM) { P.breathM.layers.set(0); put(P.breathM, p.head, 0, -.06, .06); }
+  if (P.breathM && H.B.globes && H.B.globes.length === 2) { const gy = H.B.globes[0].position.y, gz = H.B.globes[0].position.z, bf = new THREE.Group(); bf.scale.setScalar(.5); bf.position.set(0, gy - .075, gz - .085); p.head.add(bf); P.breathM.layers.set(0); P.breathM.parent && P.breathM.parent.remove(P.breathM); bf.add(P.breathM); }
+  // the elder's walking cane goes into the new left hand
+  if (P.cane) { const wj = J('L.wr'), ej = J('L.el'); put(P.cane, p.L.el, 0, wj.y - ej.y - .035, .03); P.cane.scale.y = (wj.y - .015) / CANE_LEN; P.cane.traverse(q => { if (q.isMesh) { q.layers.set(0); q.castShadow = true; } }); }
   // head props (glasses, mask, hood, sun hat, earrings) were made for the old round head: they move onto the new
   // head in a frame that maps the old eye line and face onto this face, so they sit where the eyes and nose are
   const G = H.B.globes; if (P._headProps && P._headProps.length && G && G.length === 2) {
@@ -3357,7 +3391,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       // every few seconds the hands come up cupped in front of the mouth to blow warm breath into them
       P.warmT = (P.warmT ?? 3) - dt; if (P.warmT < -2.4) P.warmT = 4 + Math.random() * 3;
       const wk = k * (P.warmT < 0 ? Math.min(1, Math.sin(Math.min(1, -P.warmT / 2.4) * Math.PI) * 2) : 0); P.warmK = wk;
-      if (wk > .01) { [[R1, e1, 1], [L0, e0, -1]].forEach(([A, E, sg]) => { A.rotation.x += (-1.35 - A.rotation.x) * wk; A.rotation.z += (-sg * .78 - A.rotation.z) * wk; E.rotation.x += (-1.25 - E.rotation.x) * wk;
+      if (wk > .01) { [[R1, e1, 1], [L0, e0, -1]].forEach(([A, E, sg]) => { A.rotation.x += (-1.05 - A.rotation.x) * wk; A.rotation.z += (-sg * .78 - A.rotation.z) * wk; E.rotation.x += (-1.5 - E.rotation.x) * wk;
           const fs = E.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x += (.7 - f.rotation.x) * wk; }); }); P.head.rotation.x += .06 * wk; } } else P.warmK = 0; }
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
@@ -3567,7 +3601,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     P.sweatU.value += (want - P.sweatU.value) * Math.min(1, dt * (want > P.sweatU.value ? .25 : .04)); }
   if (P.blush) P.blush.forEach(b => { b.material.opacity = Math.min(.42, exert * .34 + cold * .12); b.visible = b.material.opacity > .01; });
   if (P.breathM) { const per = exert > .3 || (P.warmK || 0) > .3 ? 1.3 : 2.4, ph = ((t + (P.phase || 0)) % per) / per, on = cold > .05 && ph < .45;
-    P.breathM.visible = on; if (on) { const k = ph / .45; P.breathM.position.set(0, .005 + k * .02, .2 + k * .2); P.breathM.scale.setScalar(.02 + k * .09); P.breathM.material.opacity = cold * .4 * Math.sin(Math.PI * k); } }
+    P.breathM.visible = on; if (on) { const k = ph / .45; P.breathM.position.set(0, .005 + k * .02, .2 + k * .2); P.breathM.scale.setScalar(.07 + k * .26); P.breathM.material.opacity = cold * .4 * Math.sin(Math.PI * k); } }
   // lips part with the mouth: the lower lip and chin drop, teeth and tongue show inside;
   // a wide smile shows the top teeth, and the corners lift for smiles and sag when sad
   if (P.lipLow) {

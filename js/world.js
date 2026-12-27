@@ -1,6 +1,6 @@
 // Wildmere — the open world: terrain, water, tall grass, trees, towns, people.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { fbm, rng } from './noise.js';
 import { M, blob, buildPerson, buildPod } from './models.js';
@@ -195,14 +195,21 @@ function treeGeo(seed, kind, pal = 'green') {
   const R = rng(seed); const parts = [];
   if (kind === 'pine') {
     const tr = new THREE.CylinderGeometry(.16, .3, 2.2, 10, 3); tr.translate(0, 1.1, 0); parts.push(shadeBark(strip(tr), '#5a3d28', seed));
-    for (let i = 0; i < 4; i++) {
-      const R0 = 1.9 - i * .38, H0 = 2.2 - i * .2;
-      const c = new THREE.ConeGeometry(R0, H0, 16, 3); const cp = c.attributes.position;
+    // five whorls of drooping boughs instead of four stacked cones: each skirt is cut into ragged branch tips that
+    // sag at the ends and splay unevenly, the whorls overlap so no hard cone edge shows, and the top narrows to a spire
+    const NT = 5, cols = ['#1d5536', '#246640', '#2b7447', '#317f4d', '#3a8e55'];
+    for (let i = 0; i < NT; i++) {
+      const f = i / (NT - 1), R0 = 2.0 - f * 1.4, H0 = 1.9 - f * .6, y0 = 2.0 + i * 1.02 + f * f * .3;
+      const c = new THREE.ConeGeometry(R0, H0, 20, 3, true); c.deleteAttribute('normal'); c.deleteAttribute('uv'); const ci = mergeVertices(c), cp = ci.attributes.position;
       for (let k = 0; k < cp.count; k++) { const x = cp.getX(k), y = cp.getY(k), z = cp.getZ(k); const rad = Math.hypot(x, z); if (rad < 1e-4) continue;
         const t = THREE.MathUtils.clamp((H0 / 2 - y) / H0, 0, 1), ang = Math.atan2(z, x);
-        const sc = 1 + Math.sin(ang * 9 + i) * .1 * t * t; cp.setXYZ(k, x * sc, y - .28 * t * t * (rad / R0), z * sc); }
-      lumpy(c, .1, seed + i); c.translate(0, 2.2 + i * 1.25, 0);
-      const g2 = strip(c); parts.push(shadeFoliage(g2, ['#1f5a3a', '#266a42', '#2d7a4a', '#358a52'][i], 0, 2.2 + i * 1.25 - H0 * .15, 0, H0 * .6, seed + i, false));
+        // branch tips: a sharp scallop round the rim (narrow points with deep notches between), uneven per bough
+        const tip = Math.pow(Math.abs(Math.sin(ang * 2.5 + i * 1.7)), .6), uneven = .85 + .3 * Math.sin(ang * 2 + seed + i * 2.3);
+        const sc = 1 + (tip * .28 - .12) * t * t * uneven; cp.setXYZ(k, x * sc, y - (.38 + tip * .22) * t * t * (rad / R0), z * sc); }
+      lumpy(ci, .09, seed + i); ci.computeVertexNormals(); ci.translate(0, y0, 0);
+      const g2 = ci.toNonIndexed(); parts.push(shadeFoliage(g2, cols[i], 0, y0 - H0 * .15, 0, H0 * .7, seed + i, false));
+      // the shaded underside of the whorl, so looking up from below shows dark needles, not sky
+      const un = new THREE.CircleGeometry(R0 * .92, 10); un.rotateX(Math.PI / 2); un.translate(0, y0 - H0 / 2 + .02, 0); parts.push(shadeFoliage(strip(un), '#163f28', 0, y0, 0, H0, seed + i + 9, false));
     }
   } else {
     const tr = new THREE.CylinderGeometry(.18, .38, 2.8, 10, 3); const tp = tr.attributes.position;
@@ -225,7 +232,15 @@ function treeGeo(seed, kind, pal = 'green') {
   return mergeGeometries(parts);
 }
 function rockGeo(seed) {
-  const g = strip(lumpy(new THREE.IcosahedronGeometry(1, 3), .35, seed, 1, .7, 1.1)); g.computeVertexNormals();
+  // a weathered boulder: welded into one smooth surface (no flat facets), worn by a few broad bulges and a finer
+  // grain, with one or two flatter fracture faces where a piece split off, and a flattened base that sits in the ground
+  const g0 = new THREE.IcosahedronGeometry(1, 3); g0.deleteAttribute('normal'); g0.deleteAttribute('uv'); const gi = mergeVertices(g0); lumpy(gi, .3, seed, 1, .72, 1.1);
+  { const pp = gi.attributes.position, v = new THREE.Vector3(), R = rng(seed + 5), cuts = [0, 1].map(() => new THREE.Vector3(R() - .5, R() * .6, R() - .5).normalize());
+    for (let i = 0; i < pp.count; i++) { v.fromBufferAttribute(pp, i); const r = v.length(), d = v.clone().divideScalar(r);
+      v.multiplyScalar(1 + fbm(d.x * 5 + seed, d.y * 5 + d.z * 4, 2) * .05);
+      for (const c of cuts) { const k = v.dot(c) - .62; if (k > 0) v.addScaledVector(c, -k * .8); }
+      if (v.y < -.35) v.y = -.35 + (v.y + .35) * .3; pp.setXYZ(i, v.x, v.y, v.z); } }
+  gi.computeVertexNormals(); const g = gi.toNonIndexed();
   const n = g.attributes.normal, p = g.attributes.position, col = new Float32Array(p.count * 3);
   const stone = new THREE.Color('#8c8a84'), dark = new THREE.Color('#6a6862'), moss = new THREE.Color('#5f8f3a'), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
@@ -712,12 +727,13 @@ export function buildWorld(scene, quality = 1) {
           diffuseColor.rgb *= 1.0 + c * 1.1 * k; } }`)
         .replace('#include <normal_fragment_maps>', `#ifdef USE_NORMALMAP_TANGENTSPACE
       { vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
-        #ifdef TERR_ANTITILE
-        // a second, rotated and larger sample blended in by noise, so the ground grain never shows a repeat
+        // a second, rotated and larger sample blended in by noise, so the ground grain never shows a repeat (on
+        // phones too: one more look-up is cheap, and the repeat showed plainly on open snow slopes)
         vec3 mapN2 = texture2D(normalMap, mat2(.8, -.6, .6, .8) * vNormalMapUv * .41 + vec2(.37, .11)).xyz * 2.0 - 1.0;
         mapN = normalize(mix(mapN, mapN2, smoothstep(.3, .7, tn(vTw.xz * .08))));
-        #endif
-        mapN.xy *= normalScale * mix(.55, 1.6, vPath) * (1.0 - vWet * .5);
+        // the map is laid flat from above, so on a steep slope it smears downhill: ease it off as the ground tilts
+        float steepN = smoothstep(.12, .45, 1.0 - normalize(vTn).y);
+        mapN.xy *= normalScale * mix(.55, 1.6, vPath) * (1.0 - vWet * .5) * (1.0 - steepN * .6);
         normal = normalize(tbn * mapN); }
       #endif`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>

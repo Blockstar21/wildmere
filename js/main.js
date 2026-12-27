@@ -14,7 +14,7 @@ import { patchFog, setupFX } from './fx.js';
 import { loadMH } from './mhperson.js';
 patchFog();
 
-export const UPDATE = 218;
+export const UPDATE = 219;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -43,6 +43,9 @@ const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 
 const hemi = new THREE.HemisphereLight('#d6ecff', '#6a7a3a', 1.1); scene.add(hemi);
+// a soft warm fill from just above the camera toward the ranger, only at dusk and after dark, the way a game camera
+// carries a little light with it: faces and clothes keep their colour instead of sinking into black shadow
+const camFill = new THREE.DirectionalLight('#ffe6cc', 0); scene.add(camFill); scene.add(camFill.target);
 const sun = new THREE.DirectionalLight('#ffe9c8', 2.6); sun.castShadow = true;
 sun.shadow.mapSize.set(quality ? 2048 : 1024, quality ? 2048 : 1024);
 const SC = 38; Object.assign(sun.shadow.camera, { left: -SC, right: SC, top: SC, bottom: -SC, near: 1, far: 220 });
@@ -203,7 +206,7 @@ const butterflies = (() => {
     const L = new THREE.Group(), R = new THREE.Group();
     const wl = new THREE.Mesh(wg, m); wl.rotation.x = -Math.PI / 2; wl.position.z = .02; L.add(wl);
     const wr = new THREE.Mesh(wg, m); wr.rotation.x = -Math.PI / 2; wr.scale.x = -1; wr.position.z = .02; R.add(wr);
-    g.add(L, R); g.scale.setScalar(.9 + Math.random() * .5); g.visible = false; scene.add(g);
+    g.add(L, R); g.scale.setScalar(.32 + Math.random() * .16); g.visible = false; scene.add(g); // a real butterfly's size: about a hand across
     B.push({ g, L, R, pos: V(), tgt: V(), ph: Math.random() * 6.28, rest: 0, life: 0, sp: 1.2 + Math.random() * .8 });
   }
   const dir = V();
@@ -236,6 +239,9 @@ const butterflies = (() => {
       b.ph += dt * (b.rest > 0 ? 2 : 14 + i % 4);
       const flap = b.rest > 0 ? .9 + Math.sin(b.ph) * .25 : Math.sin(b.ph) * 1.05 + .25;
       b.L.rotation.z = flap; b.R.rotation.z = -flap;
+      // keep clear of the camera: one drifting right in front of the lens would fill the screen, so it veers off and fades
+      const cd = b.pos.distanceTo(camera.position); if (cd < 2.2) { dir.subVectors(b.pos, camera.position).normalize(); b.pos.addScaledVector(dir, (2.2 - cd) * Math.min(1, dt * 3)); b.tgt.addScaledVector(dir, .5); }
+      b.g.visible = cd > 1.1;
       b.g.position.copy(b.pos);
     });
   };
@@ -265,6 +271,7 @@ function applyTime(t) {
   sun.intensity = elev > -.05 ? 2.6 * Math.max(.18, day) : .55;
   hemi.color.copy(C('#20305a')).lerp(C('#d6ecff'), day); hemi.groundColor.copy(C('#1a2420')).lerp(C('#6a7a3a'), day);
   hemi.intensity = .55 + .55 * day;
+  camFill.intensity = .55 * (1 - day) + .2 * dusk;
   starGroup.material.opacity = night * .95;
   world.horizon.children.forEach(m => m.material.color.copy(C('#2a3458')).lerp(C('#ffffff'), day).lerp(C('#e0a890'), dusk * .5));
   world.sunSprite.material.opacity = Math.max(0, Math.min(1, (elev + .08) * 5));
@@ -1035,7 +1042,9 @@ function updateWorld(dt) {
 
 function updateFollower(dt) {
   if (!follower || mode === 'title') return;
-  const behind = P.pos.clone().add(V(-Math.sin(P.heading) * 1.7 + Math.cos(P.heading) * .7, 0, -Math.cos(P.heading) * 1.7 - Math.sin(P.heading) * .7));
+  // bigger partners keep a bigger gap, so they never stand inside the ranger
+  const gsz = SPECIES[follower.sp] && SPECIES[follower.sp].size || 1, gb = 1.7 + (gsz - 1) * 1.6, gs = .85 + (gsz - 1) * .8;
+  const behind = P.pos.clone().add(V(-Math.sin(P.heading) * gb + Math.cos(P.heading) * gs, 0, -Math.cos(P.heading) * gb - Math.sin(P.heading) * gs));
   behind.y = follower.pos.y; // compare on the ground plane only: on slopes and at the shore the heights differ and the partner would walk on the spot
   const d = follower.pos.distanceTo(behind);
   let state = 'idle', sp = 0;
@@ -1243,6 +1252,7 @@ renderer.setAnimationLoop(() => {
   world.horizon.position.set(tmpV.x, 0, tmpV.z);
   world.sunSprite.position.copy(tmpV).addScaledVector(SUN_DIR, 360); starGroup.position.copy(tmpV);
   fx.setNight(nightK);
+  camFill.position.copy(camera.position); camFill.position.y += 1.2; camFill.target.position.copy(P.pos); camFill.target.position.y += 1.1;
   fx.render(tmpV);
 });
 
@@ -1253,4 +1263,4 @@ addEventListener('pointerdown', () => audio.init(), { once: true });
 addEventListener('keydown', () => audio.init(), { once: true });
 saves.init().then(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
 saves.onChange(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
-window.__wm = { kin: { buildCreature, animateCreature, SPECIES, scene }, cam: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; }, get dist() { return camDist; }, set dist(v) { camDist = v; }, get lookY() { return camLookY; }, set lookY(v) { camLookY = v; } }, G, P, player, skipStone, ambient, butterflies, fireflies, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
+window.__wm = { dbg: { S: () => S(), setFollower: () => setFollower(), DAY, makeMon, follower: () => follower, settings }, kin: { buildCreature, animateCreature, SPECIES, scene }, cam: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; }, get dist() { return camDist; }, set dist(v) { camDist = v; }, get lookY() { return camLookY; }, set lookY(v) { camLookY = v; } }, G, P, player, skipStone, ambient, butterflies, fireflies, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };

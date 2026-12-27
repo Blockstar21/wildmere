@@ -23,7 +23,8 @@ const CSS = `
 #wmMapBar button.pin{background:#d99a2b}
 #wmMapTip{position:absolute;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(16,55,44,.85);color:#fff;font:600 14px Nunito,sans-serif;padding:7px 14px;border-radius:12px;z-index:2;white-space:nowrap;pointer-events:none}
 #wmMini{position:fixed;top:calc(70px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:116px;height:132px;z-index:5;display:none;border:0;padding:0;background:none}
-#wmMini canvas{width:116px;height:116px;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#wmMini canvas{position:static;inset:auto;width:116px;height:116px;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+@media (max-width:520px){#wmMini{width:92px;height:106px;top:calc(64px + env(safe-area-inset-top))} #wmMini canvas{width:92px;height:92px}}
 #wmMini span{display:block;text-align:center;font:700 12px Fredoka,sans-serif;color:#fff;text-shadow:0 1px 3px #000;margin-top:1px}
 body.playing #wmMini{display:block} body.uiopen #wmMini, body.battle #wmMini, body.mapopen #wmMini{display:none}
 `;
