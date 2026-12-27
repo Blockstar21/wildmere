@@ -3086,6 +3086,7 @@ function haloTex() {
 const AK = [.5, .7, -1.2, -.75];
 const STRAP = [.05, -.6, -.2, -1.9];
 const CLASP = [-.1, 1, .65, -.3];
+const COUGH = [-1.9, -.4, -.55, -1.1];
 export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.t += dt;
   if (P.lantern) { const on = !!P.lanternOn && extra.throw == null && !extra.wave; P.lanternK = (P.lanternK || 0) + ((on ? 1 : 0) - (P.lanternK || 0)) * Math.min(1, dt * 4); P.lantern.visible = P.lanternK > .02;
@@ -3261,7 +3262,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets', 'akimbo', 'clasp'); if (!P.cane) opts.push('tap'); if (P.paperMap) opts.push('map'); if (P.bagG) opts.push('bag'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'bag' ? 2.6 : P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'akimbo' ? 4.5 : P.act === 'clasp' ? 5.5 : P.act === 'tap' ? 4.2 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets', 'akimbo', 'clasp'); if (!P.cane) opts.push('tap'); opts.push('cough'); if (P.paperMap) opts.push('map'); if (P.bagG) opts.push('bag'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'bag' ? 2.6 : P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'akimbo' ? 4.5 : P.act === 'clasp' ? 5.5 : P.act === 'tap' ? 4.2 : P.act === 'cough' ? 2.4 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
   P.yawnK = 0; P.thinkK = 0;
   if (P.paperMap && P.act !== 'map') P.paperMap.visible = false;
   if (P.act) {
@@ -3284,6 +3285,13 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       // with a relaxed lean onto one foot (only the free hand for someone holding a cane)
       // hands on hips: both hands come to rest on the hips with the elbows out to the sides, a slight lean back,
       // the weight settling onto one leg and a small tilt of the head, held for a few seconds
+      // a cough: the hand comes up loosely fisted in front of the mouth, two quick coughs jolt the head and
+      // shoulders forward, then a little clearing of the throat and the hand drops back
+      else if (P.act === 'cough') { const p = P.actP, hk = Math.min(1, Math.sin(Math.PI * Math.min(1, p * 1.15)) * 2.2) * idle;
+        const jolt = Math.exp(-Math.pow((p - .34) / .035, 2)) + Math.exp(-Math.pow((p - .52) / .035, 2)) * .85 + Math.exp(-Math.pow((p - .72) / .04, 2)) * .3;
+        R1.rotation.x += (COUGH[0] - R1.rotation.x) * hk; R1.rotation.y += (COUGH[1] - R1.rotation.y) * hk; R1.rotation.z += (COUGH[2] - R1.rotation.z) * hk; e1.rotation.x += (COUGH[3] - e1.rotation.x) * hk;
+        const fs = e1.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x += (1.0 - f.rotation.x) * hk; });
+        P.head.rotation.x += .16 * jolt; P.hips.rotation.x += .045 * jolt; if (P.torso) P.torso.scale.y *= 1 - .015 * jolt; P.coughK = jolt * idle; }
       // waiting about: one foot taps its toe up and down with the heel planted, in little bursts, while the
       // fingers of that hand drum on the thigh one after another and the head bobs faintly with the beat
       else if (P.act === 'tap') { const sd = P.akSide ?? (P.akSide = Math.random() < .5 ? 0 : 1), lg = P.legs[sd], an = lg.userData.ankle, tt = P.actP * P.actLen;
@@ -3356,6 +3364,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
         P.arms.forEach(A => { if (A.userData.py0 === undefined) A.userData.py0 = A.position.y; A.position.y = A.userData.py0 + .007 * br * k; });
         P.head.rotation.x -= .03 * br * k; P.pantBr = br; }
       else P.arms.forEach(A => { if (A.userData.py0 !== undefined) A.position.y = A.userData.py0; }); }
+    if (P.act === 'cough' && P.coughK > .05 && !extra.talk) { const ck = Math.min(1, P.coughK); P.mouth.scale.set(1 - ck * .2, 1 + ck * 1.6, 1); P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + ck * .016, .01); }
     if (P.act === 'yawn' && P.yawnK > .05 && !extra.talk) { const yk = P.yawnK; P.mouth.scale.set(1 - yk * .3, 1 + yk * 3.2, 1); P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + yk * .03, .01); }
     // talking hands: people move between a few gestures as they speak: explaining with one hand, both hands open,
     // a hand to the chest, offering a hand forward, and a quick shrug with raised brows and a head tilt
