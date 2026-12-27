@@ -1262,6 +1262,16 @@ export function buildCreature(spId) {
     }
     if (!['jelly', 'wisp', 'turtle'].includes(sp.shape)) for (const sx of [-1, 1]) blob('#ff8fa8', .06, .035, .015, sx * (face[3] + .1), face[1] + .06, face[2] - .03, R.head, { opacity: .5, noShadow: true });
   }
+  // each tuft of fur (cheek fluff, crown, chin ruff) is a real clump of fine locks rather than a smooth spike:
+  // a few thin tapering strands rooted across the base, splaying a little and curling at the tips
+  function furClumpGeo(r, h, seed) { const pos = [], idx = [], NS = 3, NR = 3; let rs = seed * 9973 % 2147483647 || 1; const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+    for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + rnd(), d = k ? r * (.45 + rnd() * .4) : 0, bx = Math.cos(a) * d, bz = Math.sin(a) * d, len = h * (.8 + rnd() * .3), lean = (k ? .35 : 0) + rnd() * .1, sr = r * (.42 + rnd() * .12), curl = (rnd() - .5) * .6;
+      const at = u => new THREE.Vector3(bx * (1 + u * lean * 2) + Math.sin(curl) * u * u * len * .25, -h / 2 + u * len, bz * (1 + u * lean * 2) + Math.cos(curl) * u * u * len * .12), base = pos.length / 3;
+      for (let i = 0; i <= NS; i++) { const u = i / NS, c0 = at(u), tg = at(Math.min(1, u + .02)).sub(at(Math.max(0, u - .02))).normalize(), nx = new THREE.Vector3(0, 0, 1).cross(tg).normalize(), by = tg.clone().cross(nx), rr = sr * (1 - u * .82);
+        for (let j = 0; j < NR; j++) { const an = j / NR * Math.PI * 2, q = c0.clone().addScaledVector(nx, Math.cos(an) * rr).addScaledVector(by, Math.sin(an) * rr); pos.push(q.x, q.y, q.z); } }
+      for (let i = 0; i < NS; i++) for (let j = 0; j < NR; j++) { const i0 = base + i * NR + j, i1 = base + i * NR + (j + 1) % NR; idx.push(i0, i1, i0 + NR, i1, i1 + NR, i0 + NR); }
+      const e = at(1.08), ei = pos.length / 3; pos.push(e.x, e.y, e.z); for (let j = 0; j < NR; j++) idx.push(base + NS * NR + j, base + NS * NR + (j + 1) % NR, ei); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; }
   // fur detail on the furry ones: cheek fluff, a tuft on the crown, a soft ruff under the chin, whiskers
   const FURRY = { fox: 1, otter: 1, fawn: 1, bunny: 1, ferret: 1, boar: 1 };
   if (FURRY[sp.shape] && R.head) {
@@ -1269,7 +1279,7 @@ export function buildCreature(spId) {
     const hb = new THREE.Box3(); for (const ch of R.head.children) if (ch.isMesh) hb.expandByObject(ch); const hmin = R.head.worldToLocal(hb.min.clone()), hmax = R.head.worldToLocal(hb.max.clone());
     const hs = Math.max(.12, (hmax.x - hmin.x) / 2), hy = (hmin.y + hmax.y) / 2, hz = (hmin.z + hmax.z) / 2;
     const furA = new THREE.Color(sp.col.a).lerp(new THREE.Color('#ffffff'), .08).getStyle(), furB = sp.col.b;
-    const tuft = (col, r, h, x, y, z, rx, rz, parent) => { const t = cone(col, r, h, x, y, z, parent, { rough: .9 }); t.rotation.set(rx, 0, rz); t.castShadow = false; t.userData.r0 = t.rotation.clone(); (R.tufts || (R.tufts = [])).push(t); return t; };
+    const tuft = (col, r, h, x, y, z, rx, rz, parent) => { const t = cone(col, r, h, x, y, z, parent, { rough: .9 }); t.geometry = furClumpGeo(r, h, (R.tufts ? R.tufts.length : 0) + 1); t.userData.furClump = true; t.rotation.set(rx, 0, rz); t.castShadow = false; t.userData.r0 = t.rotation.clone(); (R.tufts || (R.tufts = [])).push(t); return t; };
     for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) tuft(k === 1 ? furB : furA, hs * .14, hs * .42, sx * hs * (.9 - k * .04), hy - hs * (.12 + k * .14), hz + hs * (.12 - k * .08), .2 + k * .2, sx * -(1.9 + k * .25), R.head);
     for (let k = -1; k <= 1; k++) tuft(furA, hs * .12, hs * .4, k * hs * .14, hmax.y - hs * .1, hz - hs * .1, -.5, k * -.35, R.head);
     if (sp.shape !== 'bunny') { const neckY = R.head.position.y + hmin.y + hs * .1, neckZ = R.head.position.z + hz * .6;
