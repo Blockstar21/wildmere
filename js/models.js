@@ -2763,16 +2763,16 @@ export function buildPerson(look) {
       const sl = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(sx * .042, .075, .196), V3w(sx * .068, .045, .19), V3w(sx * .07, .012, .182)), 6, .003, 3), wm); head.add(sl);
     }
   }
-  if (L.glasses) {
+  if (L.glasses) { const gl = new THREE.Group(); head.add(gl); P.glassesG = gl;
     // reading glasses: thin rounded rims, clear lenses that catch the light, a bridge, hinges and arms back to the ears
     const fm = M('#4a3a30', { metal: .35, rough: .35 }), lm = new THREE.MeshStandardMaterial({ color: '#dfe8ee', roughness: .04, metalness: .1, transparent: true, opacity: .2, depthWrite: false });
     for (const s of [-1, 1]) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(.04, .0045, 6, 24), fm); rim.scale.set(1.12, .86, 1); rim.position.set(s * .072, .13, .202); rim.rotation.y = s * .12; head.add(rim);
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(.04, 20), lm); lens.scale.set(1.12, .86, 1); lens.position.set(s * .072, .13, .2015); lens.rotation.y = s * .12; lens.renderOrder = 2; lens.castShadow = false; head.add(lens);
-      blob('#4a3a30', .006, .007, .006, s * .118, .135, .193, head, { noShadow: true, tiny: true, metal: .35 });
-      const arm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3w(s * .118, .135, .19), V3w(s * .19, .132, .12), V3w(s * .205, .128, .03), V3w(s * .198, .1, -.012)]), 10, .003, 4), fm); arm.castShadow = false; head.add(arm);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(.04, .0045, 6, 24), fm); rim.scale.set(1.12, .86, 1); rim.position.set(s * .072, .13, .202); rim.rotation.y = s * .12; gl.add(rim);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(.04, 20), lm); lens.scale.set(1.12, .86, 1); lens.position.set(s * .072, .13, .2015); lens.rotation.y = s * .12; lens.renderOrder = 2; lens.castShadow = false; gl.add(lens);
+      blob('#4a3a30', .006, .007, .006, s * .118, .135, .193, gl, { noShadow: true, tiny: true, metal: .35 });
+      const arm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3w(s * .118, .135, .19), V3w(s * .19, .132, .12), V3w(s * .205, .128, .03), V3w(s * .198, .1, -.012)]), 10, .003, 4), fm); arm.castShadow = false; gl.add(arm);
     }
-    const br = new THREE.Mesh(new THREE.TorusGeometry(.017, .0035, 5, 12, Math.PI), fm); br.position.set(0, .132, .205); head.add(br);
+    const br = new THREE.Mesh(new THREE.TorusGeometry(.017, .0035, 5, 12, Math.PI), fm); br.position.set(0, .132, .205); gl.add(br);
   }
   // small jewellery for some townsfolk: pearl studs or silver hoops in the ears
   const J = JEWEL[lookId];
@@ -3110,6 +3110,7 @@ const AK = [.5, .7, -1.2, -.75];
 const STRAP = [.05, -.6, -.2, -1.9];
 const CLASP = [-.1, 1, .65, -.3];
 const COUGH = [-1.9, -.4, -.55, -1.1];
+const SPECS = [-2.5, -.3, -.55, -.4];
 export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.t += dt;
   if (P.lantern) { const on = !!P.lanternOn && extra.throw == null && !extra.wave; P.lanternK = (P.lanternK || 0) + ((on ? 1 : 0) - (P.lanternK || 0)) * Math.min(1, dt * 4); P.lantern.visible = P.lanternK > .02;
@@ -3285,7 +3286,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets', 'akimbo', 'clasp'); if (!P.cane) opts.push('tap'); opts.push('cough'); if (P.paperMap) opts.push('map'); if (P.bagG) opts.push('bag'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'bag' ? 2.6 : P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'akimbo' ? 4.5 : P.act === 'clasp' ? 5.5 : P.act === 'tap' ? 4.2 : P.act === 'cough' ? 2.4 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets', 'akimbo', 'clasp'); if (!P.cane) opts.push('tap'); opts.push('cough'); if (P.glassesG) opts.push('specs', 'specs'); if (P.paperMap) opts.push('map'); if (P.bagG) opts.push('bag'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'bag' ? 2.6 : P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'akimbo' ? 4.5 : P.act === 'clasp' ? 5.5 : P.act === 'tap' ? 4.2 : P.act === 'cough' ? 2.4 : P.act === 'specs' ? 2.2 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
   P.yawnK = 0; P.thinkK = 0;
   if (P.paperMap && P.act !== 'map') P.paperMap.visible = false;
   if (P.act) {
@@ -3308,6 +3309,12 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       // with a relaxed lean onto one foot (only the free hand for someone holding a cane)
       // hands on hips: both hands come to rest on the hips with the elbows out to the sides, a slight lean back,
       // the weight settling onto one leg and a small tilt of the head, held for a few seconds
+      // pushing the glasses back up: a fingertip comes up to the bridge and nudges them up the nose, the head
+      // tipping down a touch into it, then the hand drops and the glasses slowly slide back down a little
+      else if (P.act === 'specs') { const p = P.actP, hk = Math.min(1, Math.sin(Math.PI * Math.min(1, p * 1.1)) * 2) * idle;
+        R1.rotation.x += (SPECS[0] - R1.rotation.x) * hk; R1.rotation.y += (SPECS[1] - R1.rotation.y) * hk; R1.rotation.z += (SPECS[2] - R1.rotation.z) * hk; e1.rotation.x += (SPECS[3] - e1.rotation.x) * hk;
+        const fs = e1.userData.fingers; if (fs) fs.forEach((f, j) => { f.rotation.x += ((j === 0 ? .05 : 1.1) - f.rotation.x) * hk; });
+        P.head.rotation.x += .07 * hk; P.specsLift = Math.max(P.specsLift || 0, THREE.MathUtils.smoothstep(p, .38, .52)); }
       // a cough: the hand comes up loosely fisted in front of the mouth, two quick coughs jolt the head and
       // shoulders forward, then a little clearing of the throat and the hand drops back
       else if (P.act === 'cough') { const p = P.actP, hk = Math.min(1, Math.sin(Math.PI * Math.min(1, p * 1.15)) * 2.2) * idle;
@@ -3387,6 +3394,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
         P.arms.forEach(A => { if (A.userData.py0 === undefined) A.userData.py0 = A.position.y; A.position.y = A.userData.py0 + .007 * br * k; });
         P.head.rotation.x -= .03 * br * k; P.pantBr = br; }
       else P.arms.forEach(A => { if (A.userData.py0 !== undefined) A.position.y = A.userData.py0; }); }
+    if (P.glassesG) { if (P.act !== 'specs') P.specsLift = Math.max(0, (P.specsLift || 0) - dt / 25); const sl = P.specsLift || 0; P.glassesG.position.set(0, .007 * sl - .003, .003 * sl); }
     if (P.act === 'cough' && P.coughK > .05 && !extra.talk) { const ck = Math.min(1, P.coughK); P.mouth.scale.set(1 - ck * .2, 1 + ck * 1.6, 1); P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + ck * .016, .01); }
     if (P.act === 'yawn' && P.yawnK > .05 && !extra.talk) { const yk = P.yawnK; P.mouth.scale.set(1 - yk * .3, 1 + yk * 3.2, 1); P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + yk * .03, .01); }
     // talking hands: people move between a few gestures as they speak: explaining with one hand, both hands open,
