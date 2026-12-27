@@ -1679,9 +1679,9 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   // at a sound, a play-bow stretch, a quick scratch with a back foot, or a little loop in the air
   R.actT = (R.actT ?? (5 + Math.random() * 8)) - dt;
   if (!R.act && R.actT < 0) { R.actT = 8 + Math.random() * 9;
-    if (state === 'idle' && !R.mood && !(R.napK > .05) && !(R.pantK > .05)) { const o = ['sniff', 'yawn', 'perk', 'sneeze']; if (R.nightCall) o.push('call'); if (R.nearWater && !R.fly) o.push('drink', 'drink', 'drink'); if (R.wings.length && !R.fly) o.push('preen', 'wingstretch');
+    if (state === 'idle' && !R.mood && !(R.napK > .05) && !(R.pantK > .05)) { const o = ['sniff', 'yawn', 'perk', 'sneeze']; if (R.nightCall) o.push('call'); if (R.nearWater && !R.fly) o.push('drink', 'drink', 'drink'); if (R.wings.length && !R.fly) o.push('preen', 'wingstretch'); if (R.tongueG) o.push('lick', 'lick');
       if (R.fly) o.push('loop', 'loop'); else { o.push('shake'); if (R.legs.length >= 4) { o.push('bow', 'scratch'); if ((SPECIES[R.sp] || {}).shape !== 'turtle') o.push('pounce', 'roll'); if (R.tail && (SPECIES[R.sp] || {}).shape !== 'turtle') o.push('chase'); } else if (R.legs.length >= 2) o.push('bow'); }
-      R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { call: 2.2, swat: 1.3, drink: 4, sniff: 2.4, yawn: 2.2, perk: 2.6, sneeze: 1.3, pounce: 2.4, roll: 3.4, chase: 2.6, preen: 2.8, wingstretch: 2.4, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6 }[R.act]; } }
+      R.act = o[Math.floor(Math.random() * o.length)]; R.actP = 0; R.actLen = { call: 2.2, swat: 1.3, drink: 4, sniff: 2.4, yawn: 2.2, perk: 2.6, sneeze: 1.3, pounce: 2.4, roll: 3.4, chase: 2.6, preen: 2.8, wingstretch: 2.4, shake: 1.1, bow: 2.4, scratch: 1.8, loop: 1.6, lick: 1.5 }[R.act]; } }
   R.lapK = 0; let actK = 0; if (!R.fly) b.rotation.z = 0; if (R.slide) b.rotation.x = 0;
   if (R.act) { R.actP += dt / R.actLen;
     if (R.actP >= 1 || state !== 'idle' || R.mood) R.act = null;
@@ -1853,6 +1853,12 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
     R.pantK = (R.pantK || 0) + (pk - (R.pantK || 0)) * Math.min(1, dt * 6);
     const pkk = R.pantK, beat = Math.sin(t * 12);
     if (R.tongueG) { const lap = (R.lapK || 0) > .2 ? Math.max(0, Math.sin(t * 9)) : 0, on = pkk > .03 || lap > .05; R.tongueG.visible = on; if (on) { const z = Math.max(pkk, lap * .9); R.tongueG.scale.set(1, 1, z); R.tongueG.rotation.x = .25 + z * .45 + beat * .08 * pkk + .2 * lap; } }
+    // licking its lips and nose: the tongue slips out, curls up over the nose and sweeps across in two quick
+    // licks, the mouth parting a little and the head tipping up into it, then it tucks away again
+    if (R.tongueG && R.act === 'lick' && !(pkk > .03)) { const p = R.actP || 0, lk = Math.max(0, Math.sin(Math.min(1, p / .42) * Math.PI)) + Math.max(0, Math.sin(Math.max(0, Math.min(1, (p - .5) / .42)) * Math.PI));
+      if (lk > .02) { R.tongueG.visible = true; R.tongueG.scale.set(1, 1, .35 + .75 * lk); R.tongueG.rotation.set(.15 - 1.05 * lk, Math.sin(p * Math.PI * 4) * .55 * lk, 0); if (R.mouth) R.mouth.scale.y *= 1 + .7 * lk; if (R.head) R.head.rotation.x -= .08 * lk; }
+      else R.tongueG.visible = false; }
+    else if (R.tongueG && !(pkk > .03) && !((R.lapK || 0) > .2)) R.tongueG.rotation.y = 0;
     if (pkk > .03) { if (R.mouth && R.act !== 'yawn') R.mouth.scale.y *= 1 + 1.4 * pkk * (.8 + .2 * beat); b.scale.y = (R.napK > .002 ? b.scale.y : 1) * (1 + beat * .022 * pkk); if (R.head) R.head.rotation.x += beat * .025 * pkk; R._panting = true; }
     else if (R._panting) { R._panting = false; if (!(R.napK > .002)) b.scale.y = 1; }
     // cold breath clouds on Rimecrest
