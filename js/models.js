@@ -3224,6 +3224,15 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       P.mouth.scale.set(S.mx, S.my, 1); P.mouthIn.visible = S.op > .12; P.mouthIn.scale.set(.03 * Math.min(1.25, S.mx), .012 + S.op * .02, .01);
       if (S.stress && S.v === 0) P.head.rotation.x += .03 * S.op;
     } else { if (P.speech) { P.speech.op = 0; P.speech.syl = 0; P.speech.word = 0; } P.mouth.scale.set(1, 1, 1); P.mouthIn.visible = false; P.mouthIn.scale.set(.03, .012, .01); }
+    // out of breath: having stopped after a hard run, people breathe hard for a while through a slightly open
+    // mouth, the lips parting on each breath in and the shoulders lifting with it, slowing as they recover
+    { const want = !extra.talk && speed < .1 && !(P.act === 'yawn') ? THREE.MathUtils.smoothstep(P.puff || 0, .35, .8) : 0;
+      P.pantK = (P.pantK || 0) + (want - (P.pantK || 0)) * Math.min(1, dt * 3);
+      if (P.pantK > .02) { const k = P.pantK; P.pantPh = (P.pantPh || 0) + dt * (3.2 + 3.5 * k); const br = .5 + .5 * Math.sin(P.pantPh);
+        P.mouth.scale.set(1 - .12 * k, 1 + (.6 + 1.1 * br) * k, 1); P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + (.006 + .014 * br) * k, .01);
+        P.arms.forEach(A => { if (A.userData.py0 === undefined) A.userData.py0 = A.position.y; A.position.y = A.userData.py0 + .007 * br * k; });
+        P.head.rotation.x -= .03 * br * k; P.pantBr = br; }
+      else P.arms.forEach(A => { if (A.userData.py0 !== undefined) A.position.y = A.userData.py0; }); }
     if (P.act === 'yawn' && P.yawnK > .05 && !extra.talk) { const yk = P.yawnK; P.mouth.scale.set(1 - yk * .3, 1 + yk * 3.2, 1); P.mouthIn.visible = true; P.mouthIn.scale.set(.026, .012 + yk * .03, .01); }
     // talking hands: people move between a few gestures as they speak: explaining with one hand, both hands open,
     // a hand to the chest, offering a hand forward, and a quick shrug with raised brows and a head tilt
