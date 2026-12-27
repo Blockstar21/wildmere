@@ -3032,6 +3032,7 @@ function haloTex() {
 }
 // speed: 0 stand, ~0.5 walk, 1 run
 const AK = [.5, .7, -1.2, -.75];
+const STRAP = [.05, -.6, -.2, -1.9];
 export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.t += dt;
   if (P.lantern) { const on = !!P.lanternOn && extra.throw == null && !extra.wave; P.lanternK = (P.lanternK || 0) + ((on ? 1 : 0) - (P.lanternK || 0)) * Math.min(1, dt * 4); P.lantern.visible = P.lanternK > .02;
@@ -3069,6 +3070,13 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.arms[0].rotation.z = -.08 - (1 - a) * .02; P.arms[1].rotation.z = .08 + (1 - a) * .02;
   // elbows bend more on the forward swing and open out on the back swing
   P.arms.forEach((arm, i) => arm.userData.elbow.rotation.x = -.25 - a * (.32 + .5 * Math.max(0, i ? -sw : sw)) * (1 - run) - run * (1.35 + .2 * Math.max(0, i ? -sw : sw)));
+  // backpack straps: walking along with a backpack on, people now and then hook their hands round the shoulder
+  // straps at the chest for a while, elbows down at their sides, instead of swinging their arms
+  if (P.bagG) { P.strapT = (P.strapT ?? 4 + Math.random() * 6) - dt; if (P.strapT < 0) { P.strapT = 6 + Math.random() * 9; P.strapOn = !P.strapOn && Math.random() < .7; }
+    const want = P.strapOn && a > .25 && run < .3 ? 1 : 0; P.strapK = (P.strapK || 0) + (want - (P.strapK || 0)) * Math.min(1, dt * 4);
+    if (P.strapK > .01) { const k = P.strapK, ex = Math.sin(w * 2) * .03;
+      P.arms.forEach((arm, i) => { const sg = i ? 1 : -1, E = arm.userData.elbow, j = i && P.cane ? 0 : 1;
+        arm.rotation.x += (STRAP[0] + ex - arm.rotation.x) * k * j; arm.rotation.y += (sg * STRAP[1] - arm.rotation.y) * k * j; arm.rotation.z += (arm.rotation.z + sg * STRAP[2] - arm.rotation.z) * k * j; E.rotation.x += (STRAP[3] - E.rotation.x) * k * j; }); } }
   // standing still: breathing, a slow shift of weight from foot to foot, relaxed arm sway
   const idle = 1 - a, t = P.t, ph = P.phase ?? (P.phase = Math.random() * 6.28);
   const shift = Math.sin(t * .45 + ph);
@@ -3302,6 +3310,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   // an open hand while talking, and the odd small finger movement at rest
   P.arms.forEach((arm, ai) => { const el = arm.userData.elbow, fs = el.userData.fingers; if (!fs) return;
     let curl = .38 + Math.sin(t * .9 + ai * 2 + ph) * .04 * idle, spread = 0;
+    if ((P.strapK || 0) > .02) curl += (1.0 - curl) * P.strapK;
     if (ai === 1 && extra.throw != null) curl = extra.throw < .55 ? 1.35 : -.05;
     else if (ai === (P.cheerArm ?? 1) && (P.cheerK || 0) > .3) curl = 1.35;
     else if (ai === 1 && extra.wave) { curl = .05; spread = .14; }
