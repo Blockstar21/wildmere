@@ -153,7 +153,8 @@ function leatherNose(head, col, x, y, z, w) {
   const pad = new THREE.Mesh(_noseG, nm); pad.castShadow = false; g.add(pad);
   const dk = new THREE.Color(col).multiplyScalar(.35).lerp(new THREE.Color('#0a0606'), .5).getStyle();
   for (const sx of [-1, 1]) { const ns = new THREE.Mesh(new THREE.TorusGeometry(.2, .075, 5, 10, Math.PI * 1.1), M(dk, { rough: .6 })); ns.scale.set(1, .7, .5);
-    ns.position.set(sx * .4, -.02, .78); ns.rotation.set(-.25, sx * .5, sx > 0 ? Math.PI * .95 : Math.PI * .05 - .1); ns.castShadow = false; g.add(ns); }
+    ns.position.set(sx * .4, -.02, .78); ns.rotation.set(-.25, sx * .5, sx > 0 ? Math.PI * .95 : Math.PI * .05 - .1); ns.castShadow = false; ns.userData.nostril = sx; g.add(ns); }
+  g.userData.noseG = true;
   const gr = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(0, -.25, .86), V3w(0, -.75, .82), V3w(0, -1.25, .62)), 6, .045, 4), M(dk, { rough: .6 })); gr.castShadow = false; g.add(gr);
   return g;
 }
@@ -1168,7 +1169,7 @@ B.boar = (c, R) => {
     const dg = new THREE.LatheGeometry(pr, 24); dg.rotateX(Math.PI / 2);
     const sm = M('#b9a48c', { rough: .25, nose: 1 }); sm.userData.nose = true;
     const disc = new THREE.Mesh(dg, sm); disc.scale.set(1, .78, 1); disc.position.set(0, -.075, .455); disc.castShadow = false; head.add(disc);
-    for (const sx of [-1, 1]) { const nh = blob('#1e1312', .03, .038, .02, sx * .052, -.075, .468, head, { noShadow: true, lo: true, rough: .5 }); nh.rotation.z = sx * .35;
+    for (const sx of [-1, 1]) { const nh = blob('#1e1312', .03, .038, .02, sx * .052, -.075, .468, head, { noShadow: true, lo: true, rough: .5 }); nh.rotation.z = sx * .35; nh.userData.nostril = sx;
       const rim = new THREE.Mesh(new THREE.TorusGeometry(.034, .007, 5, 14), M('#8a7660', { rough: .5 })); rim.scale.set(.9, 1.15, .6); rim.rotation.z = sx * .35; rim.position.set(sx * .052, -.075, .472); rim.castShadow = false; head.add(rim); }
     const gv = blob('#7d6a56', .006, .04, .006, 0, -.077, .476, head, { noShadow: true, tiny: true }); }
   R.eyes = [eye(head, -.17, .1, .26, .07, '#7a2a1a', -.4), eye(head, .17, .1, .26, .07, '#7a2a1a', .4)];
@@ -1939,6 +1940,13 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
     const fl = Math.sin((1 - R.whF) * Math.PI) * (R.whF > 0 ? 1 : 0), nap = R.napK || 0, run = moving ? Math.min(1, speed) : 0;
     for (const w of R.whisk) { const fwd = .38 * R.whSn + Math.sin(t * 31 + w.sx) * .08 * R.whSn + .22 * fl - .14 * run;
       w.g.rotation.y = -w.sx * fwd * (1 - nap); w.g.rotation.z = -w.sx * (.28 * nap + Math.sin(t * 1.3 + w.sx) * .02); } }
+  // nostrils: they flare and flutter in quick little pulls while it sniffs, open wide with each breath when it
+  // pants after a run, and barely stir otherwise; the whole nose twitches up and side to side as it sniffs
+  if (R.nostrils === undefined && R.head) { R.nostrils = []; R.noseGs = []; R.head.traverse(o => { if (o.userData.nostril) { o.userData.ns0 = o.scale.clone(); R.nostrils.push(o); } if (o.userData.noseG) { o.userData.np0 = o.position.clone(); R.noseGs.push(o); } }); }
+  if (R.nostrils && R.nostrils.length) { const sn = R.whSn ?? (R.act === 'sniff' ? 1 : 0), pant = Math.max(R.pantK || 0, moving ? Math.min(1, speed) * .6 : 0), nap = R.napK || 0;
+    const fl = sn * (.55 + .45 * Math.sin(t * 19)) + pant * (.35 + .35 * Math.sin(t * 7.5)) + (1 - sn) * (1 - pant) * (.06 + .06 * Math.sin(t * (1.4 - nap * .6)));
+    for (const n of R.nostrils) { const s0 = n.userData.ns0; n.scale.set(s0.x * (1 + .4 * fl), s0.y * (1 + .3 * fl), s0.z); }
+    for (const g of R.noseGs) { const p0 = g.userData.np0; g.position.set(p0.x + Math.sin(t * 23) * .004 * sn, p0.y + Math.max(0, Math.sin(t * 19)) * .006 * sn, p0.z); } }
   // turning: as it swings round, the body banks in toward the turn, the head leads with a look the way it's
   // going, and the tail trails behind the turn, then swings back past the middle and settles
   { const yaw = R.root.rotation.y; if (R._yaw0 === undefined) R._yaw0 = yaw; let dy = yaw - R._yaw0; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); R._yaw0 = yaw;
