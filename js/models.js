@@ -3052,6 +3052,7 @@ function haloTex() {
 // speed: 0 stand, ~0.5 walk, 1 run
 const AK = [.5, .7, -1.2, -.75];
 const STRAP = [.05, -.6, -.2, -1.9];
+const CLASP = [-.1, 1, .65, -.3];
 export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.t += dt;
   if (P.lantern) { const on = !!P.lanternOn && extra.throw == null && !extra.wave; P.lanternK = (P.lanternK || 0) + ((on ? 1 : 0) - (P.lanternK || 0)) * Math.min(1, dt * 4); P.lantern.visible = P.lanternK > .02;
@@ -3220,7 +3221,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   const busyHands = extra.talk || extra.throw != null || extra.wave || extra.lookAt != null || (P.lanternK || 0) > .5 || (P.shiverK || 0) > .3;
   P.actT = (P.actT ?? (6 + Math.random() * 8)) - dt;
   if (!P.act && P.actT < 0) { P.actT = 7 + Math.random() * 9;
-    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets', 'akimbo'); if (P.paperMap) opts.push('map'); if (P.bagG) opts.push('bag'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'bag' ? 2.6 : P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'akimbo' ? 4.5 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
+    if (idle > .95 && !busyHands) { const opts = ['stretch', 'neck', 'shade', 'cross', 'chin', 'scratch', 'yawn']; if (P.hasWatch) opts.push('watch', 'watch'); if (P.locks && P.locks.length && !P.noTuck) opts.push('tuck', 'tuck'); opts.push('pockets', 'akimbo', 'clasp'); if (P.paperMap) opts.push('map'); if (P.bagG) opts.push('bag'); if (P.facingWater) opts.push('skip', 'skip', 'skip'); if (!P.cane && !P.skirt) opts.push('lace'); P.act = opts[Math.floor(Math.random() * opts.length)]; P.actP = 0; P.actLen = P.act === 'bag' ? 2.6 : P.act === 'skip' ? 2.2 : P.act === 'map' ? 5 : P.act === 'lace' ? 5.5 : P.act === 'pockets' ? 6 : P.act === 'akimbo' ? 4.5 : P.act === 'clasp' ? 5.5 : P.act === 'tuck' ? 2.2 : P.act === 'cross' ? 4.5 : P.act === 'chin' ? 3.6 : P.act === 'watch' || P.act === 'scratch' ? 2.2 : 2.8; } }
   P.yawnK = 0; P.thinkK = 0;
   if (P.paperMap && P.act !== 'map') P.paperMap.visible = false;
   if (P.act) {
@@ -3243,6 +3244,11 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       // with a relaxed lean onto one foot (only the free hand for someone holding a cane)
       // hands on hips: both hands come to rest on the hips with the elbows out to the sides, a slight lean back,
       // the weight settling onto one leg and a small tilt of the head, held for a few seconds
+      // hands clasped behind the back: chin up, chest out, rocking gently from heel to toe while looking about
+      else if (P.act === 'clasp') { const rk = Math.sin(P.actP * P.actLen * 1.7) * Math.min(1, k * 1.5);
+        [[L0, e0, -1], [R1, e1, 1]].forEach(([A, E, sg], j) => { if (j === 0 && P.cane) return; A.rotation.x += (CLASP[0] - A.rotation.x) * k; A.rotation.y += (-sg * CLASP[1] - A.rotation.y) * k; A.rotation.z += (-sg * CLASP[2] - A.rotation.z) * k; E.rotation.x += (CLASP[3] - E.rotation.x) * k;
+          const fs = E.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x += (.95 - f.rotation.x) * k; }); });
+        P.hips.rotation.x += (-.03 + rk * .025) * k; P.hips.position.z += rk * .012 * k; P.head.rotation.x -= .07 * k; P.head.rotation.y += Math.sin(P.actP * 5.2) * .25 * k; }
       else if (P.act === 'akimbo') { const sd = P.akSide ?? (P.akSide = Math.random() < .5 ? -1 : 1);
         [[L0, e0, -1], [R1, e1, 1]].forEach(([A, E, sg], j) => { if (j === 0 && P.cane) return; A.rotation.z += sg * AK[0] * k; A.rotation.x += AK[1] * k; A.rotation.y += sg * AK[2] * k; E.rotation.x += (AK[3] - E.rotation.x) * k;
           const fs = E.userData.fingers; if (fs) fs.forEach(f => { f.rotation.x += (.55 - f.rotation.x) * k; }); });
