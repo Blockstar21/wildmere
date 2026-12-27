@@ -645,7 +645,7 @@ function addDetails(B, info, parts, L, cfg, o, mats, cloth) {
 function makeCap(B, L) {
   const top = B.shape.marks.headTop, hj = B.shape.joints[B.sk.BI.head];
   const cm = new THREE.MeshStandardMaterial({ color: L.hat, roughness: 0.85 }), cap = new THREE.Group(); cap.name = 'cap';
-  const pts = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * 0.104 + 0.001, Math.sin(a) * 0.078)); }
+  const pts = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * 0.104 + 0.001, Math.sin(a) * 0.096)); }
   // a two-tone cap: the two front panels in the cap colour, the side and back panels in the band colour, so it reads
   // as a cap from every side instead of a bare dome
   const cg = new THREE.LatheGeometry(pts, 36), cpp = cg.attributes.position, ccol = [], cF = new THREE.Color(L.hat), cB = new THREE.Color(L.hatBand || L.hat);
@@ -654,9 +654,9 @@ function makeCap(B, L) {
   const crown = mesh(cg, cm); crown.scale.z = 1.1; cap.add(crown);
   // six seams running up to a button
   const seamM = new THREE.MeshStandardMaterial({ color: new THREE.Color(L.hat).multiplyScalar(0.8), roughness: 0.9 });
-  for (let s = 0; s < 6; s++) { const a = s / 6 * Math.PI * 2, c = []; for (let i = 0; i <= 8; i++) { const t = i / 8 * Math.PI / 2; c.push(new THREE.Vector3(Math.sin(a) * Math.cos(t) * 0.1055, Math.sin(t) * 0.0795, Math.cos(a) * Math.cos(t) * 0.1055 * 1.1)); }
+  for (let s = 0; s < 6; s++) { const a = s / 6 * Math.PI * 2, c = []; for (let i = 0; i <= 8; i++) { const t = i / 8 * Math.PI / 2; c.push(new THREE.Vector3(Math.sin(a) * Math.cos(t) * 0.1055, Math.sin(t) * 0.0975, Math.cos(a) * Math.cos(t) * 0.1055 * 1.1)); }
     cap.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(c), 8, 0.0012, 3), seamM, false)); }
-  const btn = mesh(new THREE.SphereGeometry(0.008, 10, 6), new THREE.MeshStandardMaterial({ color: L.hatBand || L.hat, roughness: 0.8 }), false); btn.position.y = 0.079; btn.scale.y = 0.5; cap.add(btn);
+  const btn = mesh(new THREE.SphereGeometry(0.008, 10, 6), new THREE.MeshStandardMaterial({ color: L.hatBand || L.hat, roughness: 0.8 }), false); btn.position.y = 0.097; btn.scale.y = 0.5; cap.add(btn);
   const band = mesh(new THREE.CylinderGeometry(0.1065, 0.106, 0.018, 28, 1, true), new THREE.MeshStandardMaterial({ color: L.hatBand || L.hat, roughness: 0.7, side: THREE.DoubleSide })); band.scale.z = 1.1; band.position.y = 0.009; cap.add(band);
   // a curved brim, thicker at the front edge
   const bg = new THREE.CylinderGeometry(0.1, 0.1, 0.006, 24, 1, false, -Math.PI * 0.42, Math.PI * 0.84), bp = bg.attributes.position;
