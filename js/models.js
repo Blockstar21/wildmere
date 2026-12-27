@@ -2947,8 +2947,10 @@ export function buildPerson(look) {
       cp.setXYZ(i, x * k, y - Math.abs(Math.sin(th * 4.5)) * .02 * low, z * k); }
     cg.computeVertexNormals();
     const cm = new THREE.Mesh(cg, M(W.cape, { side: THREE.DoubleSide, rough: .8 })); cm.position.y = -.33; cm.scale.set(.9, 1, .82); cm.castShadow = true; cape.add(cm);
+    cg.userData.base = Float32Array.from(cp.array); P.capeCloth = cm;
     const hemPts = []; for (let i = 0; i <= 40; i++) { const th = ts + tl * i / 40, k = 1 + Math.sin(th * 9) * .045; hemPts.push(new THREE.Vector3(Math.sin(th) * .38 * .9 * k, -.66 - Math.abs(Math.sin(th * 4.5)) * .02, Math.cos(th) * .38 * .82 * k)); }
     const hem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hemPts), 60, .012, 5), M(W.trim, { rough: .5 })); cape.add(hem);
+    hem.geometry.userData.base = Float32Array.from(hem.geometry.attributes.position.array); P.capeHem = hem;
     const mantle = new THREE.Mesh(new THREE.TorusGeometry(.2, .045, 8, 28, Math.PI * 1.3), M(W.cape, { rough: .8 })); mantle.rotation.set(Math.PI / 2, 0, Math.PI * .85); mantle.scale.set(1, .85, 1); mantle.position.y = -.01; cape.add(mantle);
     // sash over the right shoulder to the left hip, following the torso
     const prof = [[0, 0], [.02, .2], [.14, .24], [.32, .23], [.5, .27], [.6, .25], [.66, .14]];
@@ -3170,6 +3172,13 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   if (P.coatM) { P.coatM.scale.set(1 + a * .03, 1, .78 * (1 + a * .07)); P.coatM.rotation.z = Math.sin(w) * .035 * a; }
   if (P.skirtM) { P.skirtM.scale.set(1 + a * .04, 1, .8 * (1 + a * .05)); P.skirtM.rotation.z = Math.sin(w) * .05 * a; }
   if (P.cape) P.cape.rotation.x = a * .32 + Math.sin(t * (2.2 + a * 5) + ph) * (.025 + a * .05);
+  // the cape is soft cloth, not a stiff shell: ripples run round and down it, growing toward the hem, a lazy
+  // stir in the breeze standing still and quick rolling waves as they walk; the trimmed hem rides the same waves
+  if (P.capeCloth && P.capeCloth.visible) { const amp = .012 + a * .03 + run * .02, sp = 1.6 + a * 4 + run * 3, tt = t * sp + ph;
+    const wave = (th, low) => { const l2 = low * low; return [1 + l2 * amp * 2.2 * Math.sin(th * 6 - tt * 1.3) + l2 * amp * Math.sin(th * 11 + tt * .7), l2 * amp * .9 * Math.sin(th * 7 - tt * 1.1 + 1.3)]; };
+    for (const [m, yOff, sx, sz] of [[P.capeCloth, -.33, 1, 1], [P.capeHem, 0, .9, .82]]) { if (!m) continue; const g = m.geometry, b = g.userData.base, pa = g.attributes.position, ar = pa.array;
+      for (let i = 0; i < ar.length; i += 3) { const x = b[i], y = b[i + 1], z = b[i + 2], low = Math.max(0, Math.min(1.05, -(y + yOff) / .66)), w = wave(Math.atan2(x / sx, z / sz), low); ar[i] = x * w[0]; ar[i + 1] = y + w[1]; ar[i + 2] = z * w[0]; }
+      pa.needsUpdate = true; if (m === P.capeCloth) g.computeVertexNormals(); } }
   if (P.torso) P.torso.scale.y = 1 + Math.sin(t * 1.7) * .014 * (idle + a * .3 + (P.puff || 0));
   P.puff = Math.max(0, (P.puff || 0) - dt * .12) + (speed > .8 ? dt * .25 : 0); if (P.puff > 1) P.puff = 1;
   // where the head looks: a person nearby if given, otherwise a glance around now and then
