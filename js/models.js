@@ -1,7 +1,7 @@
 // Wildmere — smooth, rounded procedural models for creatures, people and the Lumen Pod.
 import * as THREE from 'three';
 import { SPECIES } from './data.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SPH = new THREE.SphereGeometry(1, 32, 24);
 const SPH_LO = new THREE.SphereGeometry(1, 18, 12);
@@ -391,6 +391,20 @@ function furCoatGeo(cx, cy, cz, rx, ry, rz, n, len, rad, cRoot, cTip, seed, skip
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aFurTip', new THREE.Float32BufferAttribute(tips, 1)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
+// a small cumulus puff: an ellipsoid pushed out into rounded billows by a few overlapping bumps, the base
+// flattened, white on top shading to a faint blue-grey underneath
+const _cloudG = [];
+function cloudPuffGeo(seed) {
+  const k = seed % 3; if (_cloudG[k]) return _cloudG[k];
+  const g0 = new THREE.IcosahedronGeometry(1, 2); g0.deleteAttribute('uv'); g0.deleteAttribute('normal'); const g = mergeVertices(g0), p = g.attributes.position, v = new THREE.Vector3(), col = [];
+  const bumps = [[0, .55, 0, .55], [-.55, .25, .2, .45], [.6, .2, -.15, .42], [.15, .35, .55, .38], [-.2, .3, -.55, .36]].map(b => ({ c: new THREE.Vector3(b[0], b[1], b[2] + k * .07).normalize(), w: b[3] }));
+  const top = new THREE.Color('#ffffff'), bot = new THREE.Color('#c9d6e6'), tc = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); let r = 1; for (const b of bumps) r += b.w * Math.pow(Math.max(0, v.dot(b.c)), 6);
+    r += .05 * Math.sin(v.x * 9 + k) * Math.sin(v.z * 8 - k); v.multiplyScalar(r); if (v.y < -.25) v.y = -.25 - (v.y + .25) * .25;
+    p.setXYZ(i, v.x * .085, v.y * .06, v.z * .075); tc.copy(bot).lerp(top, THREE.MathUtils.smoothstep(v.y, -.3, .6)); col.push(tc.r, tc.g, tc.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  return (_cloudG[k] = g);
+}
 B.bunny = (c, R) => {
   const body = R.body; const cloud = R.sp === 'cloudhop';
   const tipC = new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .35).getStyle(), rootC = new THREE.Color(c.a).multiplyScalar(.93).getStyle();
@@ -441,7 +455,11 @@ B.bunny = (c, R) => {
   tail.add(new THREE.Mesh(furCoatGeo(0, 0, 0, .12, .12, .12, 70, .06, .035, '#f6f6f6', '#ffffff', 5), coatM));
   // Cloudhop trails little wisps of cloud that drift around its feet and back
   if (cloud) { R.clouds = [];
-    for (let k = 0; k < 6; k++) { const g = new THREE.Group(); body.add(g); for (let q = 0; q < 3; q++) blob('#ffffff', .08 - q * .015, .06 - q * .01, .08 - q * .015, q * .07 - .07, (q % 2) * .02, 0, g, { opacity: .55, emissive: c.b, ei: .15, noShadow: true, lo: true });
+    // each puff is one soft, lumpy little cumulus (no longer three see-through balls): billowing bumps on top,
+    // a flatter, faintly blue-grey underside, and it fades in, drifts and thins away as it rises
+    for (let k = 0; k < 6; k++) { const g = new THREE.Group(); body.add(g);
+      const cm = new THREE.Mesh(cloudPuffGeo(k), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: c.b, emissiveIntensity: .12, transparent: true, opacity: .6, depthWrite: false }));
+      cm.castShadow = false; cm.userData.cloudPuff = true; g.add(cm); g.userData.mesh = cm;
       g.userData.ph = k / 6; R.clouds.push(g); } }
   R.hop = true; R.height = 1.3;
 };
@@ -1598,7 +1616,7 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.sparks) R.sparks.forEach((sp, i) => { sp.visible = Math.sin(t * 19 + i * 7.1) * Math.sin(t * 7.3 + i * 2.3) > .55; });
   if (R.throat) { const s = 1 + Math.max(0, Math.sin(t * 2.5)) * .5; R.throat.scale.set(.2 * s, .15 * s, .15 * s); }
   if (R.nose) { const tw = Math.sin(t * 9) > .2 && Math.sin(t * .8) > -.2 ? Math.sin(t * 38) * .5 + .5 : 0; R.nose.position.y = -.035 + tw * .006; R.nose.scale.set(1 + tw * .08, 1 - tw * .1, 1); }
-  if (R.clouds) R.clouds.forEach((g, k) => { const ph = (t * .08 + g.userData.ph) % 1, a = g.userData.ph * Math.PI * 2 + t * .3; g.position.set(Math.sin(a) * (.55 + ph * .2), .12 + Math.sin(t * 1.3 + k) * .05 + ph * .3, Math.cos(a) * (.55 + ph * .2) - .1); g.scale.setScalar(1 - ph * .5); });
+  if (R.clouds) R.clouds.forEach((g, k) => { const ph = (t * .08 + g.userData.ph) % 1, a = g.userData.ph * Math.PI * 2 + t * .3; g.position.set(Math.sin(a) * (.55 + ph * .2), .12 + Math.sin(t * 1.3 + k) * .05 + ph * .3, Math.cos(a) * (.55 + ph * .2) - .1); g.scale.setScalar(1 - ph * .5); const cm = g.userData.mesh; if (cm) cm.material.opacity = .62 * Math.min(1, ph * 7) * (1 - ph * ph); });
   if (R.lamp) { R.lamp.position.y = (R.lamp.userData.y0 ?? 1.0) + Math.sin(t * 2.2) * .08; if (R.lamp.userData.y0 !== undefined) { R.lamp.rotation.z = Math.sin(t * 1.9) * .18; R.lamp.rotation.x = Math.sin(t * 1.3 + 1) * .1; } }
   if (R.shadeT) { R.shadeT.value = t; if (R.smoke) R.smoke.forEach(m => { const u = m.material.uniforms; if (u && u.uT) u.uT.value = t; }); }
   if (R.lampFlame) { const f = .85 + Math.sin(t * 13) * .08 + Math.sin(t * 7.3) * .07; R.lampFlame.scale.set(.028 * f, .042 * f * (1 + Math.sin(t * 9) * .1), .028 * f); }
