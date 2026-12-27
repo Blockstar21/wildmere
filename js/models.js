@@ -628,8 +628,31 @@ B.snail = (c, R) => {
   const lip = new THREE.Mesh(new THREE.TorusGeometry(sg.endR * 1.12, .018, 8, 26), M(new THREE.Color(c.c).lerp(new THREE.Color('#ffffff'), .5).getStyle(), { rough: .35 }));
   lip.position.copy(sg.end).multiplyScalar(1.12); lip.lookAt(lip.position.clone().add(sg.endT)); shell.add(lip);
   // moss tufts and tiny flowers growing on top of the shell
-  for (let i = 0; i < 9; i++) { const a = i * 2.4; blob(c.b, .09, .05, .09, (Math.cos(a) * .12), .3 + Math.sin(i) * .03, Math.sin(a) * .16 - .02, shell, { lo: true, rough: .95 }); }
-  for (let i = 0; i < 3; i++) blob(['#ff9ad1', '#fff1a0', '#ffffff'][i], .035, .035, .035, -.06 + i * .06, .36, -.06 + i * .05, shell, { emissive: '#ffffff', ei: .15, lo: true });
+  // real moss: each tuft is a soft cushion of tiny fronds standing up off the shell, splaying outward, in mixed
+  // greens with paler tips; and little five-petalled flowers on short stems with a golden centre
+  { const pos = [], col = [], idx = [], base = new THREE.Color(c.b), tipC = base.clone().lerp(new THREE.Color('#e8f0a0'), .4), dark = base.clone().multiplyScalar(.6); let rs = 11; const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+    const strand = (p0, dir, len, r0, c0, c1) => { const b0 = pos.length / 3, nx = new THREE.Vector3(0, 0, 1).cross(dir).normalize(), by = dir.clone().cross(nx);
+      for (let a = 0; a <= 2; a++) { const u = a / 2, cc = c0.clone().lerp(c1, u), q0 = p0.clone().addScaledVector(dir, u * len), r = r0 * (1 - u * .8);
+        for (let j = 0; j < 3; j++) { const an = j / 3 * Math.PI * 2, q = q0.clone().addScaledVector(nx, Math.cos(an) * r).addScaledVector(by, Math.sin(an) * r); pos.push(q.x, q.y, q.z); col.push(cc.r, cc.g, cc.b); } }
+      for (let a = 0; a < 2; a++) for (let j = 0; j < 3; j++) { const i0 = b0 + a * 3 + j, i1 = b0 + a * 3 + (j + 1) % 3; idx.push(i0, i1, i0 + 3, i1, i1 + 3, i0 + 3); }
+      const e = p0.clone().addScaledVector(dir, len * 1.08), ei = pos.length / 3; pos.push(e.x, e.y, e.z); col.push(c1.r, c1.g, c1.b); for (let j = 0; j < 3; j++) idx.push(b0 + 6 + j, b0 + 6 + (j + 1) % 3, ei); };
+    // fronds root on the shell itself: drop a ray onto the shell for each one and stand it on the surface
+    shell.updateWorldMatrix(true, true); const sideWas = shM.side; shM.side = THREE.DoubleSide; const rc = new THREE.Raycaster(), inv = new THREE.Matrix4().copy(shell.matrixWorld).invert();
+    const onShell = (x, z) => { const o = new THREE.Vector3(x, 2, z).applyMatrix4(shell.matrixWorld), d = new THREE.Vector3(x, -2, z).applyMatrix4(shell.matrixWorld).sub(o).normalize(); rc.set(o, d); const h = rc.intersectObject(sh, false)[0]; if (!h) return null;
+      const n = h.face ? h.face.normal.clone().transformDirection(sh.matrixWorld).transformDirection(inv) : new THREE.Vector3(0, 1, 0); if (n.y < 0) n.negate(); return [h.point.clone().applyMatrix4(inv), n]; };
+    for (let i = 0; i < 9; i++) { const cx = Math.sin(i * 2.4) * .05, cz = -.22 + i * .055;
+      for (let k = 0; k < 26; k++) { const ra = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * .06, ox = Math.cos(ra) * rr, oz = Math.sin(ra) * rr, edge = rr / .06, hit = onShell(cx + ox, cz + oz); if (!hit) continue;
+        const dir = hit[1].clone().multiplyScalar(.6).add(new THREE.Vector3(ox * 5 + (rnd() - .5) * .3, .8, oz * 5 + (rnd() - .5) * .3)).normalize(), shade = .75 + rnd() * .35;
+        strand(hit[0].addScaledVector(hit[1], -.004), dir, (.045 + rnd() * .03) * (1 - edge * .45), .008, dark.clone().multiplyScalar(shade), tipC.clone().multiplyScalar(shade)); } }
+    const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); mg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); mg.setIndex(idx); mg.computeVertexNormals();
+    const moss = new THREE.Mesh(mg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 })); moss.castShadow = false; moss.userData.mossCushion = true; shell.add(moss);
+    const fl = [], stemC = new THREE.Color('#5d7a3a');
+    ['#ff9ad1', '#fff1a0', '#ffffff'].forEach((fc, i) => { const fx = -.03 + i * .03, fz = -.1 + i * .09, hit = onShell(fx, fz), cx = fx, cy = (hit ? hit[0].y : .2) + .045, cz = fz, pc = new THREE.Color(fc), ctr = new THREE.Color('#f2b632');
+      const stem = new THREE.CylinderGeometry(.003, .004, .05, 4, 1); stem.translate(cx, cy - .02, cz); fl.push([stem, stemC]);
+      for (let k = 0; k < 5; k++) { const pg = new THREE.CircleGeometry(.016, 7); pg.scale(1, .55, 1); pg.translate(0, .017, 0); pg.rotateX(-Math.PI / 2 + .35); pg.rotateY(k / 5 * Math.PI * 2 + i); pg.translate(cx, cy + .006, cz); fl.push([pg, pc]); }
+      const cg = new THREE.SphereGeometry(.008, 6, 4); cg.translate(cx, cy + .01, cz); fl.push([cg, ctr]); });
+    const fg = mergeGeometries(fl.map(([g, cc]) => { const ng = g.index ? g.toNonIndexed() : g; ng.deleteAttribute('uv'); if (ng.attributes.normal) ng.deleteAttribute('normal'); const n = ng.attributes.position.count, ca = new Float32Array(n * 3); for (let j = 0; j < n; j++) { ca[j * 3] = cc.r; ca[j * 3 + 1] = cc.g; ca[j * 3 + 2] = cc.b; } ng.setAttribute('color', new THREE.BufferAttribute(ca, 3)); return ng; }));
+    shM.side = sideWas; fg.computeVertexNormals(); const flowers = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, side: THREE.DoubleSide, emissive: '#ffffff', emissiveIntensity: .06 })); flowers.castShadow = false; flowers.userData.shellFlowers = true; shell.add(flowers); }
   R.wet = c.a; R.slide = true; R.height = 1.2;
 };
 // turtle carapace: a dome split into raised plates (scutes) with deep grooves between them and
