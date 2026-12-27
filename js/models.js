@@ -2923,6 +2923,9 @@ export function buildPerson(look) {
   // woven cloth grain on shirts, trousers and coats (and their folds)
   const clothKinds = new Map(); const addK = (c, k) => { if (!c || c === true) return; const h = new THREE.Color(c).getHex(); if (!clothKinds.has(h)) clothKinds.set(h, k); clothKinds.set(new THREE.Color(c).multiplyScalar(.9).getHex(), k); };
   addK(L.coat ? (L.coat === true ? '#f6f4ee' : L.coat) : null, 2); addK(L.jacket, 1); addK(L.pants, L.skirt ? 0 : 1); addK(L.shirt, 0); addK(L.hood, 2);
+  // the rest of the fabric gets the same treatment: second-colour shirt panels, collars, cuffs and aprons (cotton),
+  // satchels and backpacks (heavy twill canvas), and vests and capes (soft wool), so no cloth reads as plain plastic
+  addK(L.shirt2, 0); addK(L.bag, 1); addK(L.vest, 2); if (L.wardenGear) addK(L.wardenGear.cape, 2);
   root.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.transparent || m.userData.hair || m.metalness > 0 || m.roughness !== .62) return; const k = clothKinds.get(m.color.getHex()); if (k !== undefined) o.material = clothMat(m, k); });
   // warm living skin on face, ears, neck, arms and hands
   const skinHex = new THREE.Color(L.skin).getHex();
