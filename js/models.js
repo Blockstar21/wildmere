@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SPECIES } from './data.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MH, MH_LOOKS, buildMH, mhSync, SKIN_LIGHT as MH_SKIN } from './mhperson.js';
 
 const SPH = new THREE.SphereGeometry(1, 32, 24);
 const SPH_LO = new THREE.SphereGeometry(1, 18, 12);
@@ -1475,7 +1476,7 @@ export function buildCreature(spId) {
       { float ph = atan(vJP.x, vJP.z); float vis = 1.0 - smoothstep(0.4, 1.0, length(fwidth(vJP * 60.0)));
         float rings = smoothstep(0.55, 1.0, sin(vJP.y * 62.0)) * smoothstep(1.45, 0.9, vJP.y) * smoothstep(0.0, 0.25, vJP.y) * vis;
         float rays = pow(abs(sin(ph * 24.0)), 10.0) * smoothstep(0.3, 1.2, vJP.y) * vis;
-        float wave = exp(-pow((1.72 - vJP.y) - fract(uBT * 0.4775) * 2.1, 2.0) * 28.0);
+        float wave = exp(-(((1.72 - vJP.y) - fract(uBT * 0.4775) * 2.1)*((1.72 - vJP.y) - fract(uBT * 0.4775) * 2.1)) * 28.0);
         diffuseColor.rgb *= 1.0 - 0.18 * rings; diffuseColor.a = min(1.0, diffuseColor.a + 0.12 * rings + 0.08 * rays);
         totalEmissiveRadiance += vec3(${cg.r.toFixed(3)}, ${cg.g.toFixed(3)}, ${cg.b.toFixed(3)}) * (0.25 * rays + 0.9 * wave); }
       { float jf = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.2); totalEmissiveRadiance += vec3(${cg.r.toFixed(3)}, ${cg.g.toFixed(3)}, ${cg.b.toFixed(3)}) * jf * 1.4; diffuseColor.a = mix(diffuseColor.a * 0.7, 1.0, jf); }
@@ -1565,7 +1566,7 @@ export function buildCreature(spId) {
       sh.fragmentShader = 'varying vec3 vCI;\n' + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
       { float ang = atan(vCI.y, vCI.x), rr = length(vCI.xy);
         float streak = 0.5 + 0.25 * sin(ang * 19.0 + 1.9 * sin(ang * 5.0)) + 0.25 * sin(ang * 37.0 + 2.1 * sin(ang * 3.0));
-        float limbal = smoothstep(0.7, 0.97, rr), collar = exp(-pow((rr - 0.48) / 0.11, 2.0)), lid = smoothstep(0.1, 0.9, vCI.y);
+        float limbal = smoothstep(0.7, 0.97, rr), collar = exp(-(((rr - 0.48) / 0.11)*((rr - 0.48) / 0.11))), lid = smoothstep(0.1, 0.9, vCI.y);
         diffuseColor.rgb *= (0.74 + 0.46 * streak) * (1.0 - 0.62 * limbal) * (1.0 - 0.28 * lid);
         diffuseColor.rgb += diffuseColor.rgb * collar * 0.55 + vec3(0.05, 0.045, 0.03) * collar; }
       #include <lights_physical_fragment>`); };
@@ -1614,7 +1615,10 @@ export function buildCreature(spId) {
 // state: 'idle' | 'walk' | 'happy'; speed 0..1
 let _zzzTex = null; const _aV = new THREE.Vector3();
 // night: Wildkin eyes show eyeshine after dark, like animals caught in lamplight
-let _night = 0; export function setNight(v) { _night = v; }
+let _night = 0; export function setNight(v) { _night = v;
+  // skin on the realistic bodies: a soft floor of sky light in shade by day, less after dark, plus a faint cool
+  // edge of moonlight at night so faces (darker skin above all) never turn into flat black shapes
+  MH_SKIN.fill.value = .45 - .2 * v; MH_SKIN.rim.value = .35 * v; }
 const _sunD = new THREE.Vector3(0, 1, 0), _hFwd = new THREE.Vector3(); export function setSun(d) { _sunD.copy(d); }
 const SHINE = { fox: '#c6ff73', ferret: '#c6ff73', boar: '#ffcf6a', fawn: '#a8e8ff' };
 function zzzTex() {
@@ -2121,7 +2125,7 @@ function beardMat(color) {
         roughnessFactor = clamp(roughnessFactor - 0.12 * str * bv, 0.4, 1.0); }
       #include <lights_physical_fragment>`).replace('#include <lights_fragment_begin>', `
       { float bUp = inverseTransformDirection(normal, viewMatrix).y;
-        totalEmissiveRadiance += diffuseColor.rgb * exp(-pow((bUp - 0.35) / 0.2, 2.0)) * 0.18; }
+        totalEmissiveRadiance += diffuseColor.rgb * exp(-(((bUp - 0.35) / 0.2)*((bUp - 0.35) / 0.2))) * 0.18; }
       #include <lights_fragment_begin>`);
   };
   addRim(m, .2);
@@ -2146,8 +2150,8 @@ function hairMat(color) {
       // sun-lightened streaks through the top layer, warmer and lighter than the rest
       float hStreak = smoothstep(.6, .85, hn(vec2(ha * 11.0 + hn(vHP.xz * 4.0) * 2.0, vHP.y * .9))) * smoothstep(-.25, .55, hUp);
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.28, 1.16, 1.0) + vec3(.035, .028, .015), hStreak * .55);
-      float sheen = exp(-pow((hUp - .5) / .16, 2.0)) * (.55 + strand * .6);
-      float sheen2 = exp(-pow((hUp - .22) / .11, 2.0)) * (.4 + strand * .5);
+      float sheen = exp(-(((hUp - .5) / .16)*((hUp - .5) / .16))) * (.55 + strand * .6);
+      float sheen2 = exp(-(((hUp - .22) / .11)*((hUp - .22) / .11))) * (.4 + strand * .5);
       { float sd = length(vSWP.xz - vec2(100.0, -150.0)); float sz = 1.0 - smoothstep(42.0, 66.0, sd);
         if (sz > 0.001) { float sn = hn(vSWP.xz * 9.0 + vSWP.y * 3.0) * .6 + hn(vSWP.xz * 30.0) * .4;
           float cov = smoothstep(.3, .85, hUp) * smoothstep(.62 - .4 * sz, .75 - .3 * sz, sn) * sz;
@@ -2180,7 +2184,7 @@ function irisMat(color) {
       ` + sh.fragmentShader.replace('#include <lights_physical_fragment>', `
       { float ang = atan(vIP.y, vIP.x), rr = length(vIP.xy);
         float streak = 0.5 + 0.25 * sin(ang * 17.0 + 1.7 * sin(ang * 6.0)) + 0.25 * sin(ang * 31.0 + 2.3 * sin(ang * 4.0));
-        float limbal = smoothstep(0.72, 0.98, rr), collar = exp(-pow((rr - 0.5) / 0.1, 2.0));
+        float limbal = smoothstep(0.72, 0.98, rr), collar = exp(-(((rr - 0.5) / 0.1)*((rr - 0.5) / 0.1)));
         diffuseColor.rgb *= (0.78 + 0.4 * streak) * (1.0 - 0.6 * limbal);
         diffuseColor.rgb += diffuseColor.rgb * collar * 0.45 + vec3(0.04, 0.035, 0.02) * collar;
         // a warmer golden-brown ring round the pupil fading out into the iris's own colour, small dark crypts
@@ -2193,7 +2197,7 @@ function irisMat(color) {
         diffuseColor.rgb *= 1.0 - 0.42 * crypt;
         float furrow = smoothstep(0.82, 0.98, sin(rr * 70.0 + in1(ang * 3.0) * 2.5)) * smoothstep(0.8, 0.86, rr) * (1.0 - smoothstep(0.94, 0.99, rr));
         diffuseColor.rgb *= 1.0 - 0.22 * furrow;
-        float frill = exp(-pow((rr - 0.6) / 0.035, 2.0)) * (0.6 + 0.4 * sin(ang * 26.0));
+        float frill = exp(-(((rr - 0.6) / 0.035)*((rr - 0.6) / 0.035))) * (0.6 + 0.4 * sin(ang * 26.0));
         diffuseColor.rgb *= 1.0 - 0.3 * frill; }
       #include <lights_physical_fragment>`);
   };
@@ -2234,9 +2238,9 @@ function skinMat(src, freckles, face = false, age = false) {
             float ch = (1.0 - smoothstep(0.03, 0.06, ax)) * (1.0 - smoothstep(-0.16, -0.12, q.y));
             float tz = max(fh, max(br, ch)) * fr2 * (0.75 + 0.5 * kn(vKP * 80.0));
             roughnessFactor -= 0.22 * tz;
-            float rose = exp(-(pow((ax - 0.1) / 0.045, 2.0) + pow((q.y + 0.045) / 0.04, 2.0))) * fr2;
+            float rose = exp(-((((ax - 0.1) / 0.045)*((ax - 0.1) / 0.045)) + (((q.y + 0.045) / 0.04)*((q.y + 0.045) / 0.04)))) * fr2;
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.9, 0.89), rose * 0.55);
-            float ue = exp(-(pow((ax - 0.068) / 0.03, 2.0) + pow((q.y - 0.012) / 0.011, 2.0))) * fr2;
+            float ue = exp(-((((ax - 0.068) / 0.03)*((ax - 0.068) / 0.03)) + (((q.y - 0.012) / 0.011)*((q.y - 0.012) / 0.011)))) * fr2;
             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.92, 0.9, 0.95), ue * 0.7);
             float jaw = smoothstep(-0.07, -0.13, q.y) * smoothstep(0.07, 0.13, ax);
             diffuseColor.rgb *= 1.0 - 0.06 * jaw;
@@ -2245,9 +2249,9 @@ function skinMat(src, freckles, face = false, age = false) {
             float nt = exp(-dot(q - vec3(0.0, -0.032, 0.232), q - vec3(0.0, -0.032, 0.232)) / 0.00045);
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.07, 0.9, 0.88), nt * 0.5); roughnessFactor -= 0.15 * nt;
             float fy = clamp((-0.05 - q.y) / 0.05, 0.0, 1.0), fx = 0.036 + 0.022 * fy;
-            float fold = exp(-pow((ax - fx) / 0.0045, 2.0)) * smoothstep(-0.03, -0.05, q.y) * (1.0 - smoothstep(-0.095, -0.11, q.y)) * fr2;
+            float fold = exp(-(((ax - fx) / 0.0045)*((ax - fx) / 0.0045))) * smoothstep(-0.03, -0.05, q.y) * (1.0 - smoothstep(-0.095, -0.11, q.y)) * fr2;
             diffuseColor.rgb *= 1.0 - 0.09 * fold;
-            float phil = exp(-pow(ax / 0.006, 2.0)) * smoothstep(-0.055, -0.06, q.y) * (1.0 - smoothstep(-0.078, -0.082, q.y)) * fr2;
+            float phil = exp(-((ax / 0.006)*(ax / 0.006))) * smoothstep(-0.055, -0.06, q.y) * (1.0 - smoothstep(-0.078, -0.082, q.y)) * fr2;
             diffuseColor.rgb *= 1.0 - 0.05 * phil;
             ${age ? `// age: the older faces get fine horizontal lines across the forehead, crow's feet fanning out from the
             // outer corner of each eye, deeper creases from nose to mouth, soft bags under the eyes and a few faint
@@ -2257,15 +2261,15 @@ function skinMat(src, freckles, face = false, age = false) {
               float fl = pow(0.5 + 0.5 * sin(q.y * 270.0 + kn(vKP * 25.0) * 2.0 + ax * 8.0), 10.0) * fz2 * fr2;
               vec2 cd = vec2(ax - 0.1, q.y - 0.014); float cr = length(cd);
               float crow = pow(0.5 + 0.5 * sin(atan(cd.y, cd.x) * 13.0 + kn(vKP * 60.0) * 1.5), 8.0) * exp(-cr * cr / 0.00045) * smoothstep(0.004, 0.012, cr) * step(0.0, cd.x) * fr2;
-              float bag = exp(-(pow((ax - 0.07) / 0.028, 2.0) + pow((q.y + 0.006) / 0.008, 2.0))) * fr2;
-              float spot = smoothstep(0.86, 0.9, kn(vKP * 38.0)) * max(fz2, exp(-pow((ax - 0.12) / 0.03, 2.0)) * smoothstep(0.02, 0.06, q.y)) * fr2;
+              float bag = exp(-((((ax - 0.07) / 0.028)*((ax - 0.07) / 0.028)) + (((q.y + 0.006) / 0.008)*((q.y + 0.006) / 0.008)))) * fr2;
+              float spot = smoothstep(0.86, 0.9, kn(vKP * 38.0)) * max(fz2, exp(-(((ax - 0.12) / 0.03)*((ax - 0.12) / 0.03))) * smoothstep(0.02, 0.06, q.y)) * fr2;
               diffuseColor.rgb *= 1.0 - (0.11 * fl + 0.12 * crow) * av - 0.07 * fold - 0.05 * bag;
               diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.86, 0.76, 0.66), spot * 0.45);
               roughnessFactor += 0.06 * (fl + crow) * av; }` : ''}
             // sweat: after a long run on a warm day the forehead, temples, nose and upper lip take on a wet sheen,
             // and tiny beads of sweat stand out on the brow, each a glossy, slightly darker dot that catches the light
             if (uSweat > 0.001) { float fz = smoothstep(0.04, 0.09, q.y) * (1.0 - smoothstep(0.18, 0.22, q.y)) * (1.0 - smoothstep(0.08, 0.13, ax));
-              float tmp = exp(-(pow((ax - 0.115) / 0.03, 2.0) + pow((q.y - 0.06) / 0.04, 2.0)));
+              float tmp = exp(-((((ax - 0.115) / 0.03)*((ax - 0.115) / 0.03)) + (((q.y - 0.06) / 0.04)*((q.y - 0.06) / 0.04))));
               float lip = (1.0 - smoothstep(0.02, 0.035, ax)) * smoothstep(-0.085, -0.06, q.y) * (1.0 - smoothstep(-0.05, -0.04, q.y));
               float zone = clamp(max(max(fz, tmp), max(nt * 1.2, lip)) * fr2, 0.0, 1.0) * uSweat;
               float bv = 1.0 - smoothstep(0.5, 1.4, length(fwidth(vKP * 600.0)));
@@ -2791,6 +2795,7 @@ export function buildPerson(look) {
       const sl = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V3w(sx * .042, .075, .196), V3w(sx * .068, .045, .19), V3w(sx * .07, .012, .182)), 6, .003, 3), wm); head.add(sl);
     }
   }
+  P._hp0 = head.children.length; // head props from here to the cap: glasses, jewellery, mask, hood, sun hat
   if (L.glasses) { const gl = new THREE.Group(); head.add(gl); P.glassesG = gl;
     // reading glasses: thin rounded rims, clear lenses that catch the light, a bridge, hinges and arms back to the ears
     const fm = M('#4a3a30', { metal: .35, rough: .35 }), lm = new THREE.MeshStandardMaterial({ color: '#dfe8ee', roughness: .04, metalness: .1, transparent: true, opacity: .2, depthWrite: false });
@@ -2837,6 +2842,7 @@ export function buildPerson(look) {
     for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; blob('#ffffff', .022, .012, .008, Math.cos(a) * .022, Math.sin(a) * .022, 0, fl, { tiny: true, noShadow: true }); }
     blob('#f6c94a', .012, .012, .01, 0, 0, .004, fl, { tiny: true, noShadow: true });
   }
+  P._headProps = head.children.slice(P._hp0);
   if (L.hat) {
     const crown = new THREE.Mesh(new THREE.SphereGeometry(.22, 28, 16, 0, Math.PI * 2, 0, Math.PI * .5), capMat(L.hat)); crown.position.set(0, .17, 0); crown.castShadow = true; head.add(crown);
     // a proper cap: six stitched panels meeting at a covered button on top, a small stitched air hole in each
@@ -3018,7 +3024,7 @@ export function buildPerson(look) {
   // medallion, and leather bracers on the forearms
   if (L.wardenGear) {
     const W = L.wardenGear, ts = Math.PI * .62, tl = Math.PI * .76;
-    const cape = new THREE.Group(); cape.position.y = .65; hips.add(cape); P.cape = cape;
+    const cape = new THREE.Group(); cape.position.y = .65; hips.add(cape); P.cape = cape; P._sash0 = hips.children.length;
     const cg = new THREE.CylinderGeometry(.25, .38, .66, 30, 6, true, ts, tl), cp = cg.attributes.position;
     for (let i = 0; i < cp.count; i++) { const x = cp.getX(i), y = cp.getY(i), z = cp.getZ(i), th = Math.atan2(x, z), low = (.33 - y) / .66, k = 1 + Math.sin(th * 9) * .045 * low * low;
       cp.setXYZ(i, x * k, y - Math.abs(Math.sin(th * 4.5)) * .02 * low, z * k); }
@@ -3040,6 +3046,7 @@ export function buildPerson(look) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.05, .007, 6, 24), M('#f2d27a', { metal: .7, rough: .25 })); med.add(ring);
     if (W.emblem === 'stone') { const hx = new THREE.Mesh(new THREE.CylinderGeometry(.03, .032, .01, 6), M('#8a8578', { rough: .8 })); hx.rotation.x = Math.PI / 2; hx.position.z = .01; med.add(hx); }
     else for (let k = 0; k < 3; k++) { const rr = new THREE.Mesh(new THREE.TorusGeometry(.012 + k * .011, .0035, 4, 20), M('#7fc8f0', { emissive: '#3aa0e0', ei: .25 })); rr.position.z = .009; med.add(rr); }
+    P._sashParts = hips.children.slice(P._sash0);
     for (const arm of P.arms) { const el = arm.userData.elbow;
       const br = new THREE.Mesh(new THREE.CylinderGeometry(.066, .061, .1, 18), M('#5a3a24', { rough: .55 })); br.position.y = -.13; el.add(br);
       for (const yy of [-.085, -.175]) { const st = new THREE.Mesh(new THREE.TorusGeometry(.064, .005, 4, 18), M('#c9a66b', { rough: .6 })); st.rotation.x = Math.PI / 2; st.position.y = yy; el.add(st); } }
@@ -3120,7 +3127,42 @@ export function buildPerson(look) {
     const mp = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: paperMapTex(), roughness: .9, side: THREE.DoubleSide }));
     mp.position.set(0, .4, .3); mp.rotation.x = -1.0; mp.castShadow = false; mp.visible = false; hips.add(mp); P.paperMap = mp;
   }
+  if (MH.ready && MH_LOOKS[lookId]) attachMH(P, L, lookId);
   return P;
+}
+// the realistic body: the old figure stays as an invisible rig that every pose still drives, and the props it
+// carries move onto the new body's bones
+const _mhKind = { shirt: 0, pants: 1, shoes: 0 };
+function attachMH(P, L, lookId) {
+  let H = null;
+  try { H = buildMH(L, lookId, (hex, kind) => { const m = M(hex, { rough: kind === 'shoes' ? .55 : .85 }).clone(); m.side = THREE.DoubleSide; return kind === 'shoes' ? m : clothMat(m, _mhKind[kind]); }); }
+  catch (e) { console.warn('people: realistic body failed, keeping the old figure', e); return; }
+  if (!H) return;
+  H.k = 1; P.mh = H; P.mhOld = { hips: P.hips.position.clone(), armQ: [new THREE.Quaternion(), new THREE.Quaternion()] };
+  const keep = new Set([P.bagG, P.paperMap, P.lantern].filter(Boolean));
+  const hideIn = (o) => { if (keep.has(o)) return; if (o.isMesh || o.isSprite || o.isLine || o.isPoints) { o.layers.set(31); o.castShadow = false; } for (const c of o.children) hideIn(c); };
+  hideIn(P.hips);
+  P.body.add(H.B.root);
+  const p = H.parts, J = (n) => H.B.shape.joints[H.B.sk.BI[n]];
+  const put = (o, bone, x, y, z) => { if (!o) return; o.parent && o.parent.remove(o); o.position.set(x, y, z); bone.add(o); };
+  // backpack against the shoulder blades, the folded map in front of the chest, the lantern in the right hand
+  if (P.bagG) { const sj = J('spine'), sh = J('L.sh'); put(P.bagG, p.spine, 0, sh.y - sj.y - .06, -.15); P.bagY0 = P.bagG.position.y; P.bagG.scale.setScalar(.8); }
+  if (P.paperMap) { const hj = J('hips'), sh = J('L.sh'); put(P.paperMap, p.hips, 0, sh.y - hj.y - .18, .3); P.paperMap.scale.setScalar(.85); }
+  if (P.lantern) { const wj = J('R.wr'), ej = J('R.el'); put(P.lantern, p.R.el, 0, wj.y - ej.y - .03, .03); }
+  if (P.breathM) { P.breathM.layers.set(0); put(P.breathM, p.head, 0, -.06, .06); }
+  // head props (glasses, mask, hood, sun hat, earrings) were made for the old round head: they move onto the new
+  // head in a frame that maps the old eye line and face onto this face, so they sit where the eyes and nose are
+  const G = H.B.globes; if (P._headProps && P._headProps.length && G && G.length === 2) {
+    const ey = (G[0].position.y + G[1].position.y) / 2, ez = (G[0].position.z + G[1].position.z) / 2, ex = Math.abs(G[0].position.x - G[1].position.x) / 2;
+    const sx = ex / .07, sy = .5, sz = .5, fr = new THREE.Group(); fr.name = 'headProps';
+    fr.scale.set(sx, sy, sz); fr.position.set(0, ey - .13 * sy, ez - .16 * sz); p.head.add(fr);
+    for (const o of P._headProps) { o.parent && o.parent.remove(o); fr.add(o); o.traverse(q => { if (q.isMesh || q.isSprite) { q.layers.set(0); q.castShadow = q.castShadow && q.geometry && q.geometry.boundingSphere ? true : q.castShadow; } }); }
+    if (P.glassesG && P.glassesG.parent === fr) { /* glasses keep their own slide for the push-up idle */ }
+  }
+  // the Warden cape, sash and Crest medallion: moved onto the new body's hips, shrunk to its shoulders and chest
+  if (P.cape) { const wrap = new THREE.Group(); wrap.name = 'wardenGear'; const hj = J('hips'), sh = J('L.sh'); const ky = (sh.y - hj.y + .03) / .62; wrap.scale.set(.66, ky, .64); wrap.position.set(0, -.04 * ky, .005); p.hips.add(wrap);
+    const items = [P.cape].concat((P._sashParts || []).filter(o => o !== P.cape));
+    for (const o of items) { if (!o) continue; o.parent && o.parent.remove(o); wrap.add(o); o.traverse(q => { if (q.isMesh) q.layers.set(0); }); } }
 }
 const LANTERN = { player: 1, elder: 1, mom: 1, trader: 1, camper: 1, hiker: 1 };
 let _paperTex = null;
@@ -3248,7 +3290,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
       u.rx = Math.max(b0.x - .9, Math.min(b0.x + .6, u.rx)); u.rz = Math.max(b0.z - .6, Math.min(b0.z + .6, u.rz));
       lk.rotation.x = u.rx; lk.rotation.z = u.rz; }); }
   if (P.bunG) { P.bunG.position.y = .22 + Math.abs(Math.sin(w)) * .008 * a; P.bunG.rotation.z = Math.max(-.2, Math.min(.2, P.hairSwing)) * .6; }
-  if (P.bagG) { P.bagG.rotation.z = 0; P.bagG.rotation.x = -Math.abs(Math.sin(w)) * .14 * a - a * .05; P.bagG.position.y = .6 + Math.abs(Math.cos(w)) * .012 * a; }
+  if (P.bagG) { P.bagG.rotation.z = 0; P.bagG.rotation.x = -Math.abs(Math.sin(w)) * .14 * a - a * .05; P.bagG.position.y = (P.bagY0 ?? .6) + Math.abs(Math.cos(w)) * .012 * a; }
   if (P.coatM) { P.coatM.scale.set(1 + a * .03, 1, .78 * (1 + a * .07)); P.coatM.rotation.z = Math.sin(w) * .035 * a; }
   if (P.skirtM) { P.skirtM.scale.set(1 + a * .04, 1, .8 * (1 + a * .05)); P.skirtM.rotation.z = Math.sin(w) * .05 * a; }
   if (P.cape) P.cape.rotation.x = a * .32 + Math.sin(t * (2.2 + a * 5) + ph) * (.025 + a * .05);
@@ -3564,6 +3606,8 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
     R1.rotation.x = R1.rotation.x * (1 - k * .7) - .18 * k * .7; R1.rotation.z = R1.rotation.z * (1 - k) + .08 * k; el.rotation.x = el.rotation.x * (1 - k) - .62 * k;
     P.lanternSw = (P.lanternSw || 0) + ((R1.rotation.x - (P.lanternPrev ?? R1.rotation.x)) * -3 - (P.lanternSw || 0) * 2.5) * Math.min(1, dt * 6); P.lanternPrev = R1.rotation.x;
     P.lantern.rotation.x = -(R1.rotation.x + el.rotation.x) + Math.max(-.35, Math.min(.35, P.lanternSw)) + Math.sin(t * 2.1) * .03; P.lantern.rotation.z = -R1.rotation.z; }
+  if (P.mh) { const mo = P.mouthIn && P.mouthIn.visible ? Math.max(0, Math.min(1, (P.mouthIn.scale.y - .01) / .03)) : 0;
+    mhSync(P, { open, eyeShut: (xe === 'happy' ? .35 * xk : xe === 'fierce' ? .25 * xk : 0) + .8 * (P.yawnK || 0) + .9 * (P.rubK || 0) + .15 * (P.squintK || 0), mouth: mo, smile: (xe === 'happy' ? xk : xe === 'chat' ? .25 * xk : 0), browsUp: (xe === 'surprised' ? xk : 0) + Math.max(0, browY) * xk * 20, browsIn: (xe === 'fierce' || xe === 'sad' ? xk * .8 : 0) + .5 * (P.squintK || 0), eyeX: ex2, eyeY: P.eyeY || 0 }); }
 }
 
 // ---------- Lumen Pod -----------------------------------------------------------

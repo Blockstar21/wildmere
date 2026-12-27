@@ -11,9 +11,10 @@ import { Audio } from './audio.js';
 import { Saves } from './save.js';
 import { WorldMap } from './map.js';
 import { patchFog, setupFX } from './fx.js';
+import { loadMH } from './mhperson.js';
 patchFog();
 
-export const UPDATE = 217;
+export const UPDATE = 218;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -75,10 +76,13 @@ const G = { scene, camera, world, ui, audio, state: null, stage: null };
 const stage = new Stage(G); G.stage = stage;
 
 // ---------- player, follower, NPCs ---------------------------------------------------------------
+// the realistic bodies load first (a few seconds at most); if they can't, everyone keeps the old figures
+{ const lm = document.getElementById('loadmsg'); if (lm) lm.textContent = 'Getting everyone ready...'; }
+await Promise.race([loadMH(new URL('../people/', import.meta.url).href), new Promise(r => setTimeout(r, 12000))]).catch(() => {});
 const player = buildPerson('player'); scene.add(player.root);
 const P = { pos: V(-16, 0, 137), vel: V(), heading: Math.PI, speed: 0 };
 let follower = null; // {rig, sp, pos, heading}
-let camYaw = 0, camPitch = .32, camDist = 7.5, lastLook = 0;
+let camYaw = 0, camPitch = .32, camDist = 7.5, lastLook = 0, camLookY = 0;
 const camCur = { pos: V(0, 40, 200), look: V(0, 0, 120) };
 const camWant = { pos: V(), look: V() };
 
@@ -1022,9 +1026,9 @@ function updateWorld(dt) {
     P.camSp = (P.camSp || 0) + (spF - (P.camSp || 0)) * Math.min(1, dt * 3);
     const cd = camDist + P.camSp * 1.1;
     const ahead = P.camSp * 1.3, bob = Math.sin(P.camBobT = (P.camBobT || 0) + actualSpeed * dt * 1.9) * .035 * P.camSp;
-    camWant.pos.set(P.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * cd, P.pos.y + 1.4 + Math.sin(camPitch) * cd, P.pos.z + Math.cos(camYaw) * Math.cos(camPitch) * cd);
+    camWant.pos.set(P.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * cd, P.pos.y + 1.4 + camLookY + Math.sin(camPitch) * cd, P.pos.z + Math.cos(camYaw) * Math.cos(camPitch) * cd);
     const gh = height(camWant.pos.x, camWant.pos.z) + .8; if (camWant.pos.y < gh) camWant.pos.y = gh;
-    camWant.look.set(P.pos.x + Math.sin(P.heading) * ahead, P.pos.y + 1.35 + bob, P.pos.z + Math.cos(P.heading) * ahead);
+    camWant.look.set(P.pos.x + Math.sin(P.heading) * ahead, P.pos.y + 1.35 + camLookY + bob, P.pos.z + Math.cos(P.heading) * ahead);
     camWant.pos.y += bob * .5;
   }
 }
@@ -1249,4 +1253,4 @@ addEventListener('pointerdown', () => audio.init(), { once: true });
 addEventListener('keydown', () => audio.init(), { once: true });
 saves.init().then(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
 saves.onChange(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
-window.__wm = { G, P, player, skipStone, ambient, butterflies, fireflies, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
+window.__wm = { kin: { buildCreature, animateCreature, SPECIES, scene }, cam: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; }, get dist() { return camDist; }, set dist(v) { camDist = v; }, get lookY() { return camLookY; }, set lookY(v) { camLookY = v; } }, G, P, player, skipStone, ambient, butterflies, fireflies, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };

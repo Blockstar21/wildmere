@@ -1,0 +1,25 @@
+People base body: license and source
+====================================
+
+The files in this folder (body.bin, body.json, eyes.json, eye.png) are built from
+assets of the MakeHuman project:
+
+  Source:   https://github.com/makehumancommunity/makehuman  (master branch)
+  License:  CC0 1.0 Universal (public domain dedication)
+            See LICENSE.md section C, "The license for the bundled assets", and
+            LICENSE.ASSETS.md in that repository. Section C covers the base mesh
+            and proxies, targets and modifiers, textures, clothes, poses and
+            expressions.
+
+What was used: the base mesh (base.obj), the macro targets for gender, age,
+weight, muscle, height and ethnicity, the default skeleton and its vertex
+weights, the high-poly eye proxy and the brown eye texture. They were reduced
+to the game's 46 bones, blended offline and stored in this folder's own binary
+format. No MakeHuman program code is included in this game.
+
+headmask.png, headmask2.png and lash.png were painted for this game by a script
+(lips, brows, beard, moustache, flush, scalp and lash strands) and are part of
+Into the Smoke itself.
+
+CC0 needs no attribution. This note is kept so anyone can check where the body
+came from and under what terms.
