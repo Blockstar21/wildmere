@@ -1109,6 +1109,22 @@ function boarEar(e, c) {
 // Granitusk's tusks: one smooth curved shaft each instead of a string of balls, thick and rounded at the root,
 // sweeping out and up to a sharp point; old yellowed ivory at the base turning cleaner and whiter toward the
 // tip, with raised growth rings near the root and fine lengthwise grain, and a glossy, worn-smooth tip
+function bristleCrestGeo(col, n) {
+  const root = new THREE.Color(col), tip = root.clone().lerp(new THREE.Color('#b8ab98'), .45), pos = [], cols = [], idx = [], NS = 4, NR = 3;
+  let rs = 7; const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) { const z = -.58 + i * (1.1 / (n - 1)), y0 = 1.17 + Math.sin(z * 2.5 + .6) * .05;
+    for (let k = 0; k < 6; k++) { const side = (rnd() - .5) * 2, x0 = side * .08, len = .12 + rnd() * .09, lean = -.75 - rnd() * .3, splay = side * .55 + (rnd() - .5) * .3, r0 = .006 + rnd() * .003;
+      const dir = new THREE.Vector3(Math.sin(splay), Math.cos(lean) * Math.cos(splay), Math.sin(lean)).normalize(), bend = new THREE.Vector3(0, -.35, -.5);
+      const base = pos.length / 3, p0 = new THREE.Vector3(x0, y0, z);
+      const ptAt = u => p0.clone().addScaledVector(dir, u * len).addScaledVector(bend, u * u * len * .45);
+      for (let a = 0; a <= NS; a++) { const u = a / NS, c0 = ptAt(u), t1 = ptAt(Math.min(1, u + .01)).sub(ptAt(Math.max(0, u - .01))).normalize();
+        const nx = new THREE.Vector3(1, 0, 0).cross(t1).normalize(), bx = t1.clone().cross(nx).normalize(), r = r0 * (1 - u * .85), cc = root.clone().lerp(tip, u * u);
+        for (let j = 0; j < NR; j++) { const an = j / NR * Math.PI * 2, q = c0.clone().addScaledVector(nx, Math.cos(an) * r).addScaledVector(bx, Math.sin(an) * r); pos.push(q.x, q.y, q.z); cols.push(cc.r, cc.g, cc.b); } }
+      for (let a = 0; a < NS; a++) for (let j = 0; j < NR; j++) { const i0 = base + a * NR + j, i1 = base + a * NR + (j + 1) % NR; idx.push(i0, i0 + NR, i1, i1, i0 + NR, i1 + NR); }
+      const e = ptAt(1.06), ei = pos.length / 3; pos.push(e.x, e.y, e.z); cols.push(tip.r, tip.g, tip.b);
+      for (let j = 0; j < NR; j++) idx.push(base + NS * NR + j, ei, base + NS * NR + (j + 1) % NR); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 function tuskGeo(pts, r0, seed) {
   const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), NS = 22, NR = 12, fr = cv.computeFrenetFrames(NS, false);
   const pos = [], col = [], idx = [], base = new THREE.Color('#c9b48a'), mid = new THREE.Color('#ece1c4'), tip = new THREE.Color('#fffaf0'), tc = new THREE.Color();
@@ -1139,7 +1155,10 @@ B.boar = (c, R) => {
   }
   const ridge = new THREE.Mesh(mergeGeometries(rocks), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 })); ridge.castShadow = true; body.add(ridge);
   const brist = new THREE.Color(c.c).multiplyScalar(.55).getStyle();
-  for (let i = 0; i < 16; i++) { const z = -.55 + i * .07, b = cone(brist, .022, .16, Math.sin(i * 2.3) * .09, 1.2 + Math.sin(z * 2.5 + .6) * .05, z, body, { rough: .95 }); b.rotation.set(-.6, 0, Math.sin(i * 2.3) * .5); b.castShadow = false; }
+  // a coarse crest of real bristle hair between the plates: tufts of thin, wiry, curving strands that lean back
+  // and splay outward, dark at the root and greying toward the split tips, a little ragged in length
+  { const crest = new THREE.Mesh(bristleCrestGeo(brist, 22), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide }));
+    crest.castShadow = false; crest.userData.bristleCrest = true; body.add(crest); }
   const head = new THREE.Group(); head.position.set(0, .82, .7); body.add(head); R.head = head;
   blob(c.a, .38, .34, .36, 0, 0, 0, head, { rough: .85 });
   blob('#c9b9a0', .2, .15, .14, 0, -.08, .32, head);
