@@ -2558,6 +2558,28 @@ function lipMat(col, lower) {
 // kind 0 = cotton plain weave, 1 = denim twill, 2 = wool coat. Uses the mesh's own scaled position so the
 // weave stays put on the cloth as people move.
 const _clothCache = new Map();
+// woven straw for the sun hat: plaited rows coiling outward (brim, kind 1) or down from the top (crown, kind 0)
+const _strawCache = {};
+function strawMat(kind) {
+  if (_strawCache[kind]) return _strawCache[kind];
+  const m = new THREE.MeshStandardMaterial({ color: '#e6cf8e', roughness: .88, side: kind ? THREE.DoubleSide : THREE.FrontSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vStP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vStP = position;');
+    sh.fragmentShader = 'varying vec3 vStP;\nfloat sthash(float n) { return fract(sin(n * 91.37) * 43758.5453); }\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float rad = length(vStP.xz), ang = atan(vStP.z, vStP.x);
+        float t = ${kind ? 'rad' : 'acos(clamp(vStP.y / 0.2, -1.0, 1.0)) * 0.2'};
+        float row = t / 0.017, f = fract(row), rid = floor(row);
+        float along = ang * max(rad, 0.02) / 0.011 + rid * 0.37;
+        float chev = fract(along + abs(f - 0.5) * 1.7 * (mod(rid, 2.0) < 1.0 ? 1.0 : -1.0));
+        float plait = smoothstep(0.0, 0.18, chev) * smoothstep(1.0, 0.72, chev);
+        float groove = smoothstep(0.0, 0.14, f) * smoothstep(1.0, 0.86, f);
+        float tone = 0.93 + 0.12 * sthash(rid + ${kind ? '11.0' : '3.0'});
+        diffuseColor.rgb *= tone * (0.7 + 0.3 * plait) * (0.62 + 0.38 * groove);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.0, 0.86), plait * groove * 0.5); }`);
+  };
+  m.customProgramCacheKey = () => 'straw1_' + kind; m.userData.straw = true; m.userData.noRimSwap = true;
+  return (_strawCache[kind] = m);
+}
 function clothMat(src, kind) {
   const key = src.uuid + '_' + kind; if (_clothCache.has(key)) return _clothCache.get(key);
   const m = src.clone();
@@ -2801,9 +2823,15 @@ export function buildPerson(look) {
     const rim = new THREE.Mesh(new THREE.TorusGeometry(.2, .028, 8, 30), M(new THREE.Color(L.hood).multiplyScalar(.88).getStyle())); rim.position.set(0, .105, .085); rim.rotation.x = -.35 - .95; rim.scale.set(1, 1.08, 1); head.add(rim);
     const tipC = cone(L.hood, .09, .22, 0, .2, -.27, head, { rough: .85 }); tipC.rotation.x = -2.3; }
   if (L.sunhat) {
-    const straw = M('#e6cf8e', { rough: .9 });
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(.34, .35, .012, 32), straw); brim.position.set(0, .2, .01); brim.rotation.x = -.08; head.add(brim);
-    const crownS = new THREE.Mesh(new THREE.SphereGeometry(.2, 24, 10, 0, Math.PI * 2, 0, Math.PI * .5), straw); crownS.position.set(0, .19, -.01); crownS.scale.y = .75; head.add(crownS);
+    // a woven straw sun hat: rows of plaited straw braid coiled round and round, each row a run of little
+    // chevrons with darker grooves between rows and a slightly different tone from its neighbours; the wide
+    // brim is soft, drooping toward the edge in a gentle wave instead of a flat disc
+    const strawB = strawMat(1), strawC = strawMat(0);
+    const bg = new THREE.LatheGeometry([[.17, .004], [.2, .004], [.24, .002], [.28, -.002], [.32, -.008], [.355, -.016]].map(q => new THREE.Vector2(q[0], q[1])), 48), bp = bg.attributes.position;
+    for (let i = 0; i < bp.count; i++) { const x = bp.getX(i), z = bp.getZ(i), r = Math.hypot(x, z), a = Math.atan2(z, x), k = Math.max(0, (r - .19) / .17); bp.setY(i, bp.getY(i) - .022 * k * k + .014 * k * k * Math.sin(a * 5 + 1.3) - .012 * k * k * Math.max(0, -Math.sin(a))); }
+    bg.computeVertexNormals();
+    const brim = new THREE.Mesh(bg, strawB); brim.position.set(0, .2, .01); brim.rotation.x = -.08; brim.userData.strawBrim = true; head.add(brim);
+    const crownS = new THREE.Mesh(new THREE.SphereGeometry(.2, 24, 10, 0, Math.PI * 2, 0, Math.PI * .5), strawC); crownS.position.set(0, .19, -.01); crownS.scale.y = .75; head.add(crownS);
     const rib = new THREE.Mesh(new THREE.TorusGeometry(.2, .018, 6, 30), M('#f28fb0', { rough: .6 })); rib.rotation.x = Math.PI / 2; rib.position.set(0, .215, -.01); head.add(rib);
     const fl = new THREE.Group(); fl.position.set(.15, .23, .1); fl.rotation.set(-.3, .8, 0); head.add(fl);
     for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; blob('#ffffff', .022, .012, .008, Math.cos(a) * .022, Math.sin(a) * .022, 0, fl, { tiny: true, noShadow: true }); }
