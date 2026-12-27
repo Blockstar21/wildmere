@@ -405,6 +405,21 @@ function cloudPuffGeo(seed) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
   return (_cloudG[k] = g);
 }
+// a bunny paw: a soft ellipsoid whose front end swells into three rounded toes with shallow clefts between them
+// and a flattened sole; coloured from the coat colour to paler toe tips
+const _pawG = {};
+function bunnyPawGeo(rx, ry, rz, cA, cTip, kind) {
+  const key = [rx, ry, rz, cA, cTip].join('_'); if (_pawG[key]) return _pawG[key];
+  const g0 = new THREE.IcosahedronGeometry(1, 3); g0.deleteAttribute('uv'); g0.deleteAttribute('normal'); const g = mergeVertices(g0), p = g.attributes.position, v = new THREE.Vector3(), col = [];
+  const A = new THREE.Color(cA), T = new THREE.Color(cTip), tc = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const front = Math.max(0, v.z), low = Math.max(0, -v.y + .2);
+    let toe = 0; for (const tx of [-.45, 0, .45]) toe = Math.max(toe, Math.exp(-Math.pow((v.x - tx) / .2, 2)));
+    const r = 1 + front * front * (toe * .22 - .1) * (kind ? .8 : 1) * Math.min(1, low * 1.4);
+    let x = v.x * r, y = v.y * r, z = v.z * r; if (y < -.75) y = -.75 - (y + .75) * .3;
+    p.setXYZ(i, x * rx, y * ry, z * rz); tc.copy(A).lerp(T, THREE.MathUtils.smoothstep(front * Math.min(1, low * 1.4), .35, .9) * .85); col.push(tc.r, tc.g, tc.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  return (_pawG[key] = g);
+}
 B.bunny = (c, R) => {
   const body = R.body; const cloud = R.sp === 'cloudhop';
   const tipC = new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .35).getStyle(), rootC = new THREE.Color(c.a).multiplyScalar(.93).getStyle();
@@ -444,11 +459,15 @@ B.bunny = (c, R) => {
   // paws: two small front paws and long hind feet with toe tufts and pale soles
   R.legs = [];
   const soleC = new THREE.Color(c.c).lerp(new THREE.Color('#ffffff'), .55).getStyle();
-  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .16, .14, .3); body.add(l); blob(c.a, .08, .1, .09, 0, -.04, .03, l, { rough: .95 });
-    for (let t2 = -1; t2 <= 1; t2++) blob(tipC, .022, .02, .024, t2 * .028, -.11, .1, l, { lo: true, noShadow: true }); R.legs.push(l); }
+  // each paw is one soft furry shape whose front splits into three rounded toes (no longer a ball with three
+  // smaller balls stuck on), paler toward the toe tips, with a light coat of fur clumps over the top
+  const pawM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 });
+  for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .16, .14, .3); body.add(l);
+    const pw = new THREE.Mesh(bunnyPawGeo(.08, .1, .09, c.a, tipC, 0), pawM); pw.position.set(0, -.04, .03); pw.castShadow = true; pw.userData.bunnyPaw = true; l.add(pw);
+    const pf = new THREE.Mesh(furCoatGeo(0, -.04, .03, .08, .1, .09, 26, .035, .02, rootC, tipC, 21 + s, n => n.y < -.3 || n.z > .6), coatM); pf.castShadow = false; l.add(pf); R.legs.push(l); }
   for (const s of [-1, 1]) { const l = new THREE.Group(); l.position.set(s * .27, .11, -.02); body.add(l);
-    blob(c.a, .1, .07, .24, 0, -.03, .08, l, { rough: .95 }); blob(soleC, .075, .02, .2, 0, -.088, .08, l, { rough: .9, noShadow: true, lo: true });
-    for (let t2 = -1; t2 <= 1; t2++) blob(tipC, .028, .026, .03, t2 * .034, -.06, .31, l, { lo: true, noShadow: true }); R.legs.push(l); }
+    const hf = new THREE.Mesh(bunnyPawGeo(.1, .07, .24, c.a, tipC, 1), pawM); hf.position.set(0, -.03, .08); hf.castShadow = true; hf.userData.bunnyPaw = true; l.add(hf);
+    blob(soleC, .075, .02, .2, 0, -.088, .08, l, { rough: .9, noShadow: true, lo: true }); R.legs.push(l); }
   // cotton tail: a round puff of clumps
   const tail = new THREE.Group(); tail.position.set(0, .5, -.46); body.add(tail); R.tail = tail;
   blob('#ffffff', .12, .12, .12, 0, 0, 0, tail);
@@ -2927,6 +2946,9 @@ export function buildPerson(look) {
   // satchels and backpacks (heavy twill canvas), and vests and capes (soft wool), so no cloth reads as plain plastic
   addK(L.shirt2, 0); addK(L.bag, 1); addK(L.vest, 2); if (L.wardenGear) addK(L.wardenGear.cape, 2);
   root.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.transparent || m.userData.hair || m.metalness > 0 || m.roughness !== .62) return; const k = clothKinds.get(m.color.getHex()); if (k !== undefined) o.material = clothMat(m, k); });
+  // Warden capes and their mantles are drawn rougher than other cloth, so they are matched by their own colour
+  if (L.wardenGear && L.wardenGear.cape) { const ch = new THREE.Color(L.wardenGear.cape).getHex();
+    root.traverse(o => { const m = o.material; if (o.isMesh && m && m.isMeshStandardMaterial && !m.userData.cloth && !m.transparent && m.color.getHex() === ch) o.material = clothMat(m, 2); }); }
   // warm living skin on face, ears, neck, arms and hands
   const skinHex = new THREE.Color(L.skin).getHex();
   root.traverse(o => { const m = o.material; if (!o.isMesh || !m || !m.isMeshStandardMaterial || m.transparent || m.metalness > 0 || m.userData.noRimSwap || m.userData.cloth || m.userData.hair || m.roughness !== .62 || m.color.getHex() !== skinHex) return; o.material = skinMat(m, !!L.freckles); });
