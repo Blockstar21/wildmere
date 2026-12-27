@@ -1530,6 +1530,7 @@ export function buildCreature(spId) {
   // eyes: a streaked iris with a dark outer ring and a lighter ring round the pupil, a pupil shaped to the
   // animal (slits for the foxes, a wide bar for the boar), a clear wet dome over the front and a soft lid crease
   const PUPIL = { fox: 'slit', turtle: 'slit', boar: 'bar' }[sp.shape];
+  R.pupilShape = PUPIL || (sp.shape === 'frog' ? 'bar' : 'round');
   const creaseC = new THREE.Color(sp.col.a).multiplyScalar(.62);
   R.eyes.forEach(e => {
     const sc = e.children[0], ir = e.children[1], pu = e.children[2]; if (!sc || !ir || !pu) return; const r = sc.scale.x;
@@ -1798,7 +1799,11 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
     // pupils narrow in a fierce look, widen when hurt or happy, and breathe a little otherwise
     const pf = md === 'fierce' ? .72 : md === 'hurt' ? 1.25 : state === 'happy' ? 1.15 : 1 + Math.sin(t * .5 + (R.sacT || 0) * 0) * .05;
     R.pupilK = (R.pupilK || 1) + (pf - (R.pupilK || 1)) * Math.min(1, dt * 6);
-    R.eyes.forEach(e => { const pu = e.children[2]; if (!pu) return; if (!pu.userData.s0) pu.userData.s0 = pu.scale.clone(); pu.scale.set(pu.userData.s0.x * R.pupilK, pu.userData.s0.y * R.pupilK, pu.userData.s0.z); });
+    // and they follow the light: in bright daylight slit pupils close to thin vertical slits, bar pupils to a thin
+    // horizontal line and round ones shrink a little; after dark they open wide, slits swelling almost to ovals
+    { const nk = Math.max(0, Math.min(1, (_night - .2) / .6)); R.litK = (R.litK ?? nk) + (nk - (R.litK ?? nk)) * Math.min(1, dt * 1.2);
+      const lk = R.litK, sh = R.pupilShape || 'round', lx = sh === 'slit' ? .6 + 1.5 * lk : sh === 'bar' ? .95 + .1 * lk : .82 + .36 * lk, ly = sh === 'slit' ? .92 + .1 * lk : sh === 'bar' ? .62 + 1.0 * lk : lx;
+      R.eyes.forEach(e => { const pu = e.children[2]; if (!pu) return; if (!pu.userData.s0) pu.userData.s0 = pu.scale.clone(); pu.scale.set(pu.userData.s0.x * R.pupilK * lx, pu.userData.s0.y * R.pupilK * ly, pu.userData.s0.z); }); }
   }
   if (R.brows) R.brows.forEach(bw => { const on = md === 'fierce' || md === 'hurt'; bw.visible = on; if (on) { bw.rotation.z = bw.userData.side * (md === 'fierce' ? -.5 : .45); bw.scale.setScalar(.6 + .4 * mk); } });
   if (R.head && md === 'hurt') R.head.rotation.x -= .3 * mk;
