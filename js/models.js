@@ -2342,10 +2342,11 @@ function shirtCollar(hips, L) {
       for (const [r, y] of [[ri, yi], [rm, ym], [ro, yo]]) pos.push(sx * Math.sin(a) * r, y, Math.cos(a) * r); }
     for (let i = 0; i < N; i++) for (let j = 0; j < 2; j++) { const p0 = base / 1 + i * 3 + j, p1 = p0 + 3; if (sx > 0) idx.push(p0, p1, p0 + 1, p1, p1 + 1, p0 + 1); else idx.push(p0, p0 + 1, p1, p1, p0 + 1, p1 + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const col = L.shirt2 || L.shirt, m = new THREE.Mesh(g, M(col, { side: THREE.DoubleSide })); m.castShadow = true; hips.add(m);
+  const col = L.shirt2 || L.shirt, m = new THREE.Mesh(g, M(col, { side: THREE.DoubleSide })); m.castShadow = true; m.userData.shirtCollar = true; hips.add(m);
   // a fine stitch line just inside the outer edge of each leaf
   const thr = new THREE.Color(col).lerp(new THREE.Color(L.shirt), .5).getStyle();
   for (const sx of [-1, 1]) stitchLine(Array.from({ length: 14 }, (_, k) => { const a = .3 + (Math.PI - .4) * (k / 13), tipK = ss(.8, .24, a), y = .624 - .028 * tipK, r = surf(a, y, .17) + .008 + .009 * tipK; return V3w(sx * Math.sin(a) * r, y + .002, Math.cos(a) * r); }), thr, hips);
+  return m;
 }
 // shirt buttons: real sewn-on buttons sitting on the shirt front, each a rounded disc with a raised rim and a
 // dished middle, four thread holes and a cross of thread through them; each button finds the shirt surface
@@ -3011,7 +3012,8 @@ export function buildPerson(look) {
     m.customProgramCacheKey = () => pkey + '_hem1'; cm.material = m; }
   // buttons go on last, once everything that lies on the shirt front is in place
   if (!L.coat && !L.jacket) shirtButtons(hips, L);
-  if (!L.coat && !L.jacket && !L.hood) shirtCollar(hips, L);
+  // the collar is built last, after the fabric pass, so it gets its own cotton weave here to match the shirt
+  if (!L.coat && !L.jacket && !L.hood) { const sc = shirtCollar(hips, L); if (sc && sc.material && sc.material.isMeshStandardMaterial && !sc.material.userData.cloth) sc.material = clothMat(sc.material, 0); }
   const keep = new Set(); for (const v of Object.values(P)) for (const o of [].concat(v)) if (o && o.isObject3D) keep.add(o);
   mergeStatic(root, keep);
   // the face gets its own skin variant (forehead and chin sheen, rosy cheeks, under-eye shade) on the merged head skin
