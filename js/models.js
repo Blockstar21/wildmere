@@ -544,7 +544,8 @@ B.bird = (c, R) => {
       const ns = blob(dark.clone().multiplyScalar(.5).getStyle(), .009, .006, .014, sx * .026, .03, .27, head, { noShadow: true, tiny: true }); ns.rotation.y = sx * .4; } }
   R.eyes = [eye(head, -.13, .06, .19, .07, '#1a1a2a', -.45), eye(head, .13, .06, .19, .07, '#1a1a2a', .45)];
   // crest of three swept-back plumes
-  featherMesh([0, 1, 2].map(i => placeFeather(featherGeo(.2 - i * .03, .04, c.a, c.c, 1, true, -.1), (i - 1) * .045, .23, .02 - i * .04, 1.05 + i * .2, (i - 1) * .18)), head);
+  { const cm = featherMesh([0, 1, 2].map(i => placeFeather(featherGeo(.2 - i * .03, .04, c.a, c.c, 1, true, -.1), (i - 1) * .045, .23, .02 - i * .04, 1.05 + i * .2, (i - 1) * .18)), head);
+    const pv = new THREE.Group(); pv.position.set(0, .22, -.02); head.add(pv); pv.add(cm); cm.position.set(0, -.22, .02); R.crest = pv; }
   // neck ruff where the head meets the body
   featherMesh(Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2; return placeFeather(featherGeo(.14, .06, c.a, mid, -1, true, .05), Math.sin(a) * .2, .86, .1 + Math.cos(a) * .18, -1.25, a); }), body);
   R.wings = [];
@@ -1793,6 +1794,11 @@ export function animateCreature(R, dt, state = 'idle', speed = 0) {
   if (R.moodT > 0) { R.moodT -= dt; if (R.moodT <= 0) R.mood = null; }
   const md = R.mood, mk = Math.min(1, (R.moodT || 0) * 4);
   let ey = open, ex = 1;
+  // the crest shows how it feels: raised high when alert, fierce or happy, laid flat back when hurt or asleep,
+  // otherwise half up and bobbing a little with each step and stirring in the breeze
+  if (R.crest) { const alert = R.act === 'perk' || R.act === 'call' ? 1 : 0, want = md === 'hurt' ? -.45 : md === 'fierce' ? .4 : state === 'happy' ? .35 : alert ? .45 : (R.napK || 0) > .3 ? -.35 : 0;
+    R.crestA = (R.crestA || 0) + (want - (R.crestA || 0)) * Math.min(1, dt * (want > (R.crestA || 0) ? 7 : 3));
+    R.crest.rotation.x = R.crestA + Math.sin(t * 2.3) * .04 + (state === 'walk' ? Math.abs(Math.sin(t * 9)) * .08 : 0); R.crest.rotation.z = Math.sin(t * 1.7 + 1) * .05; }
   if (md === 'hurt') { ey = .12; ex = 1.15; } else if (md === 'fierce') ey = Math.min(open, .6); else if (state === 'happy') ey = Math.min(open, .3);
   else if (R.act === 'yawn') ey = Math.min(open, 1 - .85 * actK); else if (R.act === 'perk') ey = Math.min(open * 1.15, 1 + .15 * actK);
   R.eyes.forEach(e => { e.scale.y = ey; e.scale.x = ex; });
