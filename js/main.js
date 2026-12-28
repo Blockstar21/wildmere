@@ -14,7 +14,7 @@ import { patchFog, setupFX } from './fx.js';
 import { loadMH } from './mhperson.js';
 patchFog();
 
-export const UPDATE = 219;
+export const UPDATE = 220;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);

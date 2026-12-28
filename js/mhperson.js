@@ -499,7 +499,7 @@ export function buildMH(L, id, cloth) {
   const look = { skin: L.skin, hair: L.hair, brow: L.hair, beard: L.beard ? 'full' : (cfg.beard || (o.age >= 1 && !female ? 'shadow' : 'none')), eyes: L.eyes, female, age: o.age, scalp: cfg.hair === 'buzz' ? 0.85 : 0.5 };
   const dk = (h, f = 0.8) => '#' + new THREE.Color(h).multiplyScalar(f).getHexString();
   const shirtC = cfg.innerShirt ? L[cfg.innerShirt] : (o.jacket ? (L.shirt2 || L.shirt) : L.shirt);
-  const mats = { shirt: cloth(shirtC, 'shirt'), pants: cloth(L.pants, 'pants'), shoes: cloth(L.shoes, 'shoes'), trim: cloth(o.placket ? (L.shirt2 || dk(shirtC)) : dk(shirtC, 0.84), 'shirt') };
+  const mats = { shirt: cloth(shirtC, 'shirt'), pants: cloth(L.pants, 'pants'), shoes: cloth(L.shoes, 'shoes'), trim: cloth(dk(shirtC, 0.78), 'shirt') };
   if (o.jacket) { mats.jacket = cloth(L.jacket, 'coat'); mats.jacketTrim = cloth(dk(L.jacket, 0.78), 'coat'); }
   if (o.coat) mats.coatTrim = cloth(dk(coatC, 0.9), 'coat');
   if (o.belt) mats.belt = cloth('#3a2a20', 'shoes');
@@ -622,10 +622,18 @@ function addDetails(B, info, parts, L, cfg, o, mats, cloth) {
   const metal = new THREE.MeshStandardMaterial({ color: '#c9a84a', metalness: 0.8, roughness: 0.3 }), steel = new THREE.MeshStandardMaterial({ color: '#c9ccd4', metalness: 0.75, roughness: 0.3 });
   const shY = J('L.sh').y, waistY = J('spine').y + 0.02;
   if (o.placket) { const bm = new THREE.MeshStandardMaterial({ color: '#f2eee4', roughness: 0.35 }); for (let k = 0; k < 4; k++) { const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.003, 12), bm); btn.rotation.x = Math.PI / 2; const g = new THREE.Group(); g.add(btn); on(parts.spine, 0, shY - 0.15 - k * 0.075, 1, 0.002, g); } }
+  // a knitted rib round the neckline: a smooth band that follows the neck, so the shirt's edge reads as a clean collar
+  if (!o.coat && !o.jacket && !o.shawl && !cfg.scarf && mats.trim) { const nj = J('neck'), N = 20, rMax = new Array(N).fill(0), P = info.pos, yAt = (a) => nj.y + 0.012 - 0.03 * Math.max(0, Math.cos(a)) ** 1.5;
+    // read the neck's outline straight from the body's points (fast, and no ray tests against the skinned meshes)
+    for (let i = 0; i < P.length / 3; i++) { const x = P[i * 3] - nj.x, y = P[i * 3 + 1], z = P[i * 3 + 2] - nj.z, r = Math.hypot(x, z); if (r > 0.16) continue;
+      const a = Math.atan2(x, z), k = ((Math.round(a / (Math.PI * 2) * N) % N) + N) % N; if (Math.abs(y - yAt(k / N * Math.PI * 2)) < 0.012 && r > rMax[k]) rMax[k] = r; }
+    const pts = []; for (let k = 0; k < N; k++) { if (!rMax[k]) continue; const a = k / N * Math.PI * 2, r = rMax[k] + 0.011; pts.push(new THREE.Vector3(nj.x + Math.sin(a) * r, yAt(a), nj.z + Math.cos(a) * r).sub(J('spine'))); }
+    if (pts.length > 14) { const rib = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 56, 0.0065, 6, true), mats.trim); rib.castShadow = false; parts.spine.add(rib); } }
   if (o.belt) { const bk = new THREE.Group(), w = 0.026, h = 0.024; for (const [x, y, sx, sy] of [[0, h / 2, w, 0.004], [0, -h / 2, w, 0.004], [-w / 2, 0, 0.004, h], [w / 2, 0, 0.004, h]]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, 0.004), metal); bar.position.set(x, y, 0); bk.add(bar); } on(parts.hips, 0, waistY - 0.023, 1, 0.003, bk); }
-  if (cfg.straps && L.bag) { const sm = cloth(L.bag, 'shoes'); for (const sx of [-1, 1]) { const pts = []; for (let k = 0; k <= 10; k++) { const t = k / 10, x = sx * (0.085 + 0.05 * t), y = shY + 0.05 - t * 0.27, h = surf(x, y, 1); if (h) pts.push(h.point.clone().add(new THREE.Vector3(0, 0, 0.005))); }
+  if (cfg.straps && L.bag) { const sm = cloth(L.bag, 'shoes'); for (const sx of [-1, 1]) { const pts = []; for (let k = 0; k <= 16; k++) { const t = k / 16, y = shY + 0.06 - t * 0.36, edge = sideX(info, y, sx) * sx - 0.03, x = sx * Math.min(edge, 0.08 + 0.03 * t + 0.11 * THREE.MathUtils.smoothstep(t, 0.55, 1)), h = surf(x, y, 1); if (h) pts.push(h.point.clone().add(new THREE.Vector3(0, 0, 0.005))); }
+
       if (pts.length > 4) { const sj = J('spine'); parts.spine.add(ribbon(pts.map(p => p.sub(sj)), 0.032, 0.004, sm));
-        const bkl = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.016, 0.005), metal); on(parts.spine, sx * 0.11, shY - 0.14, 1, 0.008, bkl); } } }
+        const bkl = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.016, 0.005), metal); on(parts.spine, sx * 0.105, shY - 0.17, 1, 0.008, bkl); } } }
   if (cfg.lab) { const pm = cloth('#ecebe4', 'coat'); const pk = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.07, 0.006), pm); const pg = on(parts.spine, 0.1, shY - 0.16, 1, 0.003, new THREE.Group()); if (pg) { pg.add(pk);
       [['#2a5ab0', -0.018], ['#c23a3a', 0.012]].forEach(([c, x]) => { const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.075, 8), new THREE.MeshStandardMaterial({ color: c, roughness: 0.4 })); pen.position.set(x, 0.026, -0.002); pg.add(pen); const clip = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.024, 0.002), steel); clip.position.set(x, 0.038, 0.004); pg.add(clip); }); }
     const bd = new THREE.Group(), card = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.068, 0.002), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 })); bd.add(card);
