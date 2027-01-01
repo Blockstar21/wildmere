@@ -73,11 +73,13 @@ export function patchAt(x, z) {
 }
 
 // ---------- materials with wind ------------------------------------------------
-export const windU = { uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uRustle: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export const windU = { uTime: { value: 0 }, uPlayer: { value: new THREE.Vector3() }, uRustle: { value: new THREE.Vector4(0, 0, 0, 0) }, uClear: { value: new THREE.Vector4(0, 0, 1, 0) } };
 function windMaterial(base, strength = 1, push = true) {
   base.onBeforeCompile = (sh) => {
+    // grass blades carry an upward normal on both faces, so a blade seen from behind is lit like the lawn, not black
+    if (base.side === THREE.DoubleSide && base.userData.upNormal) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal *= faceDirection;');
     Object.assign(sh.uniforms, windU);
-    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uRustle; varying float vGust; varying float vH;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+    sh.vertexShader = 'uniform float uTime; uniform vec3 uPlayer; uniform vec4 uRustle; uniform vec4 uClear; varying float vGust; varying float vH;\n' + sh.vertexShader.replace('#include <project_vertex>', `
       vec4 mvPosition = vec4( transformed, 1.0 );
       #ifdef USE_INSTANCING
         mvPosition = instanceMatrix * mvPosition;
@@ -95,6 +97,9 @@ function windMaterial(base, strength = 1, push = true) {
       float pk = smoothstep(1.5, 0.0, dist) * hh;
       off += (dist > .001 ? d / dist : vec2(0.)) * pk * .7;
       wp.y -= pk * .35;
+      // during a battle the grass round the two Wildkin and the camera lies trampled flat so nobody is hidden
+      vec2 dc = wp.xz - uClear.xy; float cl = uClear.w * smoothstep(uClear.z, uClear.z * .55, length(dc)) * hh;
+      wp.y -= cl * .62; off += (length(dc) > .001 ? dc / length(dc) : vec2(0.)) * cl * .35;
       float rk = uRustle.w * smoothstep(2.6, 0.0, length(wp.xz - uRustle.xz)) * hh;
       off += vec2(sin(uTime * 38.0 + wp.x * 3.0), cos(uTime * 33.0 + wp.z * 3.0)) * .22 * rk;` : ''}
       wp.xz += off;
@@ -104,7 +109,7 @@ function windMaterial(base, strength = 1, push = true) {
       diffuseColor.rgb *= 0.78 + 0.22 * smoothstep(0.0, 0.6, vH);
       diffuseColor.rgb += vec3(.10, .09, .03) * vGust;`);
   };
-  base.customProgramCacheKey = () => 'wind' + strength + push;
+  base.customProgramCacheKey = () => 'wind' + strength + push + (base.userData.upNormal ? 'u' : '');
   return base;
 }
 
@@ -115,11 +120,11 @@ function colorGeo(geo, col) {
   geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo;
 }
 function strip(geo) { const g = geo.index ? geo.toNonIndexed() : geo; g.deleteAttribute('uv'); return g; }
-function tuftGeo(blades, hMin, hMax, seed, cBase, cTip) {
+function tuftGeo(blades, hMin, hMax, seed, cBase, cTip, wk = 1) {
   const R = rng(seed); const pos = [], col = [], nor = [];
   const b0 = new THREE.Color(cBase), b1 = new THREE.Color(cTip);
   for (let b = 0; b < blades; b++) {
-    const a = R() * Math.PI * 2, rr = R() * .28, h = hMin + R() * (hMax - hMin), w = .07 + R() * .04;
+    const a = R() * Math.PI * 2, rr = R() * .28, h = hMin + R() * (hMax - hMin), w = (.07 + R() * .04) * wk;
     const bx = Math.cos(a) * rr, bz = Math.sin(a) * rr, yaw = R() * Math.PI, lean = (R() - .5) * .5;
     const segs = 3; const pts = [];
     for (let s = 0; s <= segs; s++) {
@@ -150,7 +155,17 @@ function lumpy(geo, amt, seed, sx = 1, sy = 1, sz = 1) {
     const n = 1 + fbm(x * 1.7 + off, z * 1.7 + y * 1.3, 3) * amt;
     p.setXYZ(i, x * n * sx, y * n * sy, z * n * sz);
   }
-  geo.computeVertexNormals(); return geo;
+  if (geo.index) geo.computeVertexNormals(); else smoothNormals(geo); return geo;
+}
+// shared-corner normals for a mesh whose triangles don't share vertices: each corner takes the average of the faces
+// meeting at that point, so a lumpy crown or bush shades as one soft surface instead of flat facets
+function smoothNormals(geo) {
+  const p = geo.attributes.position, n = p.count, acc = new Map(), nrm = new Float32Array(n * 3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), f = new THREE.Vector3();
+  const key = (i) => Math.round(p.getX(i) * 1e4) + ',' + Math.round(p.getY(i) * 1e4) + ',' + Math.round(p.getZ(i) * 1e4);
+  for (let i = 0; i < n; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2); f.subVectors(c, b).cross(a.clone().sub(b));
+    for (let k = 0; k < 3; k++) { const kk = key(i + k); let v = acc.get(kk); if (!v) acc.set(kk, v = [0, 0, 0]); v[0] += f.x; v[1] += f.y; v[2] += f.z; } }
+  for (let i = 0; i < n; i++) { const v = acc.get(key(i)), l = Math.hypot(v[0], v[1], v[2]) || 1; nrm[i * 3] = v[0] / l; nrm[i * 3 + 1] = v[1] / l; nrm[i * 3 + 2] = v[2] / l; }
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
 }
 const LEAF_PALETTES = {
   green: ['#3f8f3a', '#4a9e3f', '#58ad45', '#367f34', '#64b84c'],
@@ -252,7 +267,7 @@ function rockGeo(seed) {
 }
 function bushGeo(seed) {
   const parts = []; const R = rng(seed);
-  for (let i = 0; i < 4; i++) { const rr = .6 + R() * .3; const s = new THREE.IcosahedronGeometry(rr, 1); lumpy(s, .15, seed + i); const bx = (R() - .5) * 1, by = .4 + R() * .3, bz = (R() - .5) * 1; s.translate(bx, by, bz); parts.push(shadeFoliage(strip(s), i % 2 ? '#3f8f3a' : '#4fa244', bx, by - .1, bz, rr, seed + i)); }
+  for (let i = 0; i < 4; i++) { const rr = .6 + R() * .3; const s = new THREE.IcosahedronGeometry(rr, 2); lumpy(s, .15, seed + i); const bx = (R() - .5) * 1, by = .4 + R() * .3, bz = (R() - .5) * 1; s.translate(bx, by, bz); parts.push(shadeFoliage(strip(s), i % 2 ? '#3f8f3a' : '#4fa244', bx, by - .1, bz, rr, seed + i)); }
   for (let i = 0; i < 5; i++) { const f = new THREE.IcosahedronGeometry(.09, 0); f.translate((R() - .5) * 1.3, .7 + R() * .4, (R() - .5) * 1.3); parts.push(colorGeo(strip(f), ['#ff9ad1', '#fff1a0', '#ffffff', '#ffb86b'][i % 4])); }
   return mergeGeometries(parts);
 }
@@ -841,13 +856,13 @@ export function buildWorld(scene, quality = 1) {
       reedItems.push({ x, z, y: Math.max(height(x, z), -.4) - .05, s: .7 + rr() * .5, ry: rr() * 6 });
       if (rr() < .4) catItems.push({ x: x + .2, z: z + .1, y: Math.max(height(x, z), -.4) - .05, s: .8 + rr() * .4, ry: rr() * 6, rx: (rr() - .5) * .2 });
     }
-    const reedMat = windMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .8 }), .7, false);
+    const reedMat = windMaterial((() => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .8 }); m.userData.upNormal = true; return m; })(), .7, false);
     instChunks(scene, reedG, reedMat, reedItems, { receive: true });
     instChunks(scene, catMerged, reedMat, catItems, { cast: true });
   }
 
   // tall grass
-  const grassMat = windMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .8 }), 1, true);
+  const grassMat = windMaterial((() => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .8 }); m.userData.upNormal = true; return m; })(), 1, true);
   const tuftA = tuftGeo(6, .9, 1.35, 3, '#2f7a2c', '#a6e06a'), tuftB = tuftGeo(5, .8, 1.2, 9, '#2a6a30', '#c2e872');
   const items = [], patchFlowers = []; const gr = rng(11); const dens = quality > 0 ? 2.4 : 1.3;
   for (const p of PATCHES) {
@@ -867,7 +882,8 @@ export function buildWorld(scene, quality = 1) {
   W.grassCount = items.length;
 
   // short meadow tufts + flowers scattered everywhere (cheap)
-  const meadow = tuftGeo(4, .25, .45, 21, '#3f8f3a', '#9ad35e');
+  // a loose clump of thin, curving blades (more of them, narrower, lighter at the base) rather than a few dark wedges
+  const meadow = tuftGeo(6, .22, .46, 21, '#4f9a40', '#a8dc66', .55);
   const mItems = [], fItems = []; const mr = rng(31);
   const mN = quality > 0 ? 9000 : 4000;
   for (let i = 0; i < mN; i++) {
@@ -886,7 +902,7 @@ export function buildWorld(scene, quality = 1) {
           if (h > 12 || patchAt(x, z) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 1) continue;
           mItems.push({ x, z, y: h - .03, s: .7 + er() * .7, ry: er() * 6.28, rz: side * (.15 + er() * .2) });
           if (er() < .08) fItems.push({ x: x + nx * side * .2, z: z + nz * side * .2, y: h + .2 + er() * .08, s: .7 + er() * .4, ry: er() * 6, c: new THREE.Color(['#ffe066', '#ffffff', '#b58aff'][Math.floor(er() * 3)]) }); } } } }
-  instChunks(scene, meadow, windMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .9 }), .6, false), mItems, { receive: true });
+  { const mm = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: .9 }); mm.userData.upNormal = true; instChunks(scene, meadow, windMaterial(mm, .6, false), mItems, { receive: true }); }
   const flowerG = mergeGeometries([colorGeo(strip(lumpy(new THREE.IcosahedronGeometry(.11, 0), .1, 3, 1, .5, 1)), '#ffffff'), colorGeo(strip(new THREE.IcosahedronGeometry(.045, 0).translate(0, .05, 0)), '#ffd84a')]);
   instChunks(scene, flowerG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 }), fItems.concat(patchFlowers), {});
 

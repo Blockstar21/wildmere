@@ -237,7 +237,27 @@ function garmentSpecs(o, info, m, hsh) {
     // a button placket down the shirt front
     if (o.placket) S.push({ key: 'placket', mat: m.trim, hides: false, shadow: false, sel: () => (i) => { const d = dom[i], y = Y(i); if (!(d === b('spine') || d === b('hips')) || pos[i * 3 + 2] < J('spine').z) return -1; return Math.min(0.013 - Math.abs(pos[i * 3]), y - (o.tuck ? waistY - 0.045 : hipY - 0.035), shY - 0.13 - y); }, thick: () => { const st = S.find(q => q.key === 'shirt').thick(); return (i) => st(i) + 0.003; } });
     // a knitted shawl round the shoulders, its ends hanging down the front
-    if (o.shawl) S.push({ key: 'shawl', mat: m.shawl, hides: false, posPasses: 10, sel: () => (i) => { const d = dom[i], y = Y(i), x = Math.abs(pos[i * 3]), front = pos[i * 3 + 2] > J('spine').z; if (!(d === b('spine') || d === b('neck') || isArmU(d))) return -1; const lo = front ? (x < 0.12 ? shY - 0.34 + x * 0.6 : shY - 0.12) : shY - 0.24; if (isArmU(d)) return Math.min(y - (shY - 0.09), 0.02); if (d === b('neck')) return Math.min(neckY - 0.02 - y, 0.02); return Math.min(y - lo, neckY - 0.02 - y, front ? Math.abs(x - 0.07) > 0.06 && x < 0.13 ? -1 : 1 : 1); }, thick: () => { const st = S.find(q => q.key === 'shirt').thick(); return (i) => st(i) + 0.014; } });
+    if (o.shawl) { const zc = J('spine').z;
+      // open down the front in a V, two ends hanging to the waist, a point down the back, draped over the tops of the arms
+      const openAt = (y) => 0.03 + Math.max(0, neckY - 0.03 - y) * 0.1;
+      S.push({ key: 'shawl', mat: m.shawl, hides: false, posPasses: 14, extra: (geo, on, tri) => clothUV(geo, on, tri, info), sel: () => (i) => { const d = dom[i], y = Y(i), x = Math.abs(pos[i * 3]), front = pos[i * 3 + 2] > zc;
+        if (!(d === b('spine') || d === b('neck') || isArmU(d))) return -1;
+        if (isArmU(d)) return Math.min(y - (shY - 0.13), 0.03);
+        if (d === b('neck')) return -1;
+        if (x > 0.15 && y < shY - 0.1) return -1; // under the arms the shawl stays on the back and chest, so no slivers poke out at the armpits
+        if (front) return Math.min(y - (shY - 0.4 + Math.max(0, x - 0.09) * 1.1), neckY - 0.012 - y, x - openAt(y));
+        return Math.min(y - (shY - 0.34 + x * 0.9), neckY - 0.012 - y); },
+        thick: () => { const st = S.find(q => q.key === 'shirt').thick(), tf = tubeFill(info, 'torsoHs', (i) => (dom[i] === b('spine') || dom[i] === b('hips') || dom[i] === b('neck') || isArmU(dom[i])) && info.armW[i] < 0.75, J('neck'), new THREE.Vector3(J('hips').x, J('hips').y - 0.35, J('hips').z), 0.025, 20, true, 0.999, 0.09);
+          // over the chest the knit lies like a sheet hung from the collarbones: fill in front of the body up to a smooth envelope
+          const BX = 0.025, BY = 0.02, nx = 16, ny = 40, y0 = shY - 0.5, E = new Float32Array(nx * ny).fill(-9), fr = new Float32Array(pos.length / 3);
+          const isF = (i) => dom[i] === b('spine') && pos[i * 3 + 2] > zc, bx = (i) => Math.min(nx - 1, Math.floor(Math.abs(pos[i * 3]) / BX)), by = (i) => Math.max(0, Math.min(ny - 1, Math.floor((Y(i) - y0) / BY)));
+          for (let i = 0; i < fr.length; i++) if (isF(i)) { const k = bx(i) * ny + by(i); E[k] = Math.max(E[k], pos[i * 3 + 2]); }
+          const E2 = new Float32Array(nx * ny).fill(-9);
+          for (let a = 0; a < nx; a++) for (let c = 0; c < ny; c++) { let m = -9; for (let d = -4; d <= 2; d++) { const cc = c + d; if (cc < 0 || cc >= ny) continue; for (let da = -1; da <= 1; da++) { const aa = a + da; if (aa < 0 || aa >= nx) continue; const v = E[aa * ny + cc]; if (v > -9) m = Math.max(m, v - Math.abs(da) * 0.006 - Math.max(0, -d) * 0.004); } } E2[a * ny + c] = m; }
+          for (let i = 0; i < fr.length; i++) if (isF(i)) { const fx = Math.abs(pos[i * 3]) / BX - 0.5, fy = (Y(i) - y0) / BY - 0.5, a0 = Math.max(0, Math.min(nx - 1, Math.floor(fx))), c0 = Math.max(0, Math.min(ny - 1, Math.floor(fy))), a1 = Math.min(nx - 1, a0 + 1), c1 = Math.min(ny - 1, c0 + 1), tx = Math.max(0, Math.min(1, fx - a0)), ty = Math.max(0, Math.min(1, fy - c0));
+            const g = (aa, cc) => { const v = E2[aa * ny + cc]; return v > -9 ? v : pos[i * 3 + 2]; }; const e = (g(a0, c0) * (1 - tx) + g(a1, c0) * tx) * (1 - ty) + (g(a0, c1) * (1 - tx) + g(a1, c1) * tx) * ty; fr[i] = Math.min(0.06, Math.max(0, e - pos[i * 3 + 2])); }
+          return (i) => Math.max(st(i) * 1.5 + 0.016, dom[i] === b('spine') ? 0.012 + Math.max(tf[i], fr[i]) + 0.006 : 0); /* the relaxing pass may pull it in to 70%, so it starts far enough out to stay clear of the shirt */ } });
+    }
     shoes('shoes', m.shoes, { top: ankleY + (o.boots ? 0.09 : 0.04), thick: 0.008 });
     if (o.gloves) gloves('gloves', m.gloves, { top: wrY + 0.06, thick: 0.004 });
     if (o.bracers) band('bracers', m.bracers, (d) => isArmF(d), wrY + 0.03, wrY + 0.14, 0.012);
@@ -478,7 +498,7 @@ export const MH_LOOKS = {
   trader: { d: { male: 1, heavy: 0.35 }, height: 1.83, hair: 'curly', age: 1, scarf: '#e8a040', purse: true, belt: true },
   kid:    { d: { male: 1, child: 1 }, height: 1.36 / 0.78, specH: 1.3, hair: 'medium', alt: { hair: 'tail', d: { female: 1, child: 1 }, hairCol: '#7a4a24' } },
   maren:  { d: { female: 1 }, height: 1.76, hair: 'braids', coat: true, bracers: true, boots: true, age: 1 },
-  elder:  { d: { female: 1, old_f: 0.85, heavy: 0.35 }, height: 1.64, hair: 'bun', shawl: '#e8e0d0', long: true, age: 3, alt: { hair: 'balding', d: { male: 1, old_m: 0.85 }, height: 1.74, beard: 'full' } },
+  elder:  { d: { female: 1, old_f: 0.85, heavy: 0.35 }, height: 1.64, hair: 'bun', shawl: '#e8e0d0', long: true, age: 3, alt: { hair: 'short', d: { male: 1, old_m: 0.85 }, height: 1.74, beard: 'none' } },
 };
 const _seen = {};
 let _hash = 0;
@@ -504,7 +524,7 @@ export function buildMH(L, id, cloth) {
   if (o.coat) mats.coatTrim = cloth(dk(coatC, 0.9), 'coat');
   if (o.belt) mats.belt = cloth('#3a2a20', 'shoes');
   if (o.watch) mats.watch = cloth('#3a2a20', 'shoes');
-  if (o.shawl) mats.shawl = cloth(cfg.shawl, 'coat');
+  if (o.shawl) { mats.shawl = cloth(cfg.shawl, 'coat'); mats.shawlEdge = cloth(dk(cfg.shawl, 0.86), 'shirt'); }
   if (o.coat) mats.coat = cloth(coatC, 'coat');
   if (o.vest) mats.vest = cloth(L.vest, 'shirt');
   if (o.apron) mats.apron = cloth(L.shirt2 || '#ffffff', 'shirt');

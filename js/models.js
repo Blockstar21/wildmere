@@ -391,10 +391,12 @@ function furCoatGeo(cx, cy, cz, rx, ry, rz, n, len, rad, cRoot, cTip, seed, skip
     const base = new THREE.Vector3(cx + nrm.x * rx * .9, cy + nrm.y * ry * .9, cz + nrm.z * rz * .9);
     const out = new THREE.Vector3(nrm.x / rx, nrm.y / ry, nrm.z / rz).normalize();
     // locks lie back along the body like a coat rather than standing out like quills
-    fwd.copy(out).multiplyScalar(.75).add(new THREE.Vector3(0, -.55, -.45)).add(new THREE.Vector3(rnd(i * 7) - .5, rnd(i * 7 + 2) - .5, rnd(i * 7 + 4) - .5).multiplyScalar(.35)).normalize();
+    { const bias = new THREE.Vector3(0, -.55, -.45); bias.addScaledVector(out, -bias.dot(out)); if (bias.lengthSq() < .01) bias.set(0, -1, 0).addScaledVector(out, -out.y); bias.normalize();
+      // the lie of the fur runs along the surface (back and down), so from behind the locks are seen along their length, not end-on as flat discs
+      fwd.copy(out).multiplyScalar(.5).addScaledVector(bias, .85).add(new THREE.Vector3(rnd(i * 7) - .5, rnd(i * 7 + 2) - .5, rnd(i * 7 + 4) - .5).multiplyScalar(.3)).normalize(); }
     up.set(0, 1, 0); if (Math.abs(fwd.y) > .9) up.set(1, 0, 0); side.crossVectors(fwd, up).normalize(); up.crossVectors(side, fwd).normalize();
     const L = len * (.75 + rnd(i * 5) * .5), r = rad * (.9 + rnd(i * 5 + 1) * .4), o = pos.length / 3;
-    const tint = .97 + rnd(i * 11) * .04, rc = A.clone().lerp(T, .55), mc = A.clone().lerp(T, .8);
+    const tint = (.985 + rnd(i * 11) * .02) * (.9 + .1 * THREE.MathUtils.smoothstep(nrm.y, -.6, .7)), rc = A.clone().lerp(T, .8), mc = A.clone().lerp(T, .93); // neighbouring locks differ only slightly, so the coat reads as one soft surface
     // a rounded lock: a base ring, a fuller ring part way up and a soft point, shaded as part of the coat's surface
     for (const [f, rr, cc, tt] of [[0, 1, rc, 0], [.42, 1.12, mc, .5]]) for (let s2 = 0; s2 < 7; s2++) { const a = s2 / 7 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
       const p = base.clone().addScaledVector(fwd, L * f).addScaledVector(side, ca * r * rr).addScaledVector(up, sa * r * rr); pos.push(p.x, p.y, p.z); col.push(cc.r * tint, cc.g * tint, cc.b * tint); tips.push(tt);
@@ -440,12 +442,12 @@ B.bunny = (c, R) => {
   const coatM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, side: THREE.DoubleSide });
   blob(c.a, .46, .42, .46, 0, .48, 0, body);
   // a thick coat of fur clumps over the body (none underneath)
-  const coat = new THREE.Mesh(furCoatGeo(0, .48, 0, .46, .42, .46, 340, .12, .055, rootC, tipC, 3, n => n.y < -.55), coatM); coat.castShadow = false; coat.receiveShadow = false; body.add(coat);
+  const coat = new THREE.Mesh(furCoatGeo(0, .48, 0, .46, .42, .46, 620, .11, .04, rootC, tipC, 3, n => n.y < -.55), coatM); coat.castShadow = false; coat.receiveShadow = false; body.add(coat);
   // fluffy chest bib, a shade paler
   blob(new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .5).getStyle(), .26, .24, .14, 0, .52, .36, body, { rough: .95 });
   const head = new THREE.Group(); head.position.set(0, .82, .22); body.add(head); R.head = head;
   blob(c.a, .31, .28, .29, 0, 0, 0, head);
-  head.add(new THREE.Mesh(furCoatGeo(0, 0, 0, .31, .28, .29, 150, .07, .04, rootC, tipC, 7, n => (n.z > .35 && n.y < .55) || n.y < -.6), coatM));
+  head.add(new THREE.Mesh(furCoatGeo(0, 0, 0, .31, .28, .29, 260, .06, .03, rootC, tipC, 7, n => (n.z > .35 && n.y < .55) || n.y < -.6), coatM));
   // muzzle: puffy cheeks, a soft Y-shaped nose that twitches, the split lip and two little front teeth
   const muzzleC = new THREE.Color(c.a).lerp(new THREE.Color('#ffffff'), .6).getStyle();
   blob(muzzleC, .1, .08, .08, -.06, -.1, .24, head, { rough: .9 }); blob(muzzleC, .1, .08, .08, .06, -.1, .24, head, { rough: .9 });
@@ -485,7 +487,7 @@ B.bunny = (c, R) => {
   // cotton tail: a round puff of clumps
   const tail = new THREE.Group(); tail.position.set(0, .5, -.46); body.add(tail); R.tail = tail;
   blob('#ffffff', .12, .12, .12, 0, 0, 0, tail);
-  tail.add(new THREE.Mesh(furCoatGeo(0, 0, 0, .12, .12, .12, 70, .06, .035, '#f6f6f6', '#ffffff', 5), coatM));
+  tail.add(new THREE.Mesh(furCoatGeo(0, 0, 0, .12, .12, .12, 150, .05, .025, '#f6f6f6', '#ffffff', 5), coatM));
   // Cloudhop trails little wisps of cloud that drift around its feet and back
   if (cloud) { R.clouds = [];
     // each puff is one soft, lumpy little cumulus (no longer three see-through balls): billowing bumps on top,
@@ -1178,7 +1180,8 @@ function tuskGeo(pts, r0, seed) {
 B.boar = (c, R) => {
   const body = R.body;
   blob(c.a, .52, .48, .72, 0, .75, 0, body, { rough: .85 });
-  blob(c.c, .3, .3, .5, 0, 1.15, -.05, body, { rough: .9 });
+  // heavy shoulders: the body itself rises toward the front (no separate dome sitting on the back)
+  body.children[body.children.length - 1].scale.y *= 1.06;
   // a ridge of jagged stone plates down the spine with dark bristles between them
   const rocks = [], rockC = new THREE.Color(c.b), moss = new THREE.Color('#6f8a4a');
   for (let i = 0; i < 7; i++) {
@@ -3264,6 +3267,8 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   P.legs[0].rotation.x = sw * legAmp; P.legs[1].rotation.x = -sw * legAmp;
   P.legs[0].userData.knee.rotation.x = Math.max(0, -Math.cos(w)) * kneeAmp + run * .25 * Math.max(0, -sw);
   P.legs[1].userData.knee.rotation.x = Math.max(0, Math.cos(w)) * kneeAmp + run * .25 * Math.max(0, sw);
+  // knees stay soft under the body's weight instead of locking straight, a little more when running
+  P.legs.forEach(lg => { lg.userData.knee.rotation.x += a * (.1 + .14 * run); });
   const armAmp = (.6 + .35 * run) * a;
   P.arms[0].rotation.x = -sw * armAmp; P.arms[1].rotation.x = sw * armAmp;
   P.arms[0].rotation.z = -.08 - (1 - a) * .02; P.arms[1].rotation.z = .08 + (1 - a) * .02;
@@ -3279,7 +3284,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   // standing still: breathing, a slow shift of weight from foot to foot, relaxed arm sway
   const idle = 1 - a, t = P.t, ph = P.phase ?? (P.phase = Math.random() * 6.28);
   const shift = Math.sin(t * .45 + ph);
-  P.hips.position.y = .92 + Math.abs(Math.cos(w)) * .05 * a + Math.sin(t * 1.7) * .005 * idle - Math.abs(shift) * .008 * idle;
+  P.hips.position.y = .92 + Math.abs(Math.cos(w)) * .05 * a + Math.sin(t * 1.7) * .005 * idle - Math.abs(shift) * .008 * idle - a * (.01 + .018 * (P.runK || 0)); // sits down into the soft knees
   P.hips.position.x = shift * .018 * idle;
   P.hips.rotation.z = -shift * .025 * idle;
   P.hips.rotation.x = .14 * run;
@@ -3318,7 +3323,7 @@ export function animatePerson(P, dt, speed = 0, extra = {}) {
   // feet: kept level with the ground at rest; walking, the toe lifts as the heel strikes in front
   // and the heel peels up to push off behind
   P.legs.forEach(lg => { const an = lg.userData.ankle; if (!an) return; const hr = lg.rotation.x, kr = lg.userData.knee.rotation.x;
-    an.rotation.x = -(hr + kr) * .75 + a * (.28 * Math.max(0, -hr) / .7 - .42 * Math.max(0, hr) / .7 * (1 - Math.min(1, kr * 1.5))); });
+    an.rotation.x = -(hr + kr) * .75 - a * (.3 * Math.max(0, -hr) / .7 + .42 * Math.max(0, hr) / .7 * (1 - Math.min(1, kr * 1.5))); }); // the leading foot reaches heel first, toes up, never pointed
   // things that swing a beat behind the body: hair locks, a bun, the backpack, coat and skirt hems
   const hTurn = (P.head.rotation.y - (P.prevHeadY ?? P.head.rotation.y)) / Math.max(dt, 1e-3); P.prevHeadY = P.head.rotation.y;
   P.hairSwing = (P.hairSwing || 0) + ((-hTurn * .04) - (P.hairSwing || 0)) * Math.min(1, dt * 6);

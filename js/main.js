@@ -14,7 +14,7 @@ import { patchFog, setupFX } from './fx.js';
 import { loadMH } from './mhperson.js';
 patchFog();
 
-export const UPDATE = 221;
+export const UPDATE = 222;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -764,6 +764,8 @@ function nearestInteract() {
 async function talkTo(n) {
   const s = S(); busy = true; n.talking = true;
   n.rig.root.rotation.y = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z);
+  // the ranger turns to face whoever they're talking to, so the partner settles behind them instead of in between
+  P.heading = Math.atan2(n.pos.x - P.pos.x, n.pos.z - P.pos.z); player.root.rotation.y = P.heading;
   if (n.id === 'hazel') await talkHazel();
   else if (n.shop) await shop();
   else if (n.trainer) {
@@ -932,6 +934,7 @@ function updateWorld(dt) {
     if (ev === 'ok') { const fn = nearestInteract(); if (fn) { busy = true; Promise.resolve(fn()).finally(() => { if (mode === 'world') busy = false; }); } }
     if (ev === 'menu') pauseMenu();
   }
+  { const cu = windU.uClear.value, want = mode === 'battle' ? 1 : 0; if (want && cu.w < .01) cu.set(P.pos.x + Math.sin(P.heading) * 2.6, P.pos.z + Math.cos(P.heading) * 2.6, 6.5, cu.w); cu.w += (want - cu.w) * Math.min(1, dt * 3); }
   if (mode !== 'world') return;
   { let vy = camYaw; if (vr) { const q = new THREE.Quaternion(); camera.getWorldQuaternion(q); vy = new THREE.Euler().setFromQuaternion(q, 'YXZ').y; } wmap.player.x = P.pos.x; wmap.player.z = P.pos.z; wmap.player.h = P.heading; wmap.player.viewH = vy - Math.PI; }
   wmap.update(dt, input, vr ? renderer.xr.getSession() : null);
@@ -984,8 +987,9 @@ function updateWorld(dt) {
   player.root.position.copy(P.pos); player.root.rotation.y = P.heading;
   // body lean: tip forward when speeding up or running, back a touch when stopping, and bank into turns
   const sp01 = Math.min(1, actualSpeed / 7.8);
-  const leanWant = Math.max(-.12, Math.min(.2, sp01 * (run ? .13 : .05) + accel * .012));
-  const rollWant = Math.max(-.2, Math.min(.2, -turnRate * sp01 * .05));
+  // whole-body tilt from the feet stays small: the spine carries the running lean, and turns bank only slightly so nobody tips sideways
+  const leanWant = Math.max(-.06, Math.min(.1, sp01 * (run ? .07 : .03) + accel * .006));
+  const rollWant = Math.max(-.05, Math.min(.05, -turnRate * sp01 * .015));
   P.lean = (P.lean || 0) + (leanWant - (P.lean || 0)) * Math.min(1, dt * 7);
   P.roll = (P.roll || 0) + (rollWant - (P.roll || 0)) * Math.min(1, dt * 6);
   player.root.rotation.order = 'YXZ'; player.root.rotation.x = P.lean; player.root.rotation.z = P.roll;

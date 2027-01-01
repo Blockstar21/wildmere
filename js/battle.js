@@ -21,8 +21,17 @@ class Particles {
     this.mats = new Map();
   }
   mat(c) { if (!this.mats.has(c)) this.mats.set(c, new THREE.MeshBasicMaterial({ color: c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); return this.mats.get(c); }
+  // a soft round puff that fades to nothing at its edge (dust, steam, mist), drawn as a sprite that always faces the camera
+  softTex() { if (this._softTex !== undefined) return this._softTex; this._softTex = null; if (typeof document === 'undefined') return null;
+    try { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); if (!g) return null; const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.35, 'rgba(255,255,255,.6)'); gr.addColorStop(.7, 'rgba(255,255,255,.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      // a few lumps so each puff is a cloud of dust rather than a perfect circle
+      for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28, x = 32 + Math.cos(a) * 12, y = 32 + Math.sin(a) * 12, r2 = g.createRadialGradient(x, y, 0, x, y, 13); r2.addColorStop(0, 'rgba(255,255,255,.25)'); r2.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r2; g.fillRect(0, 0, 64, 64); }
+      this._softTex = new THREE.CanvasTexture(c); } catch (e) { this._softTex = null; } return this._softTex; }
   spawn(o) {
-    const m = new THREE.Mesh(o.leaf ? this.leafGeo : this.geo, o.solid ? M(o.color) : o.soft ? new THREE.MeshBasicMaterial({ color: o.color, transparent: true, depthWrite: false, opacity: o.alpha ?? .5 }) : this.mat(o.color).clone());
+    const st = o.soft && !o.solid ? this.softTex() : null;
+    const m = st ? new THREE.Sprite(new THREE.SpriteMaterial({ map: st, color: o.color, transparent: true, depthWrite: false, opacity: o.alpha ?? .5 })) : new THREE.Mesh(o.leaf ? this.leafGeo : this.geo, o.solid ? M(o.color) : o.soft ? new THREE.MeshBasicMaterial({ color: o.color, transparent: true, depthWrite: false, opacity: o.alpha ?? .5 }) : this.mat(o.color).clone());
+    if (st) { o = Object.assign({}, o, { size: (o.size || .08) * 2.4 }); m.material.rotation = Math.random() * 6.28; }
     m.position.copy(o.pos); m.scale.setScalar(o.size || .08); this.scene.add(m);
     this.list.push({ m, v: o.vel ? o.vel.clone() : V(), life: o.life || .6, age: 0, g: o.grav ?? 0, drag: o.drag ?? 1, size: o.size || .08, spin: o.spin || 0, grow: o.grow || 0, solid: o.solid, a0: o.soft ? (o.alpha ?? .5) : 1 });
   }
