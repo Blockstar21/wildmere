@@ -128,9 +128,11 @@ export class Input {
     this.xrTurn = 0; let mx = 0, my = 0;
     for (const src of session.inputSources) {
       const gp = src.gamepad; if (!gp) continue; const h = src.handedness;
-      const ax = gp.axes[2] || 0, ay = gp.axes[3] || 0;
+      // xr-standard puts the thumbstick on axes 2 and 3; some older headset browsers (original Quest Touch included)
+      // report only two axes, so fall back to 0 and 1 when 2 and 3 are missing
+      const four = gp.axes && gp.axes.length >= 4, ax = (four ? gp.axes[2] : gp.axes && gp.axes[0]) || 0, ay = (four ? gp.axes[3] : gp.axes && gp.axes[1]) || 0;
       const prev = this.xrPrev[h] || {}; const now = {};
-      const B = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+      const B = (i) => !!(gp.buttons && gp.buttons[i] && gp.buttons[i].pressed);
       if (h === 'left') {
         if (Math.abs(ax) > .15 || Math.abs(ay) > .15) { mx = ax; my = -ay; }
         now.menu = B(5); now.map = B(4); now.ok = B(0);

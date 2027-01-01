@@ -536,7 +536,11 @@ export function buildMH(L, id, cloth) {
   if (L.hat) parts.head.add(makeCap(B, L));
   if (o.coat) makeCoatTail(B, info, mats.coat);
   if (o.skirt) makeSkirt(B, info, cloth(L.pants, 'pants'), o.apron ? cloth(L.shirt2 || '#ffffff', 'shirt') : null);
+  const before = new Set(); B.root.traverse(q => before.add(q));
   addDetails(B, info, parts, L, cfg, o, mats, cloth);
+  // the small add-ons (buttons, buckles, pens, straps, collar band): a light headset can leave these off people
+  // standing farther away
+  B.root.traverse(q => { if (!before.has(q) && q.isMesh && !q.isSkinnedMesh) q.userData.mhDetail = true; });
   // arm proportions for reaching: the old figure's hands are mapped onto this body (see mhSync)
   const Jv = (n) => B.shape.joints[B.sk.BI[n]], hj = Jv('hips'), arm = {};
   for (const sd of ['L', 'R']) { const S = Jv(sd + '.sh').clone().sub(hj), E = Jv(sd + '.el').clone().sub(hj), W = Jv(sd + '.wr').clone().sub(hj);

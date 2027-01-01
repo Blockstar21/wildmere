@@ -11,6 +11,9 @@ const SPH_TINY = new THREE.SphereGeometry(1, 8, 6);
 const SPH_SM = new THREE.SphereGeometry(1, 12, 9); // for small details on people, where finer spheres add triangles no one can see
 let MID = false; // people are built with lighter shapes: they are small on screen and there are many of them
 const matCache = new Map();
+// headset graphics tier, set by main.js: 2 full, 1 medium, 0 light (original Quest). At 0 the finest Wildkin details
+// (claws, whisker dots, small beads) and the small add-ons on people farther than a few metres are left out
+export const HQ = { tier: 2, cam: new THREE.Vector3(), player: null }; const _hqV = new THREE.Vector3();
 export function M(color, o = {}) {
   const key = color + JSON.stringify(o);
   if (matCache.has(key)) return matCache.get(key);
@@ -80,7 +83,7 @@ export function blob(color, sx, sy, sz, x, y, z, parent, o = {}) {
   const small = MID && !o.tiny && (o.sm || Math.max(sx, sy, sz) < .026);
   const m = new THREE.Mesh(o.tiny ? SPH_TINY : small ? SPH_SM : o.lo ? SPH_LO : MID ? SPH_MID : SPH, M(color, o));
   m.scale.set(sx, sy, sz); m.position.set(x, y, z);
-  m.castShadow = !o.noShadow; m.receiveShadow = false;
+  m.castShadow = !o.noShadow; m.receiveShadow = false; if (o.tiny || small || Math.max(sx, sy, sz) < .03) m.userData.fine = true;
   parent.add(m); return m;
 }
 const _capCache = new Map();
@@ -1659,6 +1662,9 @@ function zzzTex() {
   _zzzTex = new THREE.CanvasTexture(c); return _zzzTex;
 }
 export function animateCreature(R, dt, state = 'idle', speed = 0) {
+  { const far = HQ.tier === 0 && !R.battle && R.root.parent && R.root.getWorldPosition(_hqV).distanceToSquared(HQ.cam) > 680, k = HQ.tier * 2 + (far ? 1 : 0);
+    if (R._hq !== k) { R._hq = k; R.root.traverse(o => { if (!o.isMesh && !o.isPoints && !o.isSprite) return; if (!far && !o.userData.fine && o.userData.lm0 === undefined) return;
+      if (o.userData.lm0 === undefined) o.userData.lm0 = o.layers.mask; o.layers.mask = far || (o.userData.fine && HQ.tier === 0) ? 1 << 30 : o.userData.lm0; }); } }
   R.t += dt; const t = R.t;
   if (R.furU) { R.furU.uT.value = t; const fa = .006 + (state === 'walk' ? .012 + speed * .012 : 0) + (state === 'happy' ? .012 : 0) + (R.act === 'shake' ? .045 : 0) + (R.fly ? .006 : 0) - (R.napK || 0) * .003; R.furU.uA.value += (fa - R.furU.uA.value) * Math.min(1, dt * 5); }
   if (R.tufts && R.furU) { const ta = R.furU.uA.value * 6; R.tufts.forEach((tf, i) => { const r0 = tf.userData.r0; tf.rotation.x = r0.x + Math.sin(t * 2.4 + i * 1.7) * ta; tf.rotation.z = r0.z + Math.cos(t * 2.1 + i * 2.3) * ta; }); }
@@ -3222,6 +3228,11 @@ const CLASP = [-.1, 1, .65, -.3];
 const COUGH = [-1.9, -.4, -.55, -1.1];
 const SPECS = [-2.5, -.3, -.55, -.4];
 export function animatePerson(P, dt, speed = 0, extra = {}) {
+  // light headset step: small add-ons only within a few metres, and people past 26 m (deep in the haze, with the far
+  // view cut at 150 m) left out entirely; the player is always drawn in full
+  { const d2 = P === HQ.player ? 0 : P.root.position.distanceToSquared(HQ.cam), near = HQ.tier > 0 || d2 < 30, far = HQ.tier === 0 && d2 > 680, k = HQ.tier * 4 + (near ? 1 : 0) + (far ? 2 : 0);
+    if (P._hq !== k) { P._hq = k; P.root.traverse(o => { if (!o.isMesh && !o.isSprite) return; const det = o.userData.mhDetail || o.name === 'hair-cards'; if (!far && !det && o.userData.lm0 === undefined) return;
+      if (o.userData.lm0 === undefined) o.userData.lm0 = o.layers.mask; o.layers.mask = far || (det && !near) ? 1 << 30 : o.userData.lm0; }); } }
   P.t += dt;
   if (P.lantern) { const on = !!P.lanternOn && extra.throw == null && !extra.wave; P.lanternK = (P.lanternK || 0) + ((on ? 1 : 0) - (P.lanternK || 0)) * Math.min(1, dt * 4); P.lantern.visible = P.lanternK > .02;
     if (P.lantern.visible) { const fl = .85 + Math.sin(P.t * 17) * .08 + Math.sin(P.t * 29) * .05; P.lanternGlass.material.emissiveIntensity = 1.4 * fl; P.lanternFlame.scale.set(.008, .016 * fl, .008); P.lanternHalo.material.opacity = .5 * fl * P.lanternK; P.lanternHalo.scale.setScalar(.5 + .06 * fl); P.lantern.scale.setScalar(Math.min(1, P.lanternK * 1.3)); } }

@@ -259,7 +259,7 @@ function bushGeo(seed) {
 
 // chunked instancing so the camera can skip far chunks
 // small ground clutter (grass, flowers, pebbles) that can be skipped far away, where it's smaller than a pixel
-let SMALL = [];
+let SMALL = [], CHUNKS = [];
 function instChunks(scene, geo, mat, items, opts = {}) {
   const CH = 60; const groups = new Map();
   const triN = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
@@ -270,7 +270,7 @@ function instChunks(scene, geo, mat, items, opts = {}) {
     const im = new THREE.InstancedMesh(geo, mat, arr.length);
     arr.forEach((it, i) => { e.set(it.rx || 0, it.ry || 0, it.rz || 0); q.setFromEuler(e); s.set(it.s, it.sy || it.s, it.s); p.set(it.x, it.y, it.z); m4.compose(p, q, s); im.setMatrixAt(i, m4); if (it.c && im.setColorAt) im.setColorAt(i, it.c); });
     im.castShadow = !!opts.cast; im.receiveShadow = !!opts.receive;
-    im.computeBoundingSphere(); scene.add(im); meshes.push(im); if (triN <= 60) SMALL.push(im);
+    im.computeBoundingSphere(); scene.add(im); meshes.push(im); if (triN <= 60) SMALL.push(im); else CHUNKS.push(im);
   }
   return meshes;
 }
@@ -341,6 +341,27 @@ function beam(a, b, r) {
 }
 
 // ---------- buildings -------------------------------------------------------------
+// fold a finished, never-moving building into one mesh per material: a cottage was about 120 separate draws (walls,
+// beams, shutters, flower heads, hoops...) and becomes a dozen, which matters most on the original Quest, where every
+// draw is made once per eye. The look is unchanged: same shapes, same materials, same shadows.
+function bakeStatic(g) {
+  g.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), groups = new Map(), drop = [];
+  g.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.morphTargetInfluences || !o.visible) return;
+    const geo = o.geometry; if (!geo.attributes.normal) return;
+    if (Object.keys(geo.attributes).some(k => !['position', 'normal', 'uv', 'color'].includes(k))) return;
+    const mt = o.material, plain = mt.isMeshStandardMaterial && !mt.isMeshPhysicalMaterial && !mt.map && !mt.bumpMap && !mt.aoMap && !mt.emissiveMap && !mt.alphaMap && !mt.normalMap && !mt.roughnessMap && !mt.transparent && !mt.vertexColors && mt.onBeforeCompile === THREE.Material.prototype.onBeforeCompile && !geo.attributes.color;
+    const gg = (geo.index ? geo.toNonIndexed() : geo.clone()); gg.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    let key, mat = mt;
+    if (plain) { // plain-coloured parts that differ only in colour share one material, with the colour carried per vertex
+      gg.deleteAttribute('uv'); const c = mt.color, n = gg.attributes.position.count, ca = new Float32Array(n * 3); for (let i = 0; i < n; i++) { ca[i * 3] = c.r; ca[i * 3 + 1] = c.g; ca[i * 3 + 2] = c.b; } gg.setAttribute('color', new THREE.BufferAttribute(ca, 3));
+      key = 'plain|' + mt.roughness.toFixed(2) + '|' + mt.metalness.toFixed(2) + '|' + mt.emissive.getHexString() + '|' + mt.emissiveIntensity + '|' + mt.side + '|' + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + '|' + o.layers.mask;
+      if (!groups.has(key)) mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: mt.roughness, metalness: mt.metalness, emissive: mt.emissive, emissiveIntensity: mt.emissiveIntensity, side: mt.side });
+    } else key = mt.uuid + '|' + Object.keys(gg.attributes).sort().join(',') + '|' + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + '|' + o.layers.mask + '|' + o.renderOrder;
+    if (!groups.has(key)) groups.set(key, { mat, cast: o.castShadow, rec: o.receiveShadow, list: [] });
+    groups.get(key).list.push(gg); drop.push(o); });
+  for (const o of drop) o.parent.remove(o);
+  for (const { mat, cast, rec, list } of groups.values()) { const m = mergeGeometries(list, false); if (!m) continue; const mesh = new THREE.Mesh(m, mat); mesh.castShadow = cast; mesh.receiveShadow = rec; g.add(mesh); }
+}
 function house(scene, cx, cz, w, d, wall, roof, faceNorth, colliders, opts = {}) {
   const g = new THREE.Group(); g.position.set(cx, height(cx, cz) - .05, cz); if (!faceNorth) g.rotation.y = Math.PI; scene.add(g);
   const H = opts.h || 3.4;
@@ -437,6 +458,7 @@ function house(scene, cx, cz, w, d, wall, roof, faceNorth, colliders, opts = {})
   for (const yy of [.2, .65]) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(.35, .025, 6, 24), M('#4a4a50', { metal: .5 })); hoop.rotation.x = Math.PI / 2; hoop.position.set(w / 2 + .1, yy, -d / 2 - .7); g.add(hoop); }
   colliders.push({ rect: true, x: cx, z: cz, hw: w / 2 + .6, hd: d / 2 + .6 });
   const doorZ = faceNorth ? cz - d / 2 - .8 : cz + d / 2 + .8;
+  bakeStatic(g);
   return { g, door: { x: cx, z: doorZ } };
 }
 
@@ -482,6 +504,7 @@ function lab(scene, cx, cz, colliders) {
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, .8), new THREE.MeshStandardMaterial({ map: signTexture(['ROOK FIELD LAB']), roughness: .8 }));
   sign.position.set(-6.75, 3.1, 0); sign.rotation.y = -Math.PI / 2; g.add(sign);
   colliders.push({ x: cx, z: cz, r: 7.2 });
+  bakeStatic(g);
 }
 
 function spring(scene, x, z, quiet) {
@@ -570,6 +593,7 @@ function stall(scene, x, z, colliders) {
   const sbar = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, .7, 18), M('#8a5a3a')); sbar.position.set(-2.5, .35, -.4); sbar.castShadow = true; g.add(sbar);
   for (const yy of [.15, .55]) { const hoop = new THREE.Mesh(new THREE.TorusGeometry(.31, .022, 6, 22), M('#4a4a50', { metal: .5 })); hoop.rotation.x = Math.PI / 2; hoop.position.set(-2.5, yy, -.4); g.add(hoop); }
   colliders.push({ rect: true, x, z, hw: 2.2, hd: 1 });
+  bakeStatic(g);
 }
 
 function fenceLine(pts, items, posts) {
@@ -587,7 +611,7 @@ const SPH_CLOUD = new THREE.SphereGeometry(1, 20, 12);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 // ---------- main build ----------------------------------------------------------------
 export function buildWorld(scene, quality = 1) {
-  SMALL = [];
+  SMALL = []; CHUNKS = [];
   const W = { colliders: [], npcs: [], signs: [], springs: [], interact: [], update: null };
   const colliders = W.colliders;
 
@@ -643,7 +667,7 @@ export function buildWorld(scene, quality = 1) {
       const a = new THREE.Mesh(SPH_CLOUD, cloudTop); a.scale.set(sx, sy, sx * .8); a.position.set(x, y + 1.5, z); c.add(a);
       const b = new THREE.Mesh(SPH_CLOUD, cloudBot); b.scale.set(sx * 1.05, sy * .45, sx * .85); b.position.set(x, y - .4, z); c.add(b);
     }
-    c.position.set((cr() - .5) * 600, 85 + cr() * 35, (cr() - .5) * 600); scene.add(c); W.clouds.push(c);
+    c.position.set((cr() - .5) * 600, 85 + cr() * 35, (cr() - .5) * 600); scene.add(c); bakeStatic(c); W.clouds.push(c);
   }
 
   // terrain
@@ -1075,7 +1099,7 @@ export function buildWorld(scene, quality = 1) {
   signAt(36, 106, -Math.PI / 2, 'Glassmere', 'East: the lake', ['East: Glassmere shore. Wildkin love the water here.']);
   signAt(20, -120, -Math.PI / 2, 'Rimecrest', 'East: snowy slope', ['East: Rimecrest Slope. Strong Wildkin live in the snow.']);
 
-  W.small = SMALL; W.height = height; W.patchAt = patchAt; W.bounds = BOUNDS; W.grassMat = grassMat; W.lake = LAKE;
+  W.small = SMALL; W.chunks = CHUNKS; W.height = height; W.patchAt = patchAt; W.bounds = BOUNDS; W.grassMat = grassMat; W.lake = LAKE;
   return W;
 }
 

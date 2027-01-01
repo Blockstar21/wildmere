@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { SPECIES, MOVES, ITEMS, TRAINERS, STORY, STARTERS, ZONES, TYPE_COLORS } from './data.js';
 import { buildWorld, resolveCollision, addPerson, TOWNS, PATCHES, windU, height, pathDist, LAKE } from './world.js';
-import { buildCreature, animateCreature, buildPerson, animatePerson, buildPod, setFlash, M, setNight, setSun } from './models.js';
+import { buildCreature, animateCreature, buildPerson, animatePerson, buildPod, setFlash, M, setNight, setSun, HQ } from './models.js';
 import { makeMon, stats, nameOf, healAll, movesFor, xpForLevel } from './mon.js';
 import { Stage, runBattle } from './battle.js';
 import { UI } from './ui.js';
@@ -14,7 +14,7 @@ import { patchFog, setupFX } from './fx.js';
 import { loadMH } from './mhperson.js';
 patchFog();
 
-export const UPDATE = 220;
+export const UPDATE = 221;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -22,11 +22,18 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // ---------- settings --------------------------------------------------------------------
 const SETTINGS_KEY = 'wildmere-settings';
-let settings = { layout: 'auto', quality: 'auto', music: .5, sound: .7, invert: false };
+let settings = { layout: 'auto', quality: 'auto', music: .5, sound: .7, invert: false, vrq: 'auto' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) { }
 const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { } };
 const mobile = /Android|iPhone|iPad|Quest|Mobile/i.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches;
 const quality = settings.quality === 'auto' ? (mobile ? 0 : 1) : settings.quality === 'high' ? 1 : 0;
+if (!['auto', 'light', 'full'].includes(settings.vrq)) settings.vrq = 'auto';
+// the original Quest (Quest 1) has a much weaker chip and a 72 Hz screen. Its browser says "Quest" with no number
+// (Quest 2 and 3 say so), and its graphics chip is an Adreno 540 (Quest 2 and 3 have 650 and 740).
+const QUEST1 = (() => { const ua = navigator.userAgent || ''; if (!/Quest|OculusBrowser/i.test(ua) || /Quest ?(2|3|Pro)/i.test(ua)) return false;
+  try { const gl = document.createElement('canvas').getContext('webgl'), d = gl && gl.getExtension('WEBGL_debug_renderer_info'), r = d ? String(gl.getParameter(d.UNMASKED_RENDERER_WEBGL)) : '';
+    if (/Adreno[^0-9]*540/.test(r)) return true; if (/Adreno[^0-9]*(6|7)\d\d/.test(r)) return false; } catch (e) { }
+  return true; })();
 
 // ---------- renderer ------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -64,6 +71,36 @@ const saves = new Saves();
 const world = buildWorld(scene, quality);
 // lighting and surface effects (generated normal, roughness and occlusion maps; lake mirror and bloom on Sharper)
 const fx = setupFX({ renderer, scene, camera, world, quality });
+
+// ---------- headset graphics -------------------------------------------------------------------------------------
+// three steps: 0 light (where the original Quest starts), 1 medium, 2 full. Light drops the sun's shadow pass (it
+// draws the whole scene a second time), draws less far, thins far grass, leaves the finest Wildkin details and far
+// people's small add-ons off, and renders a little under full size with the edges of the view shaded at lower
+// detail. With the setting on Auto the step moves down when frames run late and back up when there is room.
+const HQ_FAR = [150, 260, 440], HQ_SMALL = [60, 110, 170], HQ_SCALE = [.75, .9, 1], HQ_FOV = [1, .5, 0];
+const hqStart = () => settings.vrq === 'light' ? 0 : settings.vrq === 'full' ? 2 : QUEST1 ? 0 : 1;
+const hq = { tier: 2, t: 0, n: 0, good: 0, wait: 0 };
+function applyHQ(t) {
+  hq.tier = t; HQ.tier = t; sun.castShadow = t > 0; camera.far = HQ_FAR[t]; camera.updateProjectionMatrix();
+  // the light step pulls the haze in so the shorter view ends in mist rather than a hard edge
+  if (scene.fog) { scene.fog.near = t ? 80 : 45; scene.fog.far = t ? 300 : 140; }
+  if (t && world.chunks) world.chunks.forEach(m => { m.visible = true; });
+  // the sky, stars and sun sit inside the (shorter) view distance so the light step never shows a black sky
+  hq.skyK = Math.min(1, HQ_FAR[t] * .9 / 400); world.sky.scale.setScalar(hq.skyK); starGroup.scale.setScalar(hq.skyK); world.sunSprite.scale.setScalar(120 * hq.skyK);
+  world.clouds.forEach(c => { c.visible = t > 0; });
+  if (renderer.xr.isPresenting) { try { renderer.xr.setFoveation(HQ_FOV[t]); } catch (e) { } }
+}
+function leaveHQ() { applyHQ(2); }
+// on Auto, watch the frame time in the headset: the original Quest shows 72 frames a second (13.9 ms each)
+function watchHQ(dt) {
+  if (!renderer.xr.isPresenting || settings.vrq !== 'auto') return;
+  if (hq.wait > 0) { hq.wait -= dt; return; }
+  hq.t += dt; hq.n++; if (hq.t < 2) return;
+  const avg = hq.t / hq.n, budget = 1 / 72; hq.t = 0; hq.n = 0;
+  if (avg > budget * 1.12 && hq.tier > 0) { applyHQ(hq.tier - 1); hq.good = 0; hq.wait = 3; }
+  else if (avg < budget * .82 && hq.tier < 2) { if (++hq.good >= 3) { applyHQ(hq.tier + 1); hq.good = 0; hq.wait = 3; } }
+  else hq.good = 0;
+}
 addEventListener('resize', () => fx.resize(innerWidth, innerHeight));
 // the world map: full map screen with zoom and a waypoint pin, a corner minimap, and the pin standing in the world
 const wmap = new WorldMap({ scene, springs: world.springs, onToast: (t) => ui && ui.toast(t) });
@@ -155,6 +192,7 @@ const starGroup = (() => {
   const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
   pts.renderOrder = -2; scene.add(pts); return pts;
 })();
+{ const q = typeof location !== 'undefined' && location.search ? new URLSearchParams(location.search).get('hq') : null; if (q !== null && /^[012]$/.test(q)) applyHQ(+q); }
 const fireflies = (() => {
   const N = 70; const im = new THREE.InstancedMesh(new THREE.SphereGeometry(.06, 8, 6), new THREE.MeshBasicMaterial({ color: '#e8ff8a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }), N);
   im.frustumCulled = false; scene.add(im);
@@ -445,6 +483,7 @@ function openSettingsHtml() {
   const rows = [
     ['Controller buttons', 'layout', [['auto', 'Auto'], ['xbox', 'Xbox style (A bottom)'], ['nintendo', 'Nintendo style (A right)']]],
     ['Graphics', 'quality', [['auto', 'Auto'], ['low', 'Faster'], ['high', 'Sharper']]],
+    ['Headset graphics', 'vrq', [['auto', 'Auto'], ['light', 'Light (original Quest)'], ['full', 'Full']]],
     ['Music', 'music', [[0, 'Off'], [.25, 'Low'], [.5, 'Medium'], [.8, 'High']]],
     ['Sound', 'sound', [[0, 'Off'], [.35, 'Low'], [.7, 'Medium'], [1, 'High']]],
     ['Camera up/down', 'invert', [[false, 'Normal'], [true, 'Inverted']]],
@@ -533,6 +572,7 @@ async function settingsMenu() {
       { label: 'Sound', right: settings.sound ? Math.round(settings.sound * 100) + '%' : 'Off' },
       { label: 'Camera up/down', right: settings.invert ? 'Inverted' : 'Normal' },
       { label: 'Graphics', right: { auto: 'Auto', low: 'Faster', high: 'Sharper' }[settings.quality] + ' (next load)' },
+      { label: 'Headset graphics', right: { auto: 'Auto', light: 'Light', full: 'Full' }[settings.vrq] },
     ]);
     if (i < 0) return;
     if (i === 0) settings.layout = { auto: 'xbox', xbox: 'nintendo', nintendo: 'auto' }[settings.layout];
@@ -540,6 +580,7 @@ async function settingsMenu() {
     if (i === 2) settings.sound = [0, .35, .7, 1][([0, .35, .7, 1].indexOf(settings.sound) + 1) % 4];
     if (i === 3) settings.invert = !settings.invert;
     if (i === 4) settings.quality = { auto: 'low', low: 'high', high: 'auto' }[settings.quality];
+    if (i === 5) { settings.vrq = { auto: 'light', light: 'full', full: 'auto' }[settings.vrq]; if (renderer.xr.isPresenting) applyHQ(hqStart()); }
     saveSettings(); applySettings(); audio.confirm();
   }
 }
@@ -741,10 +782,11 @@ async function enterVR() {
   if (!navigator.xr) { ui.toast('VR is not available in this browser'); return; }
   try {
     const sess = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
-    renderer.xr.setReferenceSpaceType('local-floor'); await renderer.xr.setSession(sess);
+    const t0 = hqStart(); try { renderer.xr.setFramebufferScaleFactor(HQ_SCALE[t0]); } catch (e) { }
+    renderer.xr.setReferenceSpaceType('local-floor'); await renderer.xr.setSession(sess); applyHQ(t0); hq.wait = 4;
     ui.vr = true; ui.dirty = true; player.root.visible = false;
     if (mode === 'title') vrSlots();
-    sess.addEventListener('end', () => { ui.vr = false; ui.panel.visible = false; player.root.visible = true; rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); });
+    sess.addEventListener('end', () => { leaveHQ(); ui.vr = false; ui.panel.visible = false; player.root.visible = true; rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); });
   } catch (e) { ui.toast('Could not start VR here. Open the game in the Quest browser.'); }
 }
 let vrPicking = false;
@@ -879,7 +921,7 @@ function updateWorld(dt) {
   const s = S();
   input.poll(dt, ui.active());
   const vr = renderer.xr.isPresenting;
-  if (vr) input.pollXR(renderer.xr.getSession(), dt);
+  if (vr) { input.pollXR(renderer.xr.getSession(), dt); watchHQ(dt); }
   // actions
   for (const ev of input.take()) {
     if (ui.active()) { ui.handle(ev); continue; }
@@ -1246,11 +1288,11 @@ renderer.setAnimationLoop(() => {
   { const ts = (2 * SC) / sun.shadow.mapSize.x; shZ.copy(LIGHT_DIR).normalize(); shX.set(0, 1, 0).cross(shZ); if (shX.lengthSq() < 1e-6) shX.set(1, 0, 0); shX.normalize(); shY.copy(shZ).cross(shX);
     const a = focus.dot(shX), b = focus.dot(shY); shF.copy(focus).addScaledVector(shX, Math.round(a / ts) * ts - a).addScaledVector(shY, Math.round(b / ts) * ts - b);
     sun.position.copy(shF).addScaledVector(LIGHT_DIR, 120); sun.target.position.copy(shF); }
-  camera.getWorldPosition(tmpV); world.sky.position.copy(tmpV);
+  camera.getWorldPosition(tmpV); world.sky.position.copy(tmpV); HQ.cam.copy(tmpV); HQ.player = player;
   // far-off grass and flowers are smaller than a pixel and mostly hidden by haze: skip drawing them
-  smallT -= dt; if (smallT < 0 && world.small) { smallT = .3; const lim = quality ? 170 : 130; for (const m of world.small) { const bs = m.boundingSphere; const vis = Math.hypot(bs.center.x - tmpV.x, bs.center.z - tmpV.z) - bs.radius < lim; if (m.visible !== vis) m.visible = vis; } }
+  smallT -= dt; if (smallT < 0 && world.small) { smallT = .3; const lim = Math.min(quality ? 170 : 130, HQ_SMALL[hq.tier]); if (!hq.tier && world.chunks) for (const m of world.chunks) { const bs = m.boundingSphere, vis = Math.hypot(bs.center.x - tmpV.x, bs.center.z - tmpV.z) - bs.radius < 110; if (m.visible !== vis) m.visible = vis; } for (const m of world.small) { const bs = m.boundingSphere; const vis = Math.hypot(bs.center.x - tmpV.x, bs.center.z - tmpV.z) - bs.radius < lim; if (m.visible !== vis) m.visible = vis; } }
   world.horizon.position.set(tmpV.x, 0, tmpV.z);
-  world.sunSprite.position.copy(tmpV).addScaledVector(SUN_DIR, 360); starGroup.position.copy(tmpV);
+  world.sunSprite.position.copy(tmpV).addScaledVector(SUN_DIR, 360 * (hq.skyK || 1)); starGroup.position.copy(tmpV);
   fx.setNight(nightK);
   camFill.position.copy(camera.position); camFill.position.y += 1.2; camFill.target.position.copy(P.pos); camFill.target.position.y += 1.1;
   fx.render(tmpV);
@@ -1263,4 +1305,4 @@ addEventListener('pointerdown', () => audio.init(), { once: true });
 addEventListener('keydown', () => audio.init(), { once: true });
 saves.init().then(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
 saves.onChange(() => { if (!$('slots').classList.contains('hide')) openSlots(); });
-window.__wm = { dbg: { S: () => S(), setFollower: () => setFollower(), DAY, makeMon, follower: () => follower, settings }, kin: { buildCreature, animateCreature, SPECIES, scene }, cam: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; }, get dist() { return camDist; }, set dist(v) { camDist = v; }, get lookY() { return camLookY; }, set lookY(v) { camLookY = v; } }, G, P, player, skipStone, ambient, butterflies, fireflies, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
+window.__wm = { Frustum: THREE.Frustum, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, hq: hq.tier, quest1: QUEST1 }), dbg: { S: () => S(), setFollower: () => setFollower(), DAY, makeMon, follower: () => follower, settings }, kin: { buildCreature, animateCreature, SPECIES, scene }, cam: { get yaw() { return camYaw; }, set yaw(v) { camYaw = v; }, get pitch() { return camPitch; }, set pitch(v) { camPitch = v; }, get dist() { return camDist; }, set dist(v) { camDist = v; }, get lookY() { return camLookY; }, set lookY(v) { camLookY = v; } }, G, P, player, skipStone, ambient, butterflies, fireflies, npcs, stage, saves, world, wmap, prints, startGame, input, ui, talkTo, wildEncounter, trainerBattle, getMode: () => mode, isBusy: () => busy, follower: () => follower };
