@@ -220,13 +220,23 @@ body.uiopen .tbtn#btnRun,body.uiopen #stick{display:none!important}
 <div id="rotate"><div class="ph"></div><b style="font:700 24px Fredoka,sans-serif">Turn your phone sideways</b><div>Wildmere plays best in landscape.</div><button class="soft" id="rotateOk">Play upright anyway</button></div>
 
 <script>
-// show load problems instead of a blank screen
-addEventListener('error', function (e) { var m = document.getElementById('loadmsg'); if (m && !document.getElementById('loading').classList.contains('hide')) m.textContent = 'Something went wrong loading: ' + (e.message || 'unknown error'); });
+// show load problems instead of a blank screen (written in old-style JavaScript so even an old headset browser runs it)
+(function () {
+  function say(t) { var m = document.getElementById('loadmsg'), l = document.getElementById('loading'); if (m && l && !l.classList.contains('hide')) { m.textContent = t; var sp = l.querySelector('.spin'); if (sp) sp.style.display = 'none'; } }
+  window.wmSay = say;
+  var gl = null; try { var c = document.createElement('canvas'); gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl'); } catch (e) { }
+  if (!gl) say('This browser can\u2019t show 3D graphics (WebGL is off or missing). Try the Quest Browser, Chrome or Safari, and make sure it is up to date.');
+  else if (window.HTMLScriptElement && HTMLScriptElement.supports && !HTMLScriptElement.supports('importmap')) say('This browser is too old to load Wildmere. Please update it, or open the link in Chrome, Safari or the Quest Browser.');
+  addEventListener('error', function (e) { say('Something went wrong loading: ' + (e.message || 'unknown error') + '. Try reloading the page.'); });
+  addEventListener('unhandledrejection', function (e) { var r = e.reason; say('Something went wrong loading: ' + ((r && r.message) || r || 'unknown error') + '. Try reloading the page.'); });
+  setTimeout(function () { var l = document.getElementById('loading'); if (l && !l.classList.contains('hide')) say('Still loading\u2026 a slow connection or an older device can take a minute. If nothing happens, try reloading.'); }, 45000);
+})();
 // keep body classes in sync with what is open
 setInterval(function () { var dlg = document.getElementById('dlg'), mn = document.getElementById('menu'), bh = document.getElementById('bhud');
   document.body.classList.toggle('uiopen', dlg.style.display === 'block' || mn.style.display === 'block');
   document.body.classList.toggle('battle', bh.style.display === 'block'); }, 120);
 </script>
 <script type="module" src="js/main.js"></script>
+<script nomodule>window.wmSay && wmSay("This browser is too old to load Wildmere. Please update it, or open the link in Chrome, Safari or the Quest Browser.");</script>
 </body>
 </html>
